@@ -57,7 +57,7 @@ async function onForgot() {
 
     <!-- Een e-maillink die niet werkte (§8.11): één vaste NL-tekst, nooit de
          ruwe fout. Bij een herstellink een tik naar een nieuwe aanvraag. -->
-    <div v-if="deepLinkProblem" class="mt-[19px] grid gap-1">
+    <div v-if="deepLinkProblem" class="mt-[19px] mb-[15px] grid gap-1">
       <p
         data-testid="auth-link-message"
         data-state="link-expired"
