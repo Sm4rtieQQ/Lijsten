@@ -72,6 +72,27 @@ export function isSignupConfirmationUrl(url: string): boolean {
   return (type === "signup" || type === "email_change") && hasTokens;
 }
 
+/** Soort auth-link; `unknown` = een foutlink van Supabase zonder `type`. */
+export type AuthLinkKind = "recovery" | "signup" | "unknown";
+
+/**
+ * Welk soort auth-link is dit, ook als hij kapot is (geen tokenpaar)?
+ *
+ * Een verlopen of al gebruikte link komt van Supabase terug zonder tokens en
+ * zonder `type`, maar met `error=access_denied&error_code=otp_expired` in de
+ * hash. `null` = geen auth-link; die laat de app met rust.
+ */
+export function authLinkKind(url: string): AuthLinkKind | null {
+  const params = readParams(url);
+  const type = params.get("type");
+  if (type === "recovery") return "recovery";
+  if (type === "signup" || type === "email_change") return "signup";
+  if (params.has("error_code") || params.get("error") === "access_denied") {
+    return "unknown";
+  }
+  return null;
+}
+
 /**
  * Haal het hash-stuk uit een URL, zodat het tokenpaar niet in de URL-balk of de
  * historie achterblijft. Query-parameters blijven staan.

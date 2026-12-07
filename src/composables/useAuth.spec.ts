@@ -306,6 +306,32 @@ describe("useAuth — diagnose en herkomst van uitloggen", () => {
     expect(readAuthLog().at(-1)?.userInitiated).toBe(false);
   });
 
+  it("een sessie-event wist de melding over een kapotte e-maillink", () => {
+    useAuth().setDeepLinkProblem("recovery");
+
+    listener("SIGNED_IN", { user: { id: "u1" } });
+
+    expect(useAuth().deepLinkProblem.value).toBeNull();
+  });
+
+  it("zet geen linkmelding terwijl er een gebruiker is ingelogd", () => {
+    listener("SIGNED_IN", { user: { id: "u1" } });
+
+    useAuth().setDeepLinkProblem("signup");
+
+    expect(useAuth().deepLinkProblem.value).toBeNull();
+    listener("SIGNED_OUT", null);
+  });
+
+  it("signOut() wist de melding over een kapotte e-maillink", async () => {
+    mockSignOut.mockResolvedValue({ error: null });
+    useAuth().setDeepLinkProblem("signup");
+
+    await useAuth().signOut();
+
+    expect(useAuth().deepLinkProblem.value).toBeNull();
+  });
+
   it("zet een debug-accessor op window die de log teruggeeft", () => {
     listener("SIGNED_OUT", null);
     const accessor = (window as unknown as { lijstjesAuthLog?: () => unknown })

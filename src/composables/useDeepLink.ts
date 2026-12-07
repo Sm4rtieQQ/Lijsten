@@ -1,14 +1,17 @@
 import { onBeforeUnmount } from "vue";
 
-import {
-  isRecoveryUrl,
-  isSignupConfirmationUrl,
-  readParams,
-  stripUrlHash,
-} from "../lib/urlParams";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+
+import { authLinkKind, readParams, stripUrlHash } from "../lib/urlParams";
 import { isNativePlatform } from "../lib/platform";
 import { supabase } from "../lib/supabase";
-import { setJustVerified, setRecovery } from "./useAuth";
+import {
+  setDeepLinkProblem,
+  type DeepLinkProblem,
+  setJustVerified,
+  setRecovery,
+  setVerificationEmail,
+} from "./useAuth";
 
 /**
  * Deep link + webvariant van de e-mailbevestiging en de herstel-link
@@ -30,6 +33,7 @@ const pendingHandles: Array<{ remove: () => Promise<void> }> = [];
 export function __resetDeepLinkState(): void {
   setRecovery(false);
   setJustVerified(false);
+  setDeepLinkProblem(null);
 }
 
 /**
@@ -45,25 +49,49 @@ export function __resetDeepLinkState(): void {
  * `ResetPasswordView` leiden.
  */
 export async function handleIncomingUrl(url: string): Promise<void> {
-  const recoveryUrl = isRecoveryUrl(url);
-  const signupUrl = isSignupConfirmationUrl(url);
-  if (!recoveryUrl && !signupUrl) return;
+  const kind = authLinkKind(url);
+  if (!kind) return;
 
   const params = readParams(url);
   const accessToken = params.get("access_token");
   const refreshToken = params.get("refresh_token");
 
-  if (!accessToken || !refreshToken) return;
+  // Een foutlink van Supabase, of een link zonder tokenpaar: voor de gebruiker
+  // is dat dezelfde situatie als een verlopen link.
+  if (kind === "unknown" || !accessToken || !refreshToken) {
+    reportLinkProblem(kind);
+    return;
+  }
   if (!supabase) return;
 
-  const { error } = await supabase.auth.setSession({
-    access_token: accessToken,
-    refresh_token: refreshToken,
-  });
-  if (error) return;
+  try {
+    const { error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+    if (error) {
+      // Een verbindingsfout zegt niets over de link: niet "verlopen" melden.
+      reportLinkProblem(isAuthRetryableFetchError(error) ? "network" : kind);
+      return;
+    }
+  } catch {
+    reportLinkProblem("network");
+    return;
+  }
 
-  if (recoveryUrl) setRecovery(true);
+  setDeepLinkProblem(null);
+  if (kind === "recovery") setRecovery(true);
   else setJustVerified(true);
+}
+
+/**
+ * Laat het inlogscherm melden dat de link niet werkte. De verificatiepagina
+ * gaat dicht: zonder sessie zou zij het inlogscherm (en dus de melding)
+ * verbergen. De ruwe fout van Supabase wordt bewust niet bewaard (§7.5).
+ */
+function reportLinkProblem(kind: DeepLinkProblem): void {
+  setVerificationEmail(null);
+  setDeepLinkProblem(kind);
 }
 
 async function onLaunchUrl(): Promise<void> {
@@ -110,7 +138,7 @@ export function initDeepLink(): void {
 function readCurrentLocation(): void {
   if (typeof window === "undefined") return;
   const current = window.location.href;
-  if (!isRecoveryUrl(current) && !isSignupConfirmationUrl(current)) return;
+  if (!authLinkKind(current)) return;
 
   try {
     window.history.replaceState({}, "", stripUrlHash(current));
