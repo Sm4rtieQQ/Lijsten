@@ -41,7 +41,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Emulator (AGENTS.md §10.4): API 35 dwingt edge-to-edge af voor targetSdk 36,
+  # Emulator (AGENTS.md §10.4): API 35 dwingt edge-to-edge af voor targetSdk 36+ (nu 37),
   # net als een echte telefoon met Android 15+. De emulator-stappen zetten een
   # hardwaretoetsenbord aan: dan opent Android geen schermtoetsenbord, dat houdt
   # de screenshots vrij en voorkomt dat 'terug' alleen het toetsenbord sluit.
@@ -68,7 +68,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      # Capacitor 8 compileert met Java 21; Maestro draait er ook op.
+      # Capacitor 9 (Gradle 9.8, AGP 9.4) bouwt met Java 21; Maestro draait er ook op.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

@@ -19,14 +19,14 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@capacitor/android": "latest",
-    "@capacitor/app": "^8.1.2",
-    "@capacitor/core": "latest",
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
     "@supabase/supabase-js": "^2.120.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.5.2",
+    "@capacitor/cli": "^9.1.1",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
