@@ -4,9 +4,7 @@
 # tonen. Bewijst NIET dat een geldige link ResetPasswordView opent; dat doet
 # deeplink-reset.yaml met echte tokens.
 appId: com.lijstjes.app.debug
-name: "§2 Deep link nep-token (${SHOT})"
-env:
-  SHOT: nep
+name: "§2 Deep link nep-token"
 ---
 - extendedWaitUntil:
     visible: "Inloggen.*"

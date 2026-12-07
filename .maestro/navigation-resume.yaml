@@ -7,7 +7,7 @@ name: "§3 Terugkeren en opstarten"
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 30000
 - takeScreenshot: hervatten-01-terug-uit-achtergrond
 
@@ -34,5 +34,5 @@ name: "§3 Terugkeren en opstarten"
     visible: "Alle lijstjes"
     timeout: 30000
 - assertVisible: "Brood"
-- assertNotVisible: "OVERZICHT"
+- assertNotVisible: "Mijn lijstjes"
 - takeScreenshot: hervatten-04-koude-start-zelfde-lijst

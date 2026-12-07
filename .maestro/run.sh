@@ -24,13 +24,15 @@ SHOTS="$OUT/screenshots"
 REPORT="$OUT/report"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
-RUN_ID="${GITHUB_RUN_ID:-lokaal}"
-# Titels van maximaal 24 tekens (AGENTS.md §8.16); het voorvoegsel `E2E `
-# gebruikt de opruimstap.
-LIST_MAIN="E2E $RUN_ID"
-LIST_A="E2E $RUN_ID A"
-LIST_B="E2E $RUN_ID B"
-LIST_LONG="E2E $RUN_ID lang"
+RUN_ID="${GITHUB_RUN_ID:-0000}"
+# Korte titels: Maestro typt in de WebView ruim een seconde per teken. De
+# laatste vier cijfers van de run zijn uniek genoeg (er draait één run
+# tegelijk). Het voorvoegsel `E2E ` gebruikt de opruimstap.
+RUN_TAG="E2E ${RUN_ID: -4}"
+LIST_MAIN="$RUN_TAG"
+LIST_A="$RUN_TAG A"
+LIST_B="$RUN_TAG B"
+LIST_LONG="$RUN_TAG lang"
 
 HAS_SUPABASE=false
 if [ "${SUPABASE_BUILT:-}" = "true" ] && [ -n "${VITE_SUPABASE_URL:-}" ] && [ -n "${VITE_SUPABASE_ANON_KEY:-}" ]; then
@@ -45,9 +47,14 @@ FAILED=0
 SECRETS=()
 ACCESS_TOKEN=""
 REFRESH_TOKEN=""
+USER_ID=""
 if [ -n "${E2E_PASSWORD:-}" ]; then SECRETS+=("$E2E_PASSWORD"); fi
 
 mkdir -p "$SHOTS" "$REPORT"
+# Een flow die op de achtergrond draait (zie deeplink-verified) kan FAILED niet
+# zetten; hij laat dit bestand achter.
+FAILED_MARK="$OUT/.mislukt"
+rm -f "$FAILED_MARK"
 
 summary() { echo "$1" >> "$SUMMARY"; }
 
@@ -88,6 +95,7 @@ run_flow() { # $1 = sectie, $2 = flow (zonder .yaml), rest = -e KEY=VALUE
   else
     record "$section / $flow" "**mislukt**"
     FAILED=1
+    touch "$FAILED_MARK"
   fi
   return 0
 }
@@ -137,6 +145,7 @@ mint_session() {
   fi
   ACCESS_TOKEN="$(jq -r '.access_token // empty' <<< "$resp")"
   REFRESH_TOKEN="$(jq -r '.refresh_token // empty' <<< "$resp")"
+  USER_ID="$(jq -r '.user.id // empty' <<< "$resp")"
   if [ -z "$ACCESS_TOKEN" ] || [ -z "$REFRESH_TOKEN" ]; then
     echo "::error::De API gaf geen sessie voor het testaccount."
     return 1
@@ -152,6 +161,27 @@ open_session_link() { # $1 = type (recovery of signup)
   open_link "com.lijstjes.app://#access_token=$ACCESS_TOKEN&refresh_token=$REFRESH_TOKEN&expires_in=3600&token_type=bearer&type=$1"
 }
 
+# Zet een lijst met 25 regels klaar via de REST-API (sneller en stabieler dan
+# typen; §4 test de weergave, niet het toevoegen). "Regel 25" staat onderaan.
+seed_long_list() { # $1 = titel
+  mint_session || return 1
+  local list_body list_id items_body
+  list_body="$(jq -n --arg o "$USER_ID" --arg t "$1" '{owner_id: $o, title: $t, position: -1}')"
+  list_id="$(curl -sS --fail -X POST "$VITE_SUPABASE_URL/rest/v1/lists" \
+    -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "Content-Type: application/json" \
+    -H "Prefer: return=representation" \
+    --data-binary @- <<< "$list_body" | jq -r '.[0].id // empty')"
+  [ -n "$list_id" ] || return 1
+  items_body="$(jq -n --arg l "$list_id" '[range(1; 26) | {list_id: $l, text: "Regel \(.)", position: .}]')"
+  curl -sS --fail -o /dev/null -X POST "$VITE_SUPABASE_URL/rest/v1/list_items" \
+    -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "Content-Type: application/json" \
+    --data-binary @- <<< "$items_body"
+}
+
 # Verwijder lijsten van het testaccount via de REST-API (RLS beperkt dit tot
 # zijn eigen lijsten). $1 = PostgREST-filter op de titel.
 delete_lists() {
@@ -164,15 +194,15 @@ delete_lists() {
 
 urlencode() { jq -rn --arg v "$1" '$v | @uri'; }
 
-# Opruimen, ook na een fout: de lijsten van déze run (een run op een andere
-# ref kan tegelijk met hetzelfde testaccount werken), plus `E2E `-lijsten ouder
-# dan een dag die een afgebroken run liet staan. En geen enkel geheim in de
+# Opruimen, ook na een fout: de lijsten van déze run (de workflow draait één
+# run tegelijk, concurrency-groep `android-e2e`), plus `E2E `-lijsten ouder dan
+# een dag die een afgebroken run liet staan. En geen enkel geheim in de
 # uitvoer die als artifact wordt bewaard.
 # shellcheck disable=SC2329 # aangeroepen via de EXIT-trap
 finish() {
   local code=$?
   if [ "$HAS_LOGIN" = true ]; then
-    delete_lists "like.$(urlencode "E2E $RUN_ID")*" || echo "::warning::Opruimen van de E2E-lijsten van deze run mislukte."
+    delete_lists "like.$(urlencode "$RUN_TAG")*" || echo "::warning::Opruimen van de E2E-lijsten van deze run mislukte."
     delete_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
       echo "::warning::Opruimen van oude E2E-lijsten mislukte."
   fi
@@ -202,6 +232,9 @@ adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall
 adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
 sleep 3
 adb shell cmd overlay list | grep -E 'cutout|navbar' || true
+# Een screencap tekent de geëmuleerde uitsnede niet zwart; de insets wel (hogere
+# statusbalk staand, een strook links in liggend). Log de uitsnede als bewijs.
+adb shell dumpsys window displays | grep -i -m 3 cutout || true
 mkdir -p "$SHOTS/00-apparaat"
 adb shell input keyevent KEYCODE_HOME
 sleep 2
@@ -252,9 +285,14 @@ if [ "$HAS_LOGIN" = true ]; then
 
   # Bevestigingslink: groene melding onder de notch. Hiermee is de app ook
   # ingelogd voor de flows hierna (het wachtwoord wordt nooit getypt).
+  # De melding staat er 5 seconden: start de flow eerst (Maestro heeft enkele
+  # seconden nodig om op te starten) en open de link daarna.
   adb shell am force-stop "$APP_ID"
+  run_flow 02-deeplink deeplink-verified &
+  verified_pid=$!
+  sleep 12
   if open_session_link signup; then
-    run_flow 02-deeplink deeplink-verified
+    wait "$verified_pid" || true
 
     run_flow 03-navigatie navigation-back -e "LIST=$LIST_MAIN"
     check "03-navigatie / geval 5: app draait nog na terug op overzicht" app_alive
@@ -269,7 +307,13 @@ if [ "$HAS_LOGIN" = true ]; then
 
     run_flow 03-sync-slepen sync-drag -e "LIST_A=$LIST_A" -e "LIST_B=$LIST_B"
 
-    run_flow 04-notch fill-list -e "LIST=$LIST_LONG"
+    if ! seed_long_list "$LIST_LONG"; then
+      record "04-notch / lange lijst klaarzetten" "**mislukt** (API)"
+      FAILED=1
+    fi
+    # De lijst staat alleen op de server; een koude start doet een volledige
+    # sync (een draaiende app haalt hem pas na 30 s of een swipe binnen).
+    adb shell am force-stop "$APP_ID"
     rotate 0
     run_flow 04-notch layout-logged-in -e ORIENT=staand -e "LIST=$LIST_LONG"
     rotate 1
@@ -285,6 +329,7 @@ if [ "$HAS_LOGIN" = true ]; then
       skip "02-deeplink / herstelmail aanvragen" "alleen bij een handmatige run met reset_mail"
     fi
   else
+    wait "$verified_pid" || true
     record "02-deeplink / bevestigingslink" "**mislukt** (geen sessie)"
     skip "03-navigatie, 03-sync-slepen, 04-notch ingelogd" "inloggen van het testaccount mislukte"
     FAILED=1
@@ -305,4 +350,6 @@ fi
 summary ""
 summary "Screenshots: artifact \`e2e-screenshots\` (één map per sectie); rapport: \`e2e-report\`."
 
+if [ -e "$FAILED_MARK" ]; then FAILED=1; fi
+rm -f "$FAILED_MARK"
 exit "$FAILED"

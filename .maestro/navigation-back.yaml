@@ -8,7 +8,7 @@ name: "§3 Terugknop ingelogd"
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 30000
 
 # Geval 1: dialoog open → terug sluit de dialoog, het overzicht blijft.
@@ -17,11 +17,17 @@ name: "§3 Terugknop ingelogd"
 - extendedWaitUntil:
     visible: "Hoe heet het lijstje\\?"
     timeout: 10000
-- runFlow: common/close-keyboard.yaml
 - takeScreenshot: terug-geval1-01-dialoog-open
+# Het veld heeft focus: de eerste 'terug' kan alleen het toetsenbord sluiten.
 - pressKey: back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Hoe heet het lijstje\\?"
+    commands:
+      - pressKey: back
 - assertNotVisible: "Hoe heet het lijstje\\?"
-- assertVisible: "OVERZICHT"
+- assertVisible: "Mijn lijstjes"
 - takeScreenshot: terug-geval1-02-dialoog-dicht
 
 - runFlow:
@@ -44,9 +50,15 @@ name: "§3 Terugknop ingelogd"
 - extendedWaitUntil:
     visible: "Pas item aan: .*"
     timeout: 10000
-- runFlow: common/close-keyboard.yaml
 - takeScreenshot: terug-geval2b-01-bewerken
+# Idem: de eerste 'terug' kan alleen het toetsenbord sluiten.
 - pressKey: back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Pas item aan: .*"
+    commands:
+      - pressKey: back
 - assertNotVisible: "Pas item aan: .*"
 - assertVisible: "Alle lijstjes"
 - takeScreenshot: terug-geval2b-02-bewerken-geannuleerd
@@ -54,7 +66,7 @@ name: "§3 Terugknop ingelogd"
 # Geval 3: lijstdetail → terug gaat naar het overzicht.
 - pressKey: back
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 10000
 - takeScreenshot: terug-geval3-01-overzicht
 
@@ -63,10 +75,10 @@ name: "§3 Terugknop ingelogd"
 - assertVisible: "Uitloggen"
 - pressKey: back
 - assertNotVisible: "Uitloggen"
-- assertVisible: "OVERZICHT"
+- assertVisible: "Mijn lijstjes"
 - takeScreenshot: terug-geval2a-01-menu-dicht
 
 # Geval 5: overzicht → terug brengt je naar het Android-startscherm.
 - pressKey: back
-- assertNotVisible: "OVERZICHT"
+- assertNotVisible: "Mijn lijstjes"
 - takeScreenshot: terug-geval5-02-overzicht-naar-startscherm

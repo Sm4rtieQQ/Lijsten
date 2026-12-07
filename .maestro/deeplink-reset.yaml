@@ -3,9 +3,7 @@
 # nieuw wachtwoord. We slaan geen nieuw wachtwoord op (dat zou het secret
 # wijzigen) en gaan terug via "Terug naar inloggen".
 appId: com.lijstjes.app.debug
-name: "§2 Herstel-link (${SHOT})"
-env:
-  SHOT: herstel
+name: "§2 Herstel-link"
 ---
 - extendedWaitUntil:
     visible: "NIEUW WACHTWOORD"
@@ -15,6 +13,6 @@ env:
 - takeScreenshot: deeplink-${SHOT}-01-nieuw-wachtwoord
 - tapOn: "Terug naar inloggen"
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 30000
 - takeScreenshot: deeplink-${SHOT}-02-na-terug

@@ -8,7 +8,7 @@ name: "§3 Lijst elders verwijderd"
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 30000
 - assertNotVisible: "Lijst ${LIST} openen"
 - assertNotVisible: "Alle lijstjes"
