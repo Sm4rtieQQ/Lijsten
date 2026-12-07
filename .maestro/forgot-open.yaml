@@ -7,7 +7,7 @@ name: "§2 Wachtwoord vergeten (voorbereiding)"
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: "Alle lijstjes|OVERZICHT"
+    visible: "Alle lijstjes|Mijn lijstjes"
     timeout: 30000
 - runFlow:
     when:
@@ -15,7 +15,7 @@ name: "§2 Wachtwoord vergeten (voorbereiding)"
     commands:
       - tapOn: "Alle lijstjes"
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 10000
 - tapOn: "Account en acties"
 - tapOn: "Uitloggen"

@@ -31,7 +31,7 @@ env:
       MS: 1500
 - tapOn: "Alle lijstjes"
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 10000
 - takeScreenshot: notch-ingelogd-${ORIENT}-03-overzicht
 # Direct na het loslaten draait de indicator nog: die moet onder de

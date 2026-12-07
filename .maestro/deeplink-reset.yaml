@@ -15,6 +15,6 @@ env:
 - takeScreenshot: deeplink-${SHOT}-01-nieuw-wachtwoord
 - tapOn: "Terug naar inloggen"
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 30000
 - takeScreenshot: deeplink-${SHOT}-02-na-terug

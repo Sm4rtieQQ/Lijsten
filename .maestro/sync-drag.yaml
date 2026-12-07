@@ -8,7 +8,7 @@ name: "§3 Swipe, pill en slepen"
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 30000
 
 # Twee nieuwe lijsten; een nieuw lijstje komt bovenaan, dus B staat boven A.
@@ -23,7 +23,7 @@ name: "§3 Swipe, pill en slepen"
       TITLE: ${LIST_B}
 - tapOn: "Alle lijstjes"
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 10000
 - assertVisible:
     text: "Lijst ${LIST_B} openen"
@@ -69,7 +69,7 @@ name: "§3 Swipe, pill en slepen"
       index: 1
     direction: UP
     duration: 2000
-- assertVisible: "OVERZICHT"
+- assertVisible: "Mijn lijstjes"
 - assertNotVisible: "Alle lijstjes"
 - assertVisible:
     text: "Lijst ${LIST_A} openen"

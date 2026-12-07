@@ -6,7 +6,7 @@ name: "§4 Lange lijst maken"
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: "OVERZICHT"
+    visible: "Mijn lijstjes"
     timeout: 30000
 - runFlow:
     file: common/new-list.yaml
