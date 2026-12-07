@@ -4,7 +4,9 @@ import { nextTick } from "vue";
 import type { User } from "@supabase/supabase-js";
 
 const { mockCreateNewList, mockDeleteList } = vi.hoisted(() => ({
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameter only types the mock's call signature
   mockCreateNewList: vi.fn((_title: string) => ""),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameter only types the mock's call signature
   mockDeleteList: vi.fn((_id: string) => undefined),
 }));
 
