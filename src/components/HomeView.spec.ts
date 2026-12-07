@@ -176,7 +176,7 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
   const toggle = () => wrapper!.get('[data-testid="section-toggle"]');
   const panel = (name: string) => wrapper!.get(`#section-panel-${name}`);
 
-  it("op Lijstjes: titel 'Mijn lijstjes', knop 'taken' naast de oranje streep", () => {
+  it("op Lijstjes: titel 'Mijn lijstjes', knop 'Mijn taken' naast de oranje streep", () => {
     wrapper = mount(HomeView);
     const titleRow = wrapper.get('[data-testid="title-row"]');
     const ruleRow = wrapper.get('[data-testid="rule-row"]');
@@ -185,8 +185,8 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
       false,
     );
     expect(ruleRow.find('[data-testid="section-toggle"]').exists()).toBe(true);
-    expect(toggle().text()).toBe("taken");
-    expect(toggle().attributes("aria-label")).toBe("Naar Taken");
+    expect(toggle().text()).toBe("Mijn taken");
+    expect(toggle().attributes("aria-label")).toBe("Naar Mijn taken");
     expect(toggle().attributes("type")).toBe("button");
   });
 
@@ -198,8 +198,8 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     await toggle().trigger("click");
     expect(L.activeSection.value).toBe("tasks");
     expect(wrapper.get("h1").text()).toBe("Mijn taken");
-    expect(toggle().text()).toBe("lijstjes");
-    expect(toggle().attributes("aria-label")).toBe("Naar Lijstjes");
+    expect(toggle().text()).toBe("Mijn lijstjes");
+    expect(toggle().attributes("aria-label")).toBe("Naar Mijn lijstjes");
     expect(panel("lists").isVisible()).toBe(false);
     expect(panel("tasks").isVisible()).toBe(true);
     expect(panel("tasks").find("[data-testid=day-header]").exists()).toBe(true);

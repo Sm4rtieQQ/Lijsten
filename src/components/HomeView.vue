@@ -42,8 +42,10 @@ const tasksSection = ref<InstanceType<typeof TasksSection> | null>(null);
 
 /**
  * Wisselen tussen Lijstjes en Taken (LST-0041): een knop naast de oranje
- * streep onder de titel, in de stijl van `< Alle lijstjes`, die naar de
- * andere sectie wijst.
+ * streep onder de titel, in de stijl van `< Alle lijstjes`, met de titel van
+ * de andere sectie (`Mijn taken >` / `Mijn lijstjes >`). Het `aria-label`
+ * (`Naar Mijn taken`) bevat de zichtbare tekst en zegt waar hij heen gaat;
+ * het houdt de Maestro-markering `Mijn lijstjes` (de titel) bovendien uniek.
  */
 const onTasks = computed(() => activeSection.value === "tasks");
 function toggleSection(): void {
@@ -299,10 +301,10 @@ const ghostStyle = computed(() =>
             variant="text-muted"
             class="flex-none"
             data-testid="section-toggle"
-            :aria-label="onTasks ? 'Naar Lijstjes' : 'Naar Taken'"
+            :aria-label="onTasks ? 'Naar Mijn lijstjes' : 'Naar Mijn taken'"
             @click="toggleSection"
           >
-            {{ onTasks ? "lijstjes" : "taken" }}
+            {{ onTasks ? "Mijn lijstjes" : "Mijn taken" }}
             <template #trailing>
               <svg
                 class="w-[21px] stroke-2"
