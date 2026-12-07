@@ -1,5 +1,26 @@
 # Device-tests — één checklist voor de telefoon
 
+> **Standaard is de emulator-run (LST-0048).** De workflow `android-e2e.yml` draait §2–§4 (de
+> Android-delen) met Maestro op een Android-emulator (API 35, notch en gebarennavigatie) bij elke
+> push naar `development` die de app raakt, en op aanvraag. Je installeert tijdens de ontwikkeling
+> niets meer op de telefoon: je bekijkt de screenshots.
+>
+> ```bash
+> gh workflow run android-e2e.yml -R Sm4rtieQQ/Lijsten --ref development
+> gh run list -R Sm4rtieQQ/Lijsten --workflow android-e2e.yml --limit 1   # run-id opzoeken
+> gh run download <run-id> -R Sm4rtieQQ/Lijsten -n e2e-screenshots
+> ```
+>
+> Het artifact `e2e-screenshots` (14 dagen) heeft één map per sectie: `00-apparaat`,
+> `02-deeplink`, `03-navigatie`, `03-sync-slepen`, `04-notch`. De stap-samenvatting van de run
+> zegt per flow geslaagd, mislukt of overgeslagen (met de reden, bv. ontbrekende secrets
+> `E2E_EMAIL`/`E2E_PASSWORD`). Een echte herstelmail aanvragen gebeurt alleen bij een handmatige
+> run met `-f reset_mail=true`. Wat de emulator niet kan, staat per sectie bij "Handmatig".
+>
+> **De handmatige pass met de telefoon gebeurt één keer per release:** op de ondertekende
+> release-APK, vóór de merge van `development` naar `main`, plus de iOS-PWA. Gebruik daarvoor
+> deze checklist. §1 (Supabase-dashboard) blijft bij Martin.
+
 > Samenvoeging van de open device-tests van **LST-0028** (deep link en wachtwoord herstellen
 > op Android) en **LST-0029** (navigatie, notch en home-indicator in de PWA en de Android-app).
 > Eén zitting: eerst het Supabase-dashboard, dan de Android-app, dan de iOS-PWA.
@@ -70,36 +91,44 @@ levert hetzelfde artifact; zoek dan gewoon de laatste run op.
 
 ## 1. Supabase-dashboard (LST-0028 1.4 / 1.5 / 1.6)
 
-Alleen jij doet dit in het dashboard; deze regels beschrijven de stappen.
+Alleen jij doet dit in het dashboard; deze regels beschrijven de stappen. §1.4 en §1.6 zijn
+op 2026-12-07 door Martin gecontroleerd.
 
 ### 1.4 URL-configuratie (Authentication → URL Configuration)
 
-- [ ] **Site URL** is `com.lijstjes.app://` — _tasks_03 1.4_
-- [ ] **Redirect URLs** bevat `com.lijstjes.app://` — _tasks_03 1.4_
-- [ ] **Redirect URLs** bevat `http://localhost:5173` (webtests met `npm run dev`) — _tasks_03 1.4_
-- [ ] **Redirect URLs** bevat `https://sm4rtieqq.github.io/Lijsten/` (de PWA; de web-redirect is
+- [x] **Site URL** is `com.lijstjes.app://` — _tasks_03 1.4_
+- [x] **Redirect URLs** bevat `com.lijstjes.app://` — _tasks_03 1.4_
+- [x] **Redirect URLs** bevat `http://localhost:5173` (webtests met `npm run dev`) — _tasks_03 1.4_
+- [x] **Redirect URLs** bevat `https://sm4rtieqq.github.io/Lijsten/` (de PWA; de web-redirect is
       origin + pad, dus mét `/Lijsten/`) — _tasks_03 1.4, AGENTS.md §8.12_
 
 ### 1.5 Template "Confirm signup" (Authentication → Email Templates)
 
-- [ ] Onderwerp en HTML-body met inline CSS in de app-kleuren (`#e66d35`, `#f7f1e8`) en
-      `{{ .ConfirmationURL }}` als knop/link; het sjabloon staat onderaan `supabase/verification.sql` —
-      _tasks_03 1.5_
+Niet mogelijk op het gratis plan; standaardtemplate. (Het eigen sjabloon onderaan
+`supabase/verification.sql` blijft bewaard voor een betaald plan.) — _tasks_03 1.5_
 
 ### 1.6 Staat het SQL-script erin?
 
-- [ ] `supabase/verification.sql` is uitgevoerd: `rpc/is_email_confirmed` bestaat en
+- [x] `supabase/verification.sql` is uitgevoerd: `rpc/is_email_confirmed` bestaat en
       `rpc/claim_invite` geeft 404 (op 2026-11-02 al zo gecontroleerd; bevestig het nog eens) —
       _tasks_03 1.6_
-- [ ] Authentication → Providers → Email: "Confirm email" staat **aan**. Noteer of "Allow new
+- [x] Authentication → Providers → Email: "Confirm email" staat **aan**. Noteer of "Allow new
       users to sign up" aan of uit staat (op 2026-11-02 **uit**: dan geeft registreren
       `Nieuwe accounts aanmaken is op dit moment niet mogelijk.`) — _tasks_03 1.3/1.6_
-- [ ] Een testgebruiker aanmaken lukt (zonder `no_active_invite`). Alleen te testen als signup
+- [x] Een testgebruiker aanmaken lukt (zonder `no_active_invite`). Alleen te testen als signup
       tijdelijk aan staat; zet hem daarna terug — _tasks_03 1.6_
 
 ## 2. Deep link en wachtwoord herstellen (LST-0028, Android, APK uit optie A)
 
 Gebruik een bestaand testaccount op een adres waar je de mail van kunt lezen.
+
+**Automatisch (map `02-deeplink`):** een herstel-link met een **nep-token** (koude start en
+draaiende app: de app komt naar voren, blijft op het inlogscherm, geen ruwe fout; bewijst de
+routing, niet het herstel), een herstel-link met **echte tokens** van het testaccount (koude
+start en draaiende app → scherm "Nieuw wachtwoord"), een bevestigingslink (groene melding onder de
+notch) en, alleen met `reset_mail`, de melding na **Wachtwoord vergeten?**. **Handmatig:** of de
+mail aankomt (en in de spam), de link openen vanuit de mail-app, het keuzemenu met de release-app
+ernaast, en echt een nieuw wachtwoord opslaan en daarmee inloggen.
 
 ### Wachtwoord vergeten
 
@@ -130,6 +159,13 @@ Gebruik een bestaand testaccount op een adres waar je de mail van kunt lezen.
 ## 3. Navigatie (LST-0029, Android, APK uit optie A)
 
 Zorg dat je ingelogd bent en minstens één lijst met een paar items hebt.
+
+**Automatisch (mappen `03-navigatie` en `03-sync-slepen`):** alle vijf terugknop-gevallen,
+terugkeren na het startscherm en na een koude start, een lijst die via de API "elders" is
+verwijderd, swipe omlaag voorbij de drempel (overzicht en lijst) en onder de drempel (overzicht), de ingeklapte pill
+aantikken (beoordelen op de screenshot) en slepen aan het handvat (lijst en item). **Handmatig:**
+het gevoel van de gebaren halverwege (indicator en zwevende kopie volgen de vinger); Maestro legt
+alleen vóór en na het loslaten vast.
 
 ### De vijf terugknop-gevallen (AGENTS.md §8.13)
 
@@ -176,6 +212,11 @@ het cameragat, de statusbalk of de home-indicator verdwijnen.
 
 ### Android-app (APK uit optie A of B)
 
+**Automatisch (map `04-notch`, staand en liggend):** inlogscherm, overzicht, een lijst van 25
+items tot de laatste regel, de swipe-indicator direct na het loslaten en het laadscherm (best
+effort: het staat er maar even), op een emulator met hoge camera-uitsnede en gebarennavigatie.
+**Handmatig:** echte uitsnedes en gebaargebieden van fabrikanten, en 3-knopsnavigatie.
+
 - [ ] **Header en titel** beginnen onder de statusbalk/camera-uitsnede — _tasks.md #24_
 - [ ] **Onderkant van een lange lijst:** de laatste regel is bereikbaar boven de
       navigatiebalk/het gebaargebied — _tasks.md #24_
@@ -185,6 +226,8 @@ het cameragat, de statusbalk of de home-indicator verdwijnen.
       (LST-0045) — _tasks.md #24_
 
 ### iOS-PWA (vanaf beginscherm geopend, geen Safari-balk)
+
+Niet geautomatiseerd (geen iOS in CI): alleen in de handmatige pass bij een release.
 
 - [ ] **Header en titel** beginnen onder notch/Dynamic Island — _tasks.md #24_
 - [ ] **Onderkant van een lange lijst:** de laatste regel is bereikbaar boven de home-indicator —
@@ -202,7 +245,7 @@ het cameragat, de statusbalk of de home-indicator verdwijnen.
 
 Datum: …………………… Toestel(len) en Android/iOS-versie: ……………………………………………
 
-Geteste build: ☐ CI-APK met Supabase (dispatch/development) ☐ lokale APK met Supabase ☐ PR-APK (alleen lay-out) ☐ PWA (versie/release: ………)
+Geteste build: ☐ ondertekende release-APK (release-pass) ☐ CI-APK met Supabase (dispatch/development) ☐ lokale APK met Supabase ☐ PR-APK (alleen lay-out) ☐ PWA (versie/release: ………)
 
 | Onderdeel                             | Geslaagd | Mislukt | Opmerking |
 | ------------------------------------- | -------- | ------- | --------- |

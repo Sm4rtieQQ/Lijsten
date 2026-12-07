@@ -1,0 +1,72 @@
+# device-tests.md §3: de terugknop-gevallen 1, 2a, 2b, 3 en 5 (AGENTS.md §8.13),
+# ingelogd met het testaccount. Geval 5: run.sh controleert daarna met `pidof`
+# dat de app nog draait. Geen screenshot met het accountmenu open: daarin staat
+# het e-mailadres van het testaccount.
+appId: com.lijstjes.app.debug
+name: "§3 Terugknop ingelogd"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "OVERZICHT"
+    timeout: 30000
+
+# Geval 1: dialoog open → terug sluit de dialoog, het overzicht blijft.
+- tapOn: "Account en acties"
+- tapOn: ".*Nieuw lijstje"
+- extendedWaitUntil:
+    visible: "Hoe heet het lijstje\\?"
+    timeout: 10000
+- runFlow: common/close-keyboard.yaml
+- takeScreenshot: terug-geval1-01-dialoog-open
+- pressKey: back
+- assertNotVisible: "Hoe heet het lijstje\\?"
+- assertVisible: "OVERZICHT"
+- takeScreenshot: terug-geval1-02-dialoog-dicht
+
+- runFlow:
+    file: common/new-list.yaml
+    env:
+      TITLE: ${LIST}
+- runFlow:
+    file: common/add-item.yaml
+    env:
+      ITEM: Melk
+- runFlow:
+    file: common/add-item.yaml
+    env:
+      ITEM: Brood
+
+# Geval 2b: item aan het bewerken → terug annuleert, de lijst blijft open.
+- tapOn:
+    text: "Item aanpassen"
+    index: 0
+- extendedWaitUntil:
+    visible: "Pas item aan: .*"
+    timeout: 10000
+- runFlow: common/close-keyboard.yaml
+- takeScreenshot: terug-geval2b-01-bewerken
+- pressKey: back
+- assertNotVisible: "Pas item aan: .*"
+- assertVisible: "Alle lijstjes"
+- takeScreenshot: terug-geval2b-02-bewerken-geannuleerd
+
+# Geval 3: lijstdetail → terug gaat naar het overzicht.
+- pressKey: back
+- extendedWaitUntil:
+    visible: "OVERZICHT"
+    timeout: 10000
+- takeScreenshot: terug-geval3-01-overzicht
+
+# Geval 2a: accountmenu open → terug sluit het menu.
+- tapOn: "Account en acties"
+- assertVisible: "Uitloggen"
+- pressKey: back
+- assertNotVisible: "Uitloggen"
+- assertVisible: "OVERZICHT"
+- takeScreenshot: terug-geval2a-01-menu-dicht
+
+# Geval 5: overzicht → terug brengt je naar het Android-startscherm.
+- pressKey: back
+- assertNotVisible: "OVERZICHT"
+- takeScreenshot: terug-geval5-02-overzicht-naar-startscherm

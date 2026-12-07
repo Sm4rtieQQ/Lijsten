@@ -1,0 +1,38 @@
+# device-tests.md §3 "Terugkeren en opstarten": terug uit de achtergrond, een
+# andere app en een koude start houden je op dezelfde pagina (AGENTS.md §8.13).
+appId: com.lijstjes.app.debug
+name: "§3 Terugkeren en opstarten"
+---
+# Na geval 5 staat de app op de achtergrond: terugkomen → overzicht.
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "OVERZICHT"
+    timeout: 30000
+- takeScreenshot: hervatten-01-terug-uit-achtergrond
+
+# Lijst open, naar het startscherm en terug → dezelfde lijst.
+- tapOn: "Lijst ${LIST} openen"
+- extendedWaitUntil:
+    visible: "Alle lijstjes"
+    timeout: 10000
+- pressKey: home
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Alle lijstjes"
+    timeout: 30000
+- assertVisible: "Brood"
+- takeScreenshot: hervatten-02-zelfde-lijst-na-startscherm
+
+# App helemaal sluiten en koud starten → weer dezelfde lijst.
+- stopApp
+- launchApp:
+    stopApp: false
+- takeScreenshot: hervatten-03-koude-start-laadscherm
+- extendedWaitUntil:
+    visible: "Alle lijstjes"
+    timeout: 30000
+- assertVisible: "Brood"
+- assertNotVisible: "OVERZICHT"
+- takeScreenshot: hervatten-04-koude-start-zelfde-lijst
