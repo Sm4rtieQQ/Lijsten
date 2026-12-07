@@ -27,7 +27,7 @@ Per the commander's decisions in the handoff: record the failed link kind in sha
 
 - `lib/urlParams.ts`: new `authLinkKind(url)` returns `recovery | signup | unknown | null`, also for token-less links and Supabase error links (`error_code` / `error=access_denied`).
 - `composables/useDeepLink.ts`: every failure path (error link, missing token pair, `setSession` error or throw) calls `reportLinkProblem(kind)`, which sets `deepLinkProblem` and closes the verification page (otherwise `App.vue` would show it instead of the login screen). A successful link clears the problem. `readCurrentLocation` uses `authLinkKind`, so the hash of error links is stripped from the URL bar too.
-- `composables/useAuth.ts`: `deepLinkProblem` ref + `setDeepLinkProblem`; cleared when a session appears.
+- `composables/useAuth.ts`: `deepLinkProblem` ref + `setDeepLinkProblem` (ignored while a user is signed in); cleared when a session appears and on `signOut`.
 - `lib/errorMessages.ts`: `LINK_EXPIRED` = "Deze link is verlopen of al gebruikt. Vraag een nieuwe aan."
 - `components/LoginView.vue`: alert `<p data-testid="auth-link-message" data-state="link-expired" data-link="<kind>" role="alert">` in the same text style as the existing auth message; for `recovery` a text button `data-testid="auth-link-retry"` that runs the existing forgot-password flow. Both clear the notice when the user logs in or asks for a reset.
 - `.maestro/deeplink-fake.yaml`: asserts the message and the retry button.
@@ -71,5 +71,6 @@ No `[DEBUG-` instrumentation or `console.log` left in the diff.
 ## Notes / Follow-ups
 
 - The recovery retry button is labelled "Nieuwe herstellink aanvragen", not "Wachtwoord vergeten?": that label already exists on the screen and a duplicate would be ambiguous for screen readers and Maestro.
-- `setSession` errors are all reported as expired, including a network failure while offline on a cold start with a valid link. Distinguishing retryable errors is a possible follow-up.
+- A retryable `setSession` error (`isAuthRetryableFetchError`) or a throw is reported as `network` ("Geen verbinding…"), not as expired, because the link may still be valid.
+- Any link carrying `error_code`/`error=access_denied` is treated as a failed auth link, so another app firing the custom scheme can close the verification page and show the notice. UI-only, no session or data effect; accepted.
 - A link opened while the Register screen is showing (`registerOpen`, local to `App.vue`) still does not reach the login screen; out of scope here.

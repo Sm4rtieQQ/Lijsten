@@ -123,8 +123,8 @@ Niet mogelijk op het gratis plan; standaardtemplate. (Het eigen sjabloon onderaa
 Gebruik een bestaand testaccount op een adres waar je de mail van kunt lezen.
 
 **Automatisch (map `02-deeplink`):** een herstel-link met een **nep-token** (koude start en
-draaiende app: de app komt naar voren, blijft op het inlogscherm, geen ruwe fout; bewijst de
-routing, niet het herstel), een herstel-link met **echte tokens** van het testaccount (koude
+draaiende app: de app komt naar voren, blijft op het inlogscherm, toont "Deze link is verlopen of al
+gebruikt. Vraag een nieuwe aan." en geen ruwe fout; bewijst de routing en die melding, niet het herstel), een herstel-link met **echte tokens** van het testaccount (koude
 start en draaiende app → scherm "Nieuw wachtwoord"), een bevestigingslink (groene melding onder de
 notch) en, alleen met `reset_mail`, de melding na **Wachtwoord vergeten?**. **Handmatig:** of de
 mail aankomt (en in de spam), de link openen vanuit de mail-app, het keuzemenu met de release-app

@@ -3,7 +3,7 @@ import { mount } from "@vue/test-utils";
 
 import LoginView from "./LoginView.vue";
 import { useAuth } from "../composables/useAuth";
-import { LINK_EXPIRED } from "../lib/errorMessages";
+import { LINK_EXPIRED, NETWORK_ERROR } from "../lib/errorMessages";
 
 describe("LoginView (AGENTS.md §8.9)", () => {
   it("toont het inlogformulier met Inloggen en Wachtwoord vergeten?", () => {
@@ -56,6 +56,30 @@ describe("LoginView (AGENTS.md §8.9)", () => {
       );
       // Een bevestigingslink: geen extra route, de gebruiker kan gewoon inloggen.
       expect(wrapper.find('[data-testid="auth-link-retry"]').exists()).toBe(
+        false,
+      );
+    });
+
+    it("meldt een verbindingsfout met een eigen tekst, zonder herstelknop", () => {
+      AUTH.setDeepLinkProblem("network");
+      const wrapper = mount(LoginView);
+
+      const alert = wrapper.get('[data-testid="auth-link-message"]');
+      expect(alert.attributes("role")).toBe("alert");
+      expect(alert.attributes("data-state")).toBe("link-network");
+      expect(alert.text()).toBe(NETWORK_ERROR);
+      expect(wrapper.find('[data-testid="auth-link-retry"]').exists()).toBe(
+        false,
+      );
+    });
+
+    it("wist de melding zodra de gebruiker op Inloggen tikt", async () => {
+      AUTH.setDeepLinkProblem("recovery");
+      const wrapper = mount(LoginView);
+
+      await wrapper.get("form").trigger("submit");
+
+      expect(wrapper.find('[data-testid="auth-link-message"]').exists()).toBe(
         false,
       );
     });

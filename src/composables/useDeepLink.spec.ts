@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
 
 const { mockSetSession } = vi.hoisted(() => ({ mockSetSession: vi.fn() }));
 
@@ -154,12 +155,42 @@ describe("useDeepLink.handleIncomingUrl (AGENTS.md §8.11)", () => {
     },
   );
 
-  it("meldt een link waarbij setSession een uitzondering gooit", async () => {
+  it("meldt een verbindingsfout als netwerkprobleem, niet als verlopen", async () => {
+    mockSetSession.mockResolvedValue({
+      error: new AuthRetryableFetchError("Failed to fetch", 0),
+    });
+
+    await handleIncomingUrl(RECOVERY_URL);
+
+    expect(AUTH.deepLinkProblem.value).toBe("network");
+    expect(AUTH.recovery.value).toBe(false);
+  });
+
+  it("meldt een link waarbij setSession een uitzondering gooit als netwerkprobleem", async () => {
     mockSetSession.mockRejectedValue(new Error("boom"));
 
     await handleIncomingUrl(RECOVERY_URL);
 
-    expect(AUTH.deepLinkProblem.value).toBe("recovery");
+    expect(AUTH.deepLinkProblem.value).toBe("network");
+  });
+
+  it("sluit de verificatiepagina zodat het inlogscherm de melding toont", async () => {
+    AUTH.setVerificationEmail("jij@voorbeeld.nl");
+
+    await handleIncomingUrl("com.lijstjes.app://#type=signup");
+
+    expect(AUTH.verificationEmail.value).toBeNull();
+    expect(AUTH.deepLinkProblem.value).toBe("signup");
+  });
+
+  it("meldt niets terwijl een gebruiker is ingelogd (geen oude melding bij uitloggen)", async () => {
+    AUTH.user.value = { id: "u1" } as never;
+    try {
+      await handleIncomingUrl("com.lijstjes.app://#type=recovery");
+      expect(AUTH.deepLinkProblem.value).toBeNull();
+    } finally {
+      AUTH.user.value = null;
+    }
   });
 
   it("wist de melding zodra een volgende link wel lukt", async () => {

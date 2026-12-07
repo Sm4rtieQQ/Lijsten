@@ -1,15 +1,13 @@
 import { onBeforeUnmount } from "vue";
 
-import {
-  authLinkKind,
-  readParams,
-  stripUrlHash,
-  type AuthLinkKind,
-} from "../lib/urlParams";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+
+import { authLinkKind, readParams, stripUrlHash } from "../lib/urlParams";
 import { isNativePlatform } from "../lib/platform";
 import { supabase } from "../lib/supabase";
 import {
   setDeepLinkProblem,
+  type DeepLinkProblem,
   setJustVerified,
   setRecovery,
   setVerificationEmail,
@@ -72,11 +70,12 @@ export async function handleIncomingUrl(url: string): Promise<void> {
       refresh_token: refreshToken,
     });
     if (error) {
-      reportLinkProblem(kind);
+      // Een verbindingsfout zegt niets over de link: niet "verlopen" melden.
+      reportLinkProblem(isAuthRetryableFetchError(error) ? "network" : kind);
       return;
     }
   } catch {
-    reportLinkProblem(kind);
+    reportLinkProblem("network");
     return;
   }
 
@@ -90,7 +89,7 @@ export async function handleIncomingUrl(url: string): Promise<void> {
  * gaat dicht: zonder sessie zou zij het inlogscherm (en dus de melding)
  * verbergen. De ruwe fout van Supabase wordt bewust niet bewaard (§7.5).
  */
-function reportLinkProblem(kind: AuthLinkKind): void {
+function reportLinkProblem(kind: DeepLinkProblem): void {
   setVerificationEmail(null);
   setDeepLinkProblem(kind);
 }

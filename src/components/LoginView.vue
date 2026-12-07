@@ -7,7 +7,7 @@ import UiField from "./ui/UiField.vue";
 import UiInput from "./ui/UiInput.vue";
 import PasswordInput from "./PasswordInput.vue";
 import { useAuth } from "../composables/useAuth";
-import { LINK_EXPIRED } from "../lib/errorMessages";
+import { LINK_EXPIRED, NETWORK_ERROR } from "../lib/errorMessages";
 
 const emit = defineEmits<{ register: [] }>();
 
@@ -60,12 +60,14 @@ async function onForgot() {
     <div v-if="deepLinkProblem" class="mt-[19px] mb-[15px] grid gap-1">
       <p
         data-testid="auth-link-message"
-        data-state="link-expired"
+        :data-state="
+          deepLinkProblem === 'network' ? 'link-network' : 'link-expired'
+        "
         :data-link="deepLinkProblem"
         role="alert"
         class="text-sm text-accent"
       >
-        {{ LINK_EXPIRED }}
+        {{ deepLinkProblem === "network" ? NETWORK_ERROR : LINK_EXPIRED }}
       </p>
       <UiButton
         v-if="deepLinkProblem === 'recovery'"
