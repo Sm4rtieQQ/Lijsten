@@ -8,6 +8,7 @@ import PullToRefresh from "./components/PullToRefresh.vue";
 import RegisterView from "./components/RegisterView.vue";
 import ResetPasswordView from "./components/ResetPasswordView.vue";
 import SplashView from "./components/SplashView.vue";
+import TodoListDetailView from "./components/TodoListDetailView.vue";
 import VerifyEmailView from "./components/VerifyEmailView.vue";
 import { useAuth, wasLastSignOutUserInitiated } from "./composables/useAuth";
 import {
@@ -32,7 +33,7 @@ const {
   init,
   setJustVerified,
 } = useAuth();
-const { activeListId, hydrate, reset } = useLists();
+const { activeListId, activeTodoListId, hydrate, reset } = useLists();
 
 // Registratie is een eigen scherm naast het inlogscherm (AGENTS.md §8.9).
 const registerOpen = ref(false);
@@ -219,11 +220,13 @@ onBeforeUnmount(() => {
     <SplashView v-if="showSplash" />
     <ResetPasswordView v-else-if="recovery" @cancel="recovery = false" />
     <template v-else-if="user">
-      <!-- Beide views blijven gemonteerd; v-show bepaalt welke zichtbaar is
-           (en start de fade-animatie opnieuw bij elke wissel). -->
-      <HomeView v-show="!activeListId" />
+      <!-- De views blijven gemonteerd; v-show bepaalt welke zichtbaar is
+           (en start de fade-animatie opnieuw bij elke wissel). Een open
+           takenlijst heeft een eigen pagina, zoals een lijst (LST-0051). -->
+      <HomeView v-show="!activeListId && !activeTodoListId" />
       <ListDetailView v-show="!!activeListId" />
-      <!-- Swipe omlaag synchroniseert, op beide schermen (§8.14). -->
+      <TodoListDetailView v-show="!!activeTodoListId" />
+      <!-- Swipe omlaag synchroniseert, op elk scherm (§8.14). -->
       <PullToRefresh />
     </template>
     <VerifyEmailView

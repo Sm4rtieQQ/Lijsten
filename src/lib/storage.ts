@@ -206,10 +206,14 @@ export function saveSyncMeta(
 /** De twee secties van het beginscherm (LST-0041). */
 export type Section = "lists" | "tasks";
 
-/** Laatst bezochte pagina; `listId` is de open lijst (alleen bij `lists`). */
+/**
+ * Laatst bezochte pagina: `listId` is de open lijst (alleen bij `lists`),
+ * `todoListId` de open takenlijst (alleen bij `tasks`, LST-0051).
+ */
 export interface StoredView {
   section: Section;
   listId: string | null;
+  todoListId: string | null;
 }
 
 /**
@@ -218,22 +222,30 @@ export interface StoredView {
  * kent en al het andere als het overzicht leest:
  * - lijstenoverzicht: geen key;
  * - een open lijst: het id als JSON-string;
- * - Taken: `{"section":"tasks"}` (een oudere versie landt op het overzicht).
+ * - Taken: `{"section":"tasks"}` (een versie van vóór LST-0041 landt op het
+ *   overzicht);
+ * - een open takenlijst: `{"section":"tasks","todoListId":"…"}` (een versie
+ *   van LST-0041/0050 leest alleen de sectie en landt op Taken).
  */
 export function loadView(
   userId: string,
   backend: StorageBackend = browserStorage,
 ): StoredView {
   const parsed = parseJson<unknown>(backend.getItem(viewKey(userId)));
-  if (typeof parsed === "string") return { section: "lists", listId: parsed };
-  if (
-    typeof parsed === "object" &&
-    parsed !== null &&
-    (parsed as { section?: unknown }).section === "tasks"
-  ) {
-    return { section: "tasks", listId: null };
+  if (typeof parsed === "string") {
+    return { section: "lists", listId: parsed, todoListId: null };
   }
-  return { section: "lists", listId: null };
+  if (typeof parsed === "object" && parsed !== null) {
+    const view = parsed as { section?: unknown; todoListId?: unknown };
+    if (view.section === "tasks") {
+      const todoListId =
+        typeof view.todoListId === "string" && view.todoListId !== ""
+          ? view.todoListId
+          : null;
+      return { section: "tasks", listId: null, todoListId };
+    }
+  }
+  return { section: "lists", listId: null, todoListId: null };
 }
 
 export function saveView(
@@ -242,7 +254,10 @@ export function saveView(
   backend: StorageBackend = browserStorage,
 ): void {
   if (view.section === "tasks") {
-    backend.setItem(viewKey(userId), JSON.stringify({ section: "tasks" }));
+    const value = view.todoListId
+      ? { section: "tasks", todoListId: view.todoListId }
+      : { section: "tasks" };
+    backend.setItem(viewKey(userId), JSON.stringify(value));
   } else if (view.listId === null) {
     backend.removeItem(viewKey(userId));
   } else {

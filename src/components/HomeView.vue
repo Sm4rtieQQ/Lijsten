@@ -7,12 +7,12 @@ import { flushBeforeSignOut } from "../composables/useSync";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
-import { useTodoLists } from "../composables/useTodoLists";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
+import OverviewEmpty from "./OverviewEmpty.vue";
 import SyncIndicator from "./SyncIndicator.vue";
-import TasksSection from "./TasksSection.vue";
+import TodoListsOverview from "./TodoListsOverview.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiInput from "./ui/UiInput.vue";
@@ -26,6 +26,7 @@ const {
   lists,
   activeListId,
   activeSection,
+  activeTodoListId,
   setActiveList,
   setActiveSection,
   createNewList,
@@ -33,23 +34,15 @@ const {
   deleteList,
 } = useLists();
 
-/**
- * Tijdelijk (LST-0051): Taken toont de dagweergave van de eerste takenlijst,
- * of zonder takenlijst een knop die er een maakt. Die knop pas als de lijsten
- * bekend zijn (cache of gelukte pull): op een leeg apparaat vóór de eerste
- * sync zou hij een tweede `Taken` naast die op de server maken. LST-0051
- * vervangt dit door het takenoverzicht en een eigen pagina per takenlijst.
- */
-const { todoLists, todoListsKnown, createTodoList } = useTodoLists();
-const bridgeTodoListId = computed(() => todoLists.value[0]?.id ?? null);
-
 const accountOpen = ref(false);
 const accountRef = ref<HTMLElement | null>(null);
 const accountButtonRef = ref<InstanceType<typeof UiIconButton> | null>(null);
 const newListTitle = ref("");
 const newListOpen = ref(false);
 const deleteTarget = ref<List | null>(null);
-const tasksSection = ref<InstanceType<typeof TasksSection> | null>(null);
+const todoListsOverview = ref<InstanceType<typeof TodoListsOverview> | null>(
+  null,
+);
 
 /**
  * Wisselen tussen Lijstjes en Taken (LST-0041): een knop naast de oranje
@@ -77,19 +70,18 @@ function onDocumentKeydown(event: KeyboardEvent): void {
   }
 }
 /**
- * Android-terugknop (§8.13): het menu, dan de Taken-toestand (open veld,
- * gewapende knop, andere dag → vandaag), dan Taken → Lijstjes. Een open
- * dialoog gaat zelf voor (UiDialog). De Taken-stappen vraagt HomeView aan
- * `TasksSection`, zodat de volgorde vastligt.
+ * Android-terugknop (§8.13): het menu, dan Taken → Lijstjes. Een open
+ * dialoog gaat zelf voor (UiDialog); een open lijst of takenlijst handelt
+ * zijn eigen pagina af.
  */
 function onBack(): boolean {
-  if (activeListId.value) return false; // het overzicht is niet zichtbaar
+  // het overzicht is niet zichtbaar
+  if (activeListId.value || activeTodoListId.value) return false;
   if (accountOpen.value) {
     accountOpen.value = false;
     return true;
   }
   if (activeSection.value === "tasks") {
-    if (tasksSection.value?.handleBack()) return true;
     setActiveSection("lists");
     return true;
   }
@@ -115,6 +107,16 @@ function toggleAccount(): void {
 function openNewListDialog(): void {
   accountOpen.value = false;
   newListOpen.value = true;
+}
+
+/** `+ Nieuw lijstje` volgt de sectie: op Taken een nieuwe takenlijst (LST-0051). */
+function onMenuCreate(): void {
+  if (!onTasks.value) {
+    openNewListDialog();
+    return;
+  }
+  accountOpen.value = false;
+  todoListsOverview.value?.openCreate();
 }
 
 function onCreateList(): void {
@@ -219,12 +221,9 @@ const ghostStyle = computed(() =>
 
 <template>
   <section class="animate-fade">
-    <!-- Op Taken staat `< Vandaag` direct onder de kop, op dezelfde afstand
-         als `< Alle lijstjes` onder de titel van een lijst (§8.18). -->
-    <header
-      class="mb-9 data-[section=tasks]:mb-[18px]"
-      :data-section="activeSection"
-    >
+    <!-- Beide overzichten hebben dezelfde kop en afstand tot de kaarten
+         (LST-0051; `Terug naar vandaag` staat nu in de dagkop van een takenlijst). -->
+    <header class="mb-9" :data-section="activeSection">
       <!-- De titel deelt zijn rij alleen met de accountknop; de sectieknop en
            de pill staan in de rij van de streep eronder, zodat een
            uitklappende pill de titel nooit smaller maakt (§7.4). -->
@@ -255,9 +254,9 @@ const ghostStyle = computed(() =>
               :class="[menu.action, menu.add]"
               type="button"
               data-testid="new-list"
-              @click="openNewListDialog"
+              @click="onMenuCreate"
             >
-              + Nieuw lijstje
+              {{ onTasks ? "+ Nieuwe takenlijst" : "+ Nieuw lijstje" }}
             </button>
             <div :class="menu.divider">
               <UiEyebrow>Account</UiEyebrow>
@@ -300,8 +299,7 @@ const ghostStyle = computed(() =>
            plek rechts (§7.4, LST-0041). De rij is zo hoog als de streep:
            knop en pill steken er gelijk boven en onder uit. Met `mt-[5px]`
            staat de streep op dezelfde hoogte als onder de titel van een lijst
-           (het titelveld daar is 5px hoger dan dit h1), en `< Vandaag` dus op
-           de plek van `< Alle lijstjes` (§8.18). -->
+           (het titelveld daar is 5px hoger dan dit h1). -->
       <div
         class="mt-[5px] flex h-[3px] items-center justify-between gap-4"
         data-testid="rule-row"
@@ -332,26 +330,7 @@ const ghostStyle = computed(() =>
     </header>
 
     <div v-show="activeSection === 'tasks'" id="section-panel-tasks">
-      <!-- Tijdelijk (LST-0051): de eerste takenlijst, of er een maken. -->
-      <TasksSection
-        v-if="bridgeTodoListId"
-        ref="tasksSection"
-        :todo-list-id="bridgeTodoListId"
-        :active="activeSection === 'tasks' && !activeListId"
-      />
-      <div
-        v-else
-        class="mt-9 rounded-xl border border-dashed border-line-dashed px-[25px] py-[40px] text-center"
-        data-testid="todo-lists-empty"
-      >
-        <template v-if="todoListsKnown">
-          <p class="mb-[14px] text-muted">Nog geen takenlijst.</p>
-          <UiButton variant="text" @click="createTodoList('Taken')">
-            Takenlijst maken
-          </UiButton>
-        </template>
-        <p v-else class="text-muted">Takenlijsten ophalen…</p>
-      </div>
+      <TodoListsOverview ref="todoListsOverview" />
     </div>
 
     <div v-show="activeSection === 'lists'" id="section-panel-lists">
@@ -384,25 +363,13 @@ const ghostStyle = computed(() =>
         </div>
       </Teleport>
 
-      <div
+      <OverviewEmpty
         v-if="lists.length === 0"
-        class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
-      >
-        <div
-          class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-pill bg-accent-soft text-2xl text-accent"
-        >
-          +
-        </div>
-        <h2>Nog geen lijstjes</h2>
-        <p
-          class="mx-auto mt-[10px] mb-[18px] max-w-[300px] leading-[1.55] text-muted"
-        >
-          Maak je eerste lijstje en houd alles heerlijk overzichtelijk.
-        </p>
-        <UiButton variant="text" @click="openNewListDialog">
-          Maak een lijstje
-        </UiButton>
-      </div>
+        title="Nog geen lijstjes"
+        text="Maak je eerste lijstje en houd alles heerlijk overzichtelijk."
+        action="Maak een lijstje"
+        @create="openNewListDialog"
+      />
     </div>
 
     <UiDialog v-model:open="newListOpen" closable @submit="onCreateList">

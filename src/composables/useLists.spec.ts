@@ -36,7 +36,13 @@ import {
   saveQueue,
   saveView,
 } from "../lib/storage";
-import { createList, createListItem, type List } from "../types/app";
+import {
+  createList,
+  createListItem,
+  type List,
+  type TodoList,
+} from "../types/app";
+import { todoLists, todoListsKnown } from "./todoListState";
 import { useLists } from "./useLists";
 
 const USER = "user-a";
@@ -50,6 +56,8 @@ function opTypes(): string[] {
 beforeEach(async () => {
   localStorage.clear();
   L.reset();
+  todoLists.value = [];
+  todoListsKnown.value = false;
   mockMarkDirty.mockClear();
   await L.hydrate(USER);
 });
@@ -188,7 +196,11 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
   it("hydrate opent de laatst bezochte lijst weer", async () => {
     const id = L.createNewList("Boodschappen");
     L.setActiveList(id);
-    expect(loadView(USER)).toEqual({ section: "lists", listId: id });
+    expect(loadView(USER)).toEqual({
+      section: "lists",
+      listId: id,
+      todoListId: null,
+    });
 
     await L.hydrate(USER); // bv. app opnieuw geopend
     expect(L.activeListId.value).toBe(id);
@@ -209,7 +221,11 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
     expect(L.activeListId.value).toBeNull();
     expect(loadView(USER).listId).toBeNull();
 
-    saveView(USER, { section: "lists", listId: "bestaat-niet" });
+    saveView(USER, {
+      section: "lists",
+      listId: "bestaat-niet",
+      todoListId: null,
+    });
     await L.hydrate(USER);
     expect(L.activeListId.value).toBeNull();
   });
@@ -225,7 +241,11 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
     expect(L.activeSection.value).toBe("lists");
     L.setActiveSection("tasks");
     expect(L.activeSection.value).toBe("tasks");
-    expect(loadView(USER)).toEqual({ section: "tasks", listId: null });
+    expect(loadView(USER)).toEqual({
+      section: "tasks",
+      listId: null,
+      todoListId: null,
+    });
 
     await L.hydrate(USER);
     expect(L.activeSection.value).toBe("tasks");
@@ -235,7 +255,11 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
   it("terug naar Lijstjes wist de onthouden pagina weer", async () => {
     L.setActiveSection("tasks");
     L.setActiveSection("lists");
-    expect(loadView(USER)).toEqual({ section: "lists", listId: null });
+    expect(loadView(USER)).toEqual({
+      section: "lists",
+      listId: null,
+      todoListId: null,
+    });
     await L.hydrate(USER);
     expect(L.activeSection.value).toBe("lists");
   });
@@ -245,7 +269,11 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
     const id = L.createNewList("Nieuw");
     L.setActiveList(id);
     expect(L.activeSection.value).toBe("lists");
-    expect(loadView(USER)).toEqual({ section: "lists", listId: id });
+    expect(loadView(USER)).toEqual({
+      section: "lists",
+      listId: id,
+      todoListId: null,
+    });
   });
 
   it("reset en een andere gebruiker beginnen weer op Lijstjes", async () => {
@@ -254,6 +282,104 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
     expect(L.activeSection.value).toBe("lists");
     await L.hydrate("user-b");
     expect(L.activeSection.value).toBe("lists");
+  });
+});
+
+describe("useLists — een open takenlijst (LST-0051, §8.13)", () => {
+  function todoList(id: string): TodoList {
+    const now = "2026-12-07T10:00:00.000Z";
+    return { id, title: id, createdAt: now, updatedAt: now };
+  }
+
+  beforeEach(() => {
+    todoLists.value = [todoList("T1"), todoList("T2")];
+    todoListsKnown.value = true;
+  });
+
+  it("setActiveTodoList opent hem op Taken en onthoudt dat", async () => {
+    L.setActiveTodoList("T1");
+    expect(L.activeSection.value).toBe("tasks");
+    expect(L.activeTodoListId.value).toBe("T1");
+    expect(L.activeListId.value).toBeNull();
+    expect(loadView(USER)).toEqual({
+      section: "tasks",
+      listId: null,
+      todoListId: "T1",
+    });
+
+    await L.hydrate(USER);
+    expect(L.activeSection.value).toBe("tasks");
+    expect(L.activeTodoListId.value).toBe("T1");
+  });
+
+  it("terug (null) komt op het takenoverzicht uit", () => {
+    L.setActiveTodoList("T1");
+    L.setActiveTodoList(null);
+    expect(L.activeSection.value).toBe("tasks");
+    expect(L.activeTodoListId.value).toBeNull();
+    expect(loadView(USER).todoListId).toBeNull();
+  });
+
+  it("een lijst openen of van sectie wisselen sluit de takenlijst", () => {
+    L.setActiveTodoList("T1");
+    const id = L.createNewList("Boodschappen");
+    L.setActiveList(id);
+    expect(L.activeTodoListId.value).toBeNull();
+    expect(L.activeSection.value).toBe("lists");
+
+    L.setActiveTodoList("T2");
+    L.setActiveSection("lists");
+    expect(L.activeTodoListId.value).toBeNull();
+  });
+
+  it("een lokaal verwijderde takenlijst valt terug op het takenoverzicht", async () => {
+    L.setActiveTodoList("T1");
+    todoLists.value = [todoList("T2")];
+    await Promise.resolve();
+    expect(L.activeTodoListId.value).toBeNull();
+    expect(L.activeSection.value).toBe("tasks");
+    expect(loadView(USER)).toEqual({
+      section: "tasks",
+      listId: null,
+      todoListId: null,
+    });
+  });
+
+  it("een onthouden takenlijst die niet meer bestaat: bij hydrate het takenoverzicht", async () => {
+    saveView(USER, { section: "tasks", listId: null, todoListId: "weg" });
+    await L.hydrate(USER);
+    expect(L.activeSection.value).toBe("tasks");
+    expect(L.activeTodoListId.value).toBeNull();
+  });
+
+  it("zolang de takenlijsten niet bekend zijn (leeg apparaat) blijft het id staan", async () => {
+    todoLists.value = [];
+    todoListsKnown.value = false;
+    saveView(USER, { section: "tasks", listId: null, todoListId: "T9" });
+    await L.hydrate(USER);
+    expect(L.activeTodoListId.value).toBe("T9");
+
+    // De eerste pull brengt hem binnen: hij blijft open.
+    todoLists.value = [todoList("T9")];
+    todoListsKnown.value = true;
+    await Promise.resolve();
+    expect(L.activeTodoListId.value).toBe("T9");
+  });
+
+  it("een pull zonder de lijst (elders verwijderd) valt terug op het takenoverzicht", async () => {
+    todoLists.value = [];
+    todoListsKnown.value = false;
+    saveView(USER, { section: "tasks", listId: null, todoListId: "T9" });
+    await L.hydrate(USER);
+    todoListsKnown.value = true;
+    await Promise.resolve();
+    expect(L.activeTodoListId.value).toBeNull();
+  });
+
+  it("reset sluit de takenlijst", () => {
+    L.setActiveTodoList("T1");
+    L.reset();
+    expect(L.activeTodoListId.value).toBeNull();
   });
 });
 
