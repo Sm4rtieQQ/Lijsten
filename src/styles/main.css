@@ -55,18 +55,18 @@
   }
 
   h1 {
-    font-size: 42px;
+    font-size: var(--text-4xl);
     line-height: 1.12; /* ruimer dan 1: de descender van de 'j' blijft heel (§8.10) */
   }
 
   h2 {
-    font-size: 28px;
+    font-size: var(--text-2xl);
   }
 
   /* Het enige omslagpunt van de app (zie --breakpoint-sm in tokens.css). */
   @media (max-width: 520px) {
     h1 {
-      font-size: 36px;
+      font-size: var(--text-3xl);
     }
   }
 

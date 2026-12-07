@@ -46,14 +46,14 @@ const props = withDefaults(
 const hitArea = "after:absolute after:content-['']";
 
 const variants: Record<Variant, string> = {
-  outline: `relative grid size-[38px] place-items-center rounded-icon border border-line p-2 text-muted hover:border-accent-line hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent aria-expanded:text-white [&_svg]:block [&_svg]:size-full ${hitArea} after:inset-[-4px]`,
-  ghost: `relative size-[30px] flex-none rounded-lg p-[7px] text-icon hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${hitArea} after:inset-[-7px]`,
+  outline: `relative grid size-[38px] place-items-center rounded-md border border-line p-2 text-muted hover:border-accent-line hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent aria-expanded:text-white [&_svg]:block [&_svg]:size-full ${hitArea} after:inset-[-4px]`,
+  ghost: `relative size-[30px] flex-none rounded-sm p-[7px] text-icon hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${hitArea} after:inset-[-7px]`,
   "ghost-round":
-    "size-11 rounded-full p-3 text-subtle transition-all duration-180 ease-[ease] hover:bg-accent-soft hover:text-accent-dark focus-visible:bg-accent-soft focus-visible:text-accent-dark [&_svg]:size-full",
-  close: `size-[31px] rounded-full text-[26px] leading-none text-muted hover:bg-paper hover:text-ink ${hitArea} after:inset-[-6.5px]`,
+    "size-11 rounded-pill p-3 text-subtle transition-all duration-180 ease-[ease] hover:bg-accent-soft hover:text-accent-dark focus-visible:bg-accent-soft focus-visible:text-accent-dark [&_svg]:size-full",
+  close: `size-[31px] rounded-pill text-2xl leading-none text-muted hover:bg-paper hover:text-ink ${hitArea} after:inset-[-6.5px]`,
   solid:
-    "grid w-[45px] place-items-center rounded-control bg-accent text-white hover:bg-accent-dark [&_svg]:w-6",
-  field: `size-[31px] rounded-[7px] p-[7px] text-muted hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${hitArea} after:inset-[-6.5px]`,
+    "grid w-[45px] place-items-center rounded-md bg-accent text-white hover:bg-accent-dark [&_svg]:w-6",
+  field: `size-[31px] rounded-sm p-[7px] text-muted hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${hitArea} after:inset-[-6.5px]`,
 };
 
 /** Gewapend (§8.6): oranje met wit icoon, ook bij hover en zonder hover. */

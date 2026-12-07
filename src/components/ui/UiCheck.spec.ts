@@ -27,8 +27,8 @@ describe("UiCheck (AGENTS.md §8.5)", () => {
     const classes = mount(UiCheck, {
       props: { checked: true, label: "x" },
     }).classes();
-    expect(classes).toContain("rounded-check");
-    expect(classes).not.toContain("rounded-full");
+    expect(classes).toContain("rounded-sm");
+    expect(classes).not.toContain("rounded-pill");
   });
 
   it("meldt een klik", async () => {

@@ -46,7 +46,7 @@ function onSubmit(): void {
     <template #eyebrow>LIJST VERWIJDEREN</template>
     <template #title>Voer lijsttitel in om de lijst te verwijderen</template>
     <label
-      class="mb-[6px] block text-[13px] font-semibold text-muted"
+      class="mb-[6px] block text-sm font-semibold text-muted"
       for="confirm-list-input"
     >
       Lijsttitel
@@ -64,7 +64,7 @@ function onSubmit(): void {
     />
     <p
       v-if="error"
-      class="mt-[10px] text-[14px] font-medium text-negative"
+      class="mt-[10px] text-sm font-medium text-negative"
       role="alert"
     >
       {{ error }}

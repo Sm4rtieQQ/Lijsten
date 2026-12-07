@@ -77,7 +77,7 @@ const tooltip = computed(
  * rand. Maten = zichtbare maat + 2 × de rand.
  */
 const pill = [
-  "-mx-[14px] -my-[13px] inline-flex min-h-11 max-w-[328px] min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-[8px] font-semibold text-muted",
+  "-mx-[14px] -my-[13px] inline-flex min-h-11 max-w-[328px] min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
   "[transition:min-width_0.3s_ease,min-height_0.3s_ease,max-width_0.3s_ease,padding_0.3s_ease,background-color_0.18s_ease,color_0.18s_ease]",
   "disabled:cursor-default disabled:px-1 focus-visible:outline-offset-[-13px]",
   "group-data-[status=synced]:bg-positive-soft group-data-[status=synced]:text-positive",
@@ -88,13 +88,13 @@ const pill = [
 ];
 
 const dot =
-  "size-1 flex-none rounded-full bg-positive group-data-[status=error]:bg-negative group-data-[status=pending]:bg-warning-dot";
+  "size-1 flex-none rounded-pill bg-positive group-data-[status=error]:bg-negative group-data-[status=pending]:bg-warning-dot";
 
 const fades =
   "ml-[5px] flex-none whitespace-nowrap transition-[max-width,margin-left,opacity] duration-300 ease-[ease] group-data-[collapsed=true]:ml-0 group-data-[collapsed=true]:max-w-0 group-data-[collapsed=true]:opacity-0";
 
 const label = `${fades} max-w-[260px]`;
-const time = `${fades} max-w-[120px] overflow-hidden text-[7px] text-muted tabular-nums`;
+const time = `${fades} max-w-[120px] overflow-hidden text-xs text-muted tabular-nums`;
 
 const ariaLabel = computed(
   () =>

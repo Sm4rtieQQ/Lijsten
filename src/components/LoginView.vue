@@ -38,10 +38,7 @@ async function onForgot() {
 
 <template>
   <AuthCard eyebrow="WELKOM BIJ">
-    <p
-      v-if="!configured"
-      class="mt-[19px] text-[12px] leading-[1.5] text-muted"
-    >
+    <p v-if="!configured" class="mt-[19px] text-xs leading-[1.5] text-muted">
       Supabase is niet geconfigureerd. Vul <code>.env</code> in (<code
         >VITE_SUPABASE_URL</code
       >
@@ -70,7 +67,7 @@ async function onForgot() {
         data-testid="auth-message"
         role="status"
         aria-live="polite"
-        class="min-h-[18px] text-[13px] text-accent"
+        class="min-h-[18px] text-sm text-accent"
       >
         {{ form.message }}
       </p>

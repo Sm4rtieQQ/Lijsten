@@ -240,7 +240,7 @@ onBeforeUnmount(() => {
     <!-- Groene bevestiging na e-mailverificatie (AGENTS.md §7.6). -->
     <p
       v-if="justVerified && !showSplash"
-      class="fixed top-3.5 left-1/2 z-30 m-0 max-w-[calc(100%-28px)] -translate-x-1/2 rounded-pill border border-success-line bg-success-soft px-[18px] py-2.5 text-[13px] font-bold text-success shadow-banner"
+      class="fixed top-3.5 left-1/2 z-30 m-0 max-w-[calc(100%-28px)] -translate-x-1/2 rounded-pill border border-success-line bg-success-soft px-[18px] py-2.5 text-sm font-bold text-success shadow-md"
       role="status"
     >
       Je account is bevestigd.

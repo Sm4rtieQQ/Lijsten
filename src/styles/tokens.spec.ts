@@ -76,8 +76,9 @@ describe("tokens.css", () => {
     ["--color-accent", "#e66d35"],
     ["--color-accent-dark", "#ce5925"],
     ["--color-accent-soft", "#f9dfd0"],
-    ["--radius-card", "18px"],
-    ["--radius-dialog", "20px"],
+    ["--radius-md", "12px"],
+    ["--radius-xl", "20px"],
+    ["--text-base", "16px"],
     ["--breakpoint-sm", "521px"],
   ])("%s is %s", (name, value) => {
     expect(token(tokensCss, name)).toBe(value);

@@ -5,8 +5,8 @@
 withDefaults(defineProps<{ size?: "md" | "sm" }>(), { size: "md" });
 
 const sizes = {
-  md: "text-[11px]",
-  sm: "text-[10px]",
+  md: "text-xs",
+  sm: "text-xs",
 } as const;
 </script>
 
