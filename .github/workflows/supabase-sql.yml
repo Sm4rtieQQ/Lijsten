@@ -77,10 +77,10 @@ jobs:
           test "${task_policies}" = 4
           test "${task_rls}" = t
           test "${anon_reorder}" = f
-      # Negatieve test: de lengtegrenzen van `tasks` moeten te lange (of lege)
-      # waarden weigeren en de grenswaarden zelf toelaten. Alles in één
+      # Negatieve test: de checks van `tasks` moeten te lange (of lege) waarden
+      # en een half afgevinkte taak weigeren, en geldige grenswaarden toelaten. Alles in één
       # transactie die terugrolt; de testgebruiker blijft niet achter.
-      - name: Controleer de lengtegrenzen van tasks
+      - name: Controleer de checks van tasks
         run: |
           psql -U supabase_admin -v ON_ERROR_STOP=1 <<'SQL'
           begin;
@@ -110,6 +110,15 @@ jobs:
             exception when check_violation then
               raise notice 'beschrijving van 2001 tekens geweigerd';
             end;
+            begin
+              insert into public.tasks (owner_id, name, completed_at)
+                values (uid, 'taak', now());
+              raise exception 'completed_at zonder completed_on is geaccepteerd';
+            exception when check_violation then
+              raise notice 'completed_at zonder completed_on geweigerd';
+            end;
+            insert into public.tasks (owner_id, name, completed_at, completed_on)
+              values (uid, 'taak', now(), current_date);
           end
           $$;
           rollback;
