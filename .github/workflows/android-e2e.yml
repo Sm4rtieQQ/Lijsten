@@ -28,9 +28,12 @@ on:
 permissions:
   contents: read
 
+# Eén testaccount, dus één run tegelijk over alle refs heen. Niet afbreken:
+# een push mag een lopende handmatige run niet stoppen; GitHub houdt hooguit
+# één wachtende run aan (de nieuwste).
 concurrency:
-  group: android-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-e2e
+  cancel-in-progress: false
 
 env:
   # Emulator (AGENTS.md §10.4): API 35 dwingt edge-to-edge af voor targetSdk 36,

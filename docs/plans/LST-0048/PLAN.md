@@ -13,8 +13,8 @@ Scope: automate `docs/device-tests.md` §0 and §2–§4 (Android part) on an em
 - **Triggers:** `push` to `development` with `paths: src/**, android/**, capacitor.config.json,
 .github/workflows/android-e2e.yml, .maestro/**`, and `workflow_dispatch`. **Never
   `pull_request`.**
-- `permissions: contents: read`; `concurrency: android-e2e-${{ github.ref }}`,
-  `cancel-in-progress: true`.
+- `permissions: contents: read`; `concurrency: android-e2e` (one group for all
+  refs: one test account, one run at a time), `cancel-in-progress: false`.
 - **One job `e2e`**, `ubuntu-latest`, `timeout-minutes: 30` (hard cap; target < 20 min).
 - Steps (all actions pinned by full SHA with `# vX.Y.Z`, same pins as `android-debug.yml`):
   1. `checkout` (`persist-credentials: false`), `setup-node` 24 + npm cache, `setup-java` 21,
