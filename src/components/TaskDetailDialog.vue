@@ -87,7 +87,7 @@ function onSubmit(): void {
           v-model="name"
           variant="underline"
           type="text"
-          data-testid="task-name"
+          data-testid="detail-name"
           :maxlength="TASK_NAME_MAX"
           autocomplete="off"
           autofocus
@@ -97,7 +97,7 @@ function onSubmit(): void {
       <UiField label="Beschrijving" tone="muted">
         <UiTextarea
           v-model="description"
-          data-testid="task-description"
+          data-testid="detail-description"
           rows="3"
           :maxlength="TASK_DESCRIPTION_MAX"
         />
@@ -107,14 +107,14 @@ function onSubmit(): void {
           v-model="plannedDate"
           variant="underline"
           type="date"
-          data-testid="task-date"
+          data-testid="detail-date"
         />
       </UiField>
       <UiField label="Lijst" tone="muted">
         <UiSelect
           v-model="todoListId"
           :options="listOptions"
-          data-testid="task-list"
+          data-testid="detail-list"
         />
       </UiField>
     </div>
@@ -129,7 +129,7 @@ function onSubmit(): void {
 
     <dl
       class="mt-[22px] grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"
-      data-testid="task-times"
+      data-testid="detail-times"
     >
       <dt class="text-muted">Aangemaakt</dt>
       <dd data-testid="time-created">{{ formatDateTime(task.createdAt) }}</dd>
@@ -144,7 +144,7 @@ function onSubmit(): void {
     </dl>
 
     <div class="mt-[26px] flex justify-end gap-[10px]">
-      <UiButton variant="outline" data-testid="task-cancel" @click="onCancel">
+      <UiButton variant="outline" data-testid="detail-cancel" @click="onCancel">
         Annuleren
       </UiButton>
       <UiButton type="submit">Opslaan</UiButton>

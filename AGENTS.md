@@ -94,7 +94,7 @@ Lijsten/
 │   │   ├── AuthCard.vue          # Gedeelde kaart van de auth-schermen
 │   │   ├── PasswordInput.vue     # Wachtwoordveld met oog-toggle
 │   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, prullenbak)
-│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiDialog, UiEyebrow, UiAccentLine
+│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDialog, UiEyebrow, UiAccentLine
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
 │   │   ├── LoginView.vue         # Inloggen + knop Registreren
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
@@ -103,6 +103,7 @@ Lijsten/
 │   │   ├── HomeView.vue          # Beginscherm: titel, streep + sectieknop (Lijstjes/Taken), lijstoverzicht + accountmenu
 │   │   ├── TasksSection.vue      # Taken: dagkop, dag, Niet ingepland, toevoegen (LST-0041); prop `todoListId` (LST-0050)
 │   │   ├── TaskRow.vue           # Taak-rij: vinkje, naam (meldt `open`), meta, twee-staps verwijderen
+│   │   ├── TaskDetailDialog.vue  # Taakdetail: naam, beschrijving, datum, lijst + tijden (LST-0042)
 │   │   ├── TaskAddRow.vue        # `+ Taak toevoegen` met veld
 │   │   ├── ListDetailView.vue    # Lijstweergave, items, verwijderen
 │   │   ├── ListCard.vue          # Lijstkaart (ook als zwevende kopie, §8.15)
@@ -138,7 +139,7 @@ Lijsten/
 │       ├── taskValidation.ts   # Naam/beschrijving van een taak en titel van een takenlijst (zelfde grenzen als tasks.sql)
 │       ├── localDate.ts        # Kalenderdagen `YYYY-MM-DD`: lokale datum, dagen optellen, tot middernacht
 │       ├── taskSelectors.ts    # Pure selectors per takenlijst: tasksForDay, unassignedTasks (§8.17)
-│       ├── taskFormat.ts       # Dagkop `ma 7 dec` en tijd `14:02` (eigen NL-namen, geen Intl)
+│       ├── taskFormat.ts       # Dagkop `ma 7 dec`, tijd `14:02`, tijdstip `ma 7 dec 2026, 14:05` (eigen NL-namen, geen Intl)
 │       ├── outbox.ts           # Pure outbox-helpers (entry, prune, retry)
 │       ├── storage.ts          # Per-user storage + outbox
 │       ├── flushLock.ts        # Eén verzender over tabbladen: Web Locks of lease (§7.3)
@@ -452,11 +453,20 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **Taken** toont één dag. Bovenaan `< Vandaag` op de plek van `< Alle lijstjes` op een lijstpagina: dezelfde knop, links, 18px onder de kop (de kop van het beginscherm heeft op Taken `mb-[18px]` via `data-section`, op Lijstjes `mb-9`) en 25px boven de inhoud. Op vandaag is hij `inert`, `aria-hidden` en onzichtbaar, maar houdt hij zijn plek, zodat de pijlen eronder niet verspringen. Na `< Vandaag` gaat de focus naar de dagkop (de knop zelf wordt onbereikbaar). `< Vandaag`, de sectieknop en `< Alle lijstjes` (`UiButton` `text-muted`) hebben een onzichtbaar klikvlak van 44px hoog; dat van `< Vandaag` begint bij de knop zelf (`after:top-0`), zodat de strook erboven bij de sectieknop hoort. Daaronder de dagkop over de volle breedte: `<` en `>` aan de randen, de datum ertussen. Dan de taken van die dag, `+ Taak toevoegen`, en altijd `NIET INGEPLAND (n)` met een eigen `+ Taak toevoegen`. Taken opent op vandaag.
 - **Tijdelijke brug (LST-0050 → LST-0051).** Taken toont de dagweergave van **één** takenlijst: `TasksSection` krijgt een `todoListId`, en `HomeView` geeft de eerste takenlijst mee. Zonder takenlijst staat er `Nog geen takenlijst.` met de knop `Takenlijst maken`, die een lijst `Taken` maakt. Die knop staat er pas als de lijsten op dit apparaat bekend zijn (`todoListsKnown`: een cache of een gelukte pull); daarvoor `Takenlijsten ophalen…`, zodat een leeg apparaat vóór de eerste sync geen tweede `Taken` maakt. LST-0051 vervangt dit door het takenoverzicht en een eigen pagina per takenlijst.
 - **Toestand** in `useTaskDay(todoListId)` (niet gedeeld, geen DOM): de getoonde dag, `dayTasks` (`tasksForDay(…, today)` plus een geladen oudere dag), `unassigned`, en het laden van oudere dagen. Na middernacht schuift de getoonde dag mee als hij vandaag was; een andere dag blijft staan. `TasksSection` start de klok van `useToday` (§8.17).
-- **Rijen** (`TaskRow`): vinkje (`UiCheck`), naam, en een klein meta-tekstje: `was: vr 4 dec` bij een doorgerolde taak (`data-rolled-over`), het tijdstip van afronden (`14:02`) bij een afgeronde (`data-done`). De volgorde is alleen `position`: een afgeronde taak zakt niet. Tikken op de naam meldt `open` (`open-task` vanuit de sectie); het detailvenster volgt in LST-0042. Het slot `handle` is voor het sleephandvat (LST-0043).
+- **Rijen** (`TaskRow`): vinkje (`UiCheck`), naam, en een klein meta-tekstje: `was: vr 4 dec` bij een doorgerolde taak (`data-rolled-over`), het tijdstip van afronden (`14:02`) bij een afgeronde (`data-done`). De volgorde is alleen `position`: een afgeronde taak zakt niet. Tikken op de naam meldt `open`; `TasksSection` opent dan het taakdetail (§8.19). Het slot `handle` is voor het sleephandvat (LST-0043).
 - **Toevoegen** gaat naar de getoonde dag of, vanuit het eigen veld, naar Niet ingepland, achteraan het blok (`addTask` zonder `position`). Een verleden dag heeft geen toevoegrij (`canAddToShownDay`): een open taak met die datum zou meteen in Niet ingepland belanden. Er is hooguit één veld open; Enter laat het open voor de volgende taak, Esc sluit. Een geweigerde naam toont de NL-melding van `addTask` (`role="alert"`).
 - **Verwijderen** met de twee-staps knop (§8.6), één gewapende knop voor beide blokken; een andere dag, de taak die verdwijnt of de sectie verlaten heft hem op.
 - **Oudere dagen** (vóór het 90-dagenvenster, §7.4) laadt `loadTasksForDay` bij elk bezoek; tijdens het laden `aria-busy` op de daglijst. Offline: `Oudere dagen zijn alleen online te bekijken.`; een andere fout toont de NL-tekst van `loadTasksForDay`. Een antwoord voor een dag die niet meer getoond wordt telt niet.
 - **Lege staten:** `Niets gepland.` en `Alles is ingepland.`
+
+### 8.19 Taakdetail (LST-0042)
+
+- **Openen:** tikken op de taaknaam (`TaskRow` meldt `open`) opent `TaskDetailDialog` in een `UiDialog`. `TasksSection` houdt alleen het id van de open taak bij en toont de dialoog met `v-if`: verdwijnt de taak uit beide blokken (verwijderd, of elders verhuisd en binnengehaald door een pull), dan sluit hij.
+- **Velden:** Naam (1–160, verplicht), Beschrijving (`UiTextarea`, ≤ 2000; leeg → `null`), Datum (native `type="date"` in `UiInput`; wissen → Niet ingepland), Lijst (`UiSelect` met de takenlijsten van de gebruiker). Een geweigerde invoer toont de NL-melding van `updateTask` (`role="alert"`, `aria-invalid` op de naam) en laat de dialoog open.
+- **Alleen lezen:** `Aangemaakt`, `Laatst gewijzigd` en, alleen bij een afgeronde taak, `Afgerond`, als `ma 7 dec 2026, 14:05` (`formatDateTime`, lokale tijd, altijd met jaar).
+- **Opslaan en Annuleren** zoals `ConfirmDeleteDialog` (`Annuleren` outline, `Opslaan` primair; Enter verstuurt). Opslaan is **één** `updateTask` met alleen wat veranderde, dus één `task.update`; zonder wijziging sluit hij zonder operatie (en dus zonder `updatedAt`-sprong). ESC, een klik buiten en de Android-terugknop sluiten zonder opslaan (`UiDialog`, §8.13: de terugknop sluit de dialoog vóór de sectie).
+- **Verhuizen** (een andere lijst kiezen) behoudt de datum en plaatst de taak achteraan in de dag of in Niet ingepland van de doellijst (`updateTask`, LST-0050). Uit de getoonde lijst verdwijnt hij meteen.
+- **Velden volgen de stand bij openen:** een wijziging van buiten (sync) overschrijft niet wat de gebruiker typt; alleen de tijden onderaan volgen de taak.
 
 ## 9. Stijl, conventies & kwaliteit
 

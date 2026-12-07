@@ -18,7 +18,7 @@ const model = defineModel<string>();
 <template>
   <select
     v-model="model"
-    class="w-full rounded-none border-0 border-b border-line bg-transparent py-[13px] text-base text-ink outline-none focus:border-accent"
+    class="w-full border-0 border-b border-line bg-transparent py-[13px] text-base text-ink outline-none focus:border-accent"
   >
     <option v-for="option in options" :key="option.value" :value="option.value">
       {{ option.label }}

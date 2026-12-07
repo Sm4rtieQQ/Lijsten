@@ -54,12 +54,14 @@ function mountDialog(t: Task = task()) {
   });
   return wrapper;
 }
-const name = () => wrapper!.get<HTMLInputElement>('[data-testid="task-name"]');
+const name = () =>
+  wrapper!.get<HTMLInputElement>('[data-testid="detail-name"]');
 const description = () =>
-  wrapper!.get<HTMLTextAreaElement>('[data-testid="task-description"]');
-const date = () => wrapper!.get<HTMLInputElement>('[data-testid="task-date"]');
+  wrapper!.get<HTMLTextAreaElement>('[data-testid="detail-description"]');
+const date = () =>
+  wrapper!.get<HTMLInputElement>('[data-testid="detail-date"]');
 const listSelect = () =>
-  wrapper!.get<HTMLSelectElement>('[data-testid="task-list"]');
+  wrapper!.get<HTMLSelectElement>('[data-testid="detail-list"]');
 const submit = () => wrapper!.get("form").trigger("submit");
 
 beforeEach(async () => {
@@ -169,7 +171,7 @@ describe("TaskDetailDialog — tijden (alleen lezen)", () => {
 
   it("de tijden zijn tekst, geen velden", () => {
     mountDialog();
-    const times = wrapper!.get('[data-testid="task-times"]');
+    const times = wrapper!.get('[data-testid="detail-times"]');
     expect(times.find("input, textarea, select").exists()).toBe(false);
   });
 });
@@ -310,7 +312,7 @@ describe("TaskDetailDialog — sluiten zonder opslaan (§8.13)", () => {
   it("Annuleren sluit zonder updateTask", async () => {
     mountDialog();
     await name().setValue("Niet bewaren");
-    await wrapper!.get('[data-testid="task-cancel"]').trigger("click");
+    await wrapper!.get('[data-testid="detail-cancel"]').trigger("click");
     expect(mocks.updateTask).not.toHaveBeenCalled();
     expect(wrapper!.emitted("close")).toHaveLength(1);
   });

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   addTask: vi.fn(),
   toggleTask: vi.fn(),
   deleteTask: vi.fn(),
+  updateTask: vi.fn(),
   loadTasksForDay: vi.fn(),
   stopClock: vi.fn(),
   startClock: vi.fn(),
@@ -23,8 +24,12 @@ vi.mock("../composables/useTasks", () => ({
     addTask: mocks.addTask,
     toggleTask: mocks.toggleTask,
     deleteTask: mocks.deleteTask,
+    updateTask: mocks.updateTask,
     loadTasksForDay: mocks.loadTasksForDay,
   }),
+}));
+vi.mock("../composables/useTodoLists", () => ({
+  useTodoLists: () => ({ todoLists: ref([]) }),
 }));
 vi.mock("../composables/useToday", () => ({
   useToday: () => ({ today: mocks.today, startClock: mocks.startClock }),
@@ -32,7 +37,9 @@ vi.mock("../composables/useToday", () => ({
 vi.mock("../lib/sync", () => ({ TASK_WINDOW_DAYS: 90 }));
 
 import { NETWORK_ERROR } from "../lib/errorMessages";
+import { handleBack } from "../composables/useBackNavigation";
 import TasksSection from "./TasksSection.vue";
+import { stubDialog } from "./ui/dialogStub";
 
 const TODAY = "2026-12-07";
 let counter = 0;
@@ -70,7 +77,9 @@ const unassignedIds = (w: VueWrapper) =>
     .findAll("[data-testid=unassigned-list] [data-task-id]")
     .map((r) => r.attributes("data-task-id"));
 
+let restoreDialog: () => void;
 beforeEach(() => {
+  restoreDialog = stubDialog();
   mocks.tasks = ref([]);
   mocks.olderDays = ref({});
   mocks.today = ref(TODAY);
@@ -84,6 +93,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  restoreDialog();
 });
 
 describe("TasksSection — dagkop (LST-0041)", () => {
@@ -169,15 +179,73 @@ describe("TasksSection — dag en Niet ingepland", () => {
     );
   });
 
-  it("afvinken en tikken op de naam (open-task, haak voor LST-0042)", async () => {
+  it("afvinken en tikken op de naam", async () => {
     mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
     const w = mountSection();
     await w
       .get('[data-task-id=a] button[aria-label="Taak afvinken"]')
       .trigger("click");
     expect(mocks.toggleTask).toHaveBeenCalledWith("a");
+  });
+});
+
+describe("TasksSection — taakdetail (LST-0042)", () => {
+  const dialog = (w: VueWrapper) => w.find("dialog");
+
+  it("tikken op de naam opent het detailvenster van die taak, uit beide blokken", async () => {
+    mocks.tasks.value = [
+      task({ id: "a", name: "Dagtaak", plannedDate: TODAY }),
+      task({ id: "b", name: "Losse taak" }),
+    ];
+    const w = mountSection();
+    expect(dialog(w).exists()).toBe(false);
+
     await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
-    expect(w.emitted("open-task")).toEqual([["a"]]);
+    expect(dialog(w).attributes("open")).toBeDefined();
+    expect(
+      w.get<HTMLInputElement>("[data-testid=detail-name]").element.value,
+    ).toBe("Dagtaak");
+
+    await w.get("[data-testid=detail-cancel]").trigger("click");
+    expect(dialog(w).exists()).toBe(false);
+
+    await w.get("[data-task-id=b] [data-testid=task-name]").trigger("click");
+    expect(
+      w.get<HTMLInputElement>("[data-testid=detail-name]").element.value,
+    ).toBe("Losse taak");
+  });
+
+  it("de terugknop sluit het venster vóór de sectie (§8.13)", async () => {
+    mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
+    const w = mountSection();
+    await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+    await nextTick();
+    await nextTick();
+    expect(handleBack()).toBe(true);
+    await nextTick();
+    expect(dialog(w).exists()).toBe(false);
+  });
+
+  it("sluit als de taak weg is (verwijderd of door sync verhuisd)", async () => {
+    mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
+    const w = mountSection();
+    await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+    expect(dialog(w).exists()).toBe(true);
+
+    mocks.tasks.value = [];
+    await nextTick();
+    expect(dialog(w).exists()).toBe(false);
+  });
+
+  it("opslaan met een andere naam laat het venster sluiten en de rij bijwerken via updateTask", async () => {
+    mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
+    mocks.updateTask.mockReturnValue({ ok: true, id: "a" });
+    const w = mountSection();
+    await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+    await w.get("[data-testid=detail-name]").setValue("Anders");
+    await w.get("dialog form").trigger("submit");
+    expect(mocks.updateTask).toHaveBeenCalledWith("a", { name: "Anders" });
+    expect(dialog(w).exists()).toBe(false);
   });
 });
 
