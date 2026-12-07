@@ -25,6 +25,12 @@ export interface TaskDay {
   dayTasks: ComputedRef<Task[]>;
   /** Niet ingepland: zonder datum, plus open taken van vóór vandaag. */
   unassigned: ComputedRef<Task[]>;
+  /**
+   * Kan er een taak bij de getoonde dag? Niet op een verleden dag: daar staat
+   * alleen wat toen is afgerond, en een open taak met die datum rolt meteen
+   * door naar Niet ingepland.
+   */
+  canAddToShownDay: ComputedRef<boolean>;
   /** Laden van een dag buiten het venster (alleen online). */
   olderState: Ref<OlderDayState>;
   olderMessage: Ref<string | null>;
@@ -46,6 +52,7 @@ export function useTaskDay(): TaskDay {
 
   const shownDate = ref(today.value);
   const isToday = computed(() => shownDate.value === today.value);
+  const canAddToShownDay = computed(() => shownDate.value >= today.value);
 
   // Na middernacht schuift "vandaag" mee; een andere getoonde dag blijft staan.
   watch(today, (next, prev) => {
@@ -108,7 +115,11 @@ export function useTaskDay(): TaskDay {
     unassigned,
     olderState,
     olderMessage,
-    addToShownDay: (name) => addTask({ name, plannedDate: shownDate.value }),
+    canAddToShownDay,
+    addToShownDay: (name) =>
+      canAddToShownDay.value
+        ? addTask({ name, plannedDate: shownDate.value })
+        : { ok: false, error: null },
     addUnassigned: (name) => addTask({ name, plannedDate: null }),
   };
 }

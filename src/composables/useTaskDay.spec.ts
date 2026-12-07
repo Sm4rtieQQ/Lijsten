@@ -232,6 +232,18 @@ describe("useTaskDay — toevoegen", () => {
     });
   });
 
+  it("niet aan een verleden dag: die toont alleen wat toen is afgerond", () => {
+    const day = setup();
+    day.goPrev();
+    expect(day.canAddToShownDay.value).toBe(false);
+    expect(day.addToShownDay("Te laat")).toEqual({ ok: false, error: null });
+    expect(mocks.addTask).not.toHaveBeenCalled();
+    day.goToday();
+    expect(day.canAddToShownDay.value).toBe(true);
+    day.goNext();
+    expect(day.canAddToShownDay.value).toBe(true);
+  });
+
   it("aan Niet ingepland", () => {
     const day = setup();
     day.addUnassigned("Cadeau Sanne");

@@ -45,6 +45,7 @@ const {
   unassigned,
   olderState,
   olderMessage,
+  canAddToShownDay,
   addToShownDay,
   addUnassigned,
 } = useTaskDay();
@@ -73,8 +74,12 @@ onBeforeUnmount(() => {
   stopClock?.();
 });
 
-// Andere dag, of de gewapende taak verdwijnt → bevestiging vervalt.
-watch(shownDate, disarm);
+// Andere dag, of de gewapende taak verdwijnt → bevestiging vervalt. Een
+// verleden dag heeft geen toevoegrij: een open veld daar sluit.
+watch(shownDate, () => {
+  disarm();
+  if (adding.value === "day" && !canAddToShownDay.value) adding.value = null;
+});
 watch([dayTasks, unassigned], ([day, rest]) => {
   const id = armedId.value;
   if (id && !day.some((t) => t.id === id) && !rest.some((t) => t.id === id)) {
@@ -191,6 +196,7 @@ const showDayEmpty = computed(
       Niets gepland.
     </p>
     <TaskAddRow
+      v-if="canAddToShownDay"
       data-testid="day-add"
       :label="`Nieuwe taak voor ${dayLabel}`"
       :open="addOpen('day')"

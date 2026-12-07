@@ -167,6 +167,19 @@ describe("TasksSection — toevoegen", () => {
     });
   });
 
+  it("een verleden dag heeft geen toevoegrij; Niet ingepland wel", async () => {
+    const w = mountSection();
+    await w
+      .get("[data-testid=day-add] [data-testid=task-add-open]")
+      .trigger("click");
+    await w.get('button[aria-label="Vorige dag"]').trigger("click");
+    expect(w.find("[data-testid=day-add]").exists()).toBe(false);
+    expect(w.find("[data-testid=unassigned-add]").exists()).toBe(true);
+    expect(w.vm.$.exposed?.handleBack()).toBe(true); // terug naar vandaag
+    await nextTick();
+    expect(w.find("[data-testid=day-add] input").exists()).toBe(false);
+  });
+
   it("de rij van Niet ingepland voegt toe zonder datum; één rij tegelijk open", async () => {
     const w = mountSection();
     await w
