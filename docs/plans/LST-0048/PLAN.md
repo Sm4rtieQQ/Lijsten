@@ -1,0 +1,229 @@
+# LST-0048 — Run the device tests on a CI Android emulator with Maestro
+
+Status: plan (light), 2026-12-07. Decision behind it (Martin, 2026-12-07): no more phone
+installs during development; Martin looks at screenshots. The manual phone pass happens once,
+on the signed release build, before `development` → `main`.
+
+Scope: automate `docs/device-tests.md` §0 and §2–§4 (Android part) on an emulator. §1
+(Supabase dashboard) and the iOS PWA part of §4 stay manual. No changes to `src/`,
+`package.json`/lock, `android-debug.yml` or `android-release.yml`.
+
+## 1. Workflow shape — `.github/workflows/android-e2e.yml`
+
+- **Triggers:** `push` to `development` with `paths: src/**, android/**, capacitor.config.json,
+.github/workflows/android-e2e.yml, .maestro/**`, and `workflow_dispatch`. **Never
+  `pull_request`.**
+- `permissions: contents: read`; `concurrency: android-e2e-${{ github.ref }}`,
+  `cancel-in-progress: true`.
+- **One job `e2e`**, `ubuntu-latest`, `timeout-minutes: 30` (hard cap; target < 20 min).
+- Steps (all actions pinned by full SHA with `# vX.Y.Z`, same pins as `android-debug.yml`):
+  1. `checkout` (`persist-credentials: false`), `setup-node` 24 + npm cache, `setup-java` 21,
+     `setup-gradle`.
+  2. `npm ci`.
+  3. **Build web app** — `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` with the exact LST-0047
+     guard (`github.event_name != 'pull_request' && secrets.X || ''`; the trigger already
+     excludes PRs, the guard is defence in depth). Writes `supabase=true|false` to
+     `GITHUB_OUTPUT` and a "Supabase: …" summary line.
+  4. `npx cap sync android`, `./gradlew assembleDebug --no-daemon` → `app-debug.apk`
+     (`com.lijstjes.app.debug`).
+  5. **Enable KVM** (the documented udev rule: `99-kvm4all.rules`, `udevadm` reload/trigger).
+  6. **Install Maestro** (pinned, checksum-verified; §3).
+  7. **AVD cache:** `actions/cache` (pinned) on `~/.android/avd/*` + `~/.android/adb*`, key
+     `avd-<api>-<target>-<arch>-<profile>`. On a miss, one `android-emulator-runner` run with
+     `force-avd-creation: false`, `-no-window … -no-snapshot-save` off, `script: echo
+"snapshot"` creates the snapshot (the pattern from the runner's README). If this turns out
+     flaky, drop it: a cold boot costs ~2–3 min and still fits the budget.
+  8. **Run flows** — `android-emulator-runner` (pinned SHA) with the emulator settings below and
+     `script: bash .maestro/run.sh`. **Only this step** gets `E2E_EMAIL`, `E2E_PASSWORD`,
+     `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (same PR guard). The runner's `script` runs
+     line by line, so all logic lives in the script (shellchecked).
+  9. **Upload** `e2e-screenshots` (`if: always()`, 14 days): one folder per flow, plus the
+     Maestro JUnit report and logs as `e2e-report`.
+- **`.maestro/run.sh`** does, in order: install the APK; set the cutout overlay and gesture
+  navigation; take the device-proof screenshot; decide which flows can run (§5) and write one
+  summary line per flow (ran / passed / failed / **skipped: reason**); run each flow with
+  `maestro test --format junit --test-output-dir …`; exit non-zero if any flow that ran failed.
+  A skipped flow never fails the job.
+
+## 2. Emulator settings
+
+- **API 35, `google_apis`, `x86_64`, profile `pixel_6`** (recommendation; open question 2).
+  Why 35: the app targets SDK 36, so on Android 15+ edge-to-edge is **enforced** — the same as
+  current real phones, and exactly what §4 (safe areas) is about. API 34 would not enforce it
+  and could pass a layout that breaks on a real phone. Fallback if 35 boots unreliably on the
+  runner: 34.
+- Runner options: `disable-animations: true`, `emulator-options: -no-window -gpu
+swiftshader_indirect -noaudio -no-boot-anim -camera-back none`, `ram-size: 4096M`,
+  `heap-size: 576M`. KVM via the udev step (without it the emulator is unusably slow).
+- **Notch:** `adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall`,
+  then `adb shell cmd overlay list | grep cutout` in the log and a home-screen screenshot
+  `00-device/cutout.png` proving the cutout is drawn.
+- **Gesture navigation:** `adb shell cmd overlay enable
+com.android.internal.systemui.navbar.gestural` (the "gebaargebied" in §4), with a screenshot.
+  3-button navigation is not covered (see §6).
+- Landscape: Maestro `setOrientation` (LANDSCAPE/PORTRAIT) inside the layout flows.
+
+## 3. Maestro install and pinning
+
+- Version **`cli-2.13.0`** (latest, 2026-11-27). Download
+  `https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.13.0/maestro.zip` and verify
+  it against the release's own `checksums_sha256.txt`; the expected hash is **also pinned in the
+  workflow** (`MAESTRO_SHA256: ccc53667…5ff`), the same pattern as `actionlint.yml`. No `curl |
+bash`, no "latest".
+- Unzip to `$RUNNER_TEMP/maestro`, add `bin` to `GITHUB_PATH`. Maestro runs on the job's Java 21.
+- `MAESTRO_CLI_NO_ANALYTICS=1`, `MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true`.
+- Upgrades by hand (version + hash together), like the actionlint version; noted in AGENTS.md §10.4.
+
+## 4. Flows (`.maestro/`, one YAML per checklist section)
+
+Selectors: Maestro sees the WebView through the accessibility tree, so flows select on visible
+text and `aria-label`s (e.g. "Account en acties", "Naam van het lijstje", "Nieuw item
+toevoegen", "Sleep item om te verplaatsen"); `data-testid` is not visible to Maestro. Every
+step that changes the screen is followed by `takeScreenshot: <flow>/<nn>-<what>`. Test data:
+one list per run titled `E2E <run id>`, removed at the end of the run (UI delete, plus a REST
+clean-up of `E2E *` lists of the test user in a `trap`, so a failed run leaves nothing).
+
+| Flow file                 | device-tests.md                          | Login? | What it does / asserts                                                                                                                                                                                                                                                                                                                          |
+| ------------------------- | ---------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `00-device` (in `run.sh`) | §0, §4                                   | no     | APK installed, cutout + gesture nav on; screenshots                                                                                                                                                                                                                                                                                             |
+| `layout-logged-out.yaml`  | §4 Android (header, sides, splash)       | no     | Cold start: splash screenshot (best effort, see §6); login screen header below the status bar/cutout, portrait + landscape screenshots                                                                                                                                                                                                          |
+| `back-logged-out.yaml`    | §3 case 4, case 5 (login)                | no     | Login → "Registreren" → back → login again. Back on login → app goes to background; `run.sh` checks the process is still alive (`pidof`), relaunch shows login again                                                                                                                                                                            |
+| `deeplink-fake.yaml`      | §2 (partial)                             | no¹    | Fake-token recovery link, cold (`am start -W -d …` after `am force-stop`) and warm (app open on login). Asserts: app is in front (not a browser/chooser), stays on the login screen, and no raw error text (`assertNotVisible` regex on `Error`, `JWT`, `AuthApiError`, `TypeError`, `rate limit`, `SMTP`)                                      |
+| `deeplink-recovery.yaml`  | §2 recovery + "groene bevestiging"       | yes    | Real tokens (open question 3): cold and warm `type=recovery` link → **"Nieuw wachtwoord"** screen; `type=signup` link → green "Je account is bevestigd." below the cutout. Does **not** set a new password (that would rotate the secret)                                                                                                       |
+| `navigation.yaml`         | §3 back cases 1, 2a, 2b, 3, 5; resume    | yes    | Login; create list (dialog open → back closes it = case 1); account menu → back (2a); edit item → back cancels (2b); detail → back → overview (3); overview → back → background, relaunch → overview (5). Open list → home → relaunch → same list; `stopApp` + cold launch → same list; list deleted via REST → app falls back to overview      |
+| `sync-drag.yaml`          | §3 swipe, pill, drag                     | yes    | Swipe down from the top (past the threshold) on overview and in a list → sync runs, pill ends green (screenshots); short swipe → no sync; tap collapsed pill (screenshot only, Martin judges); drag a list and an item by the handle (`swipe` from the handle with a long duration) → order asserted with `below:` selectors, list did not open |
+| `layout-logged-in.yaml`   | §4 Android (long list, sides, indicator) | yes    | List with ~25 items, scroll to the end → last item visible above the gesture area; portrait + landscape screenshots of overview and detail; pull indicator below the status bar (screenshot after release, see §6)                                                                                                                              |
+
+¹ Needs the Supabase config in the APK (`supabase=true`); without it `setSession` is never
+called and the flow proves nothing, so it is skipped.
+
+### What the fake-token deep link proves (and doesn't)
+
+`useDeepLink.handleIncomingUrl` calls `supabase.auth.setSession`; with a fake token that call
+fails and the handler **returns silently**, so the app stays on the login screen. It does
+**not** reach `ResetPasswordView` and shows no error message — by design of the current code.
+
+- **Proves:** the `com.lijstjes.app://` intent filter routes the link to the app; both entry
+  paths (`getLaunchUrl` on a cold start, `appUrlOpen` on a running app) receive it without a
+  crash or a raw error on screen; the app stays usable.
+- **Does not prove:** that a valid recovery link opens `ResetPasswordView`, that the mail
+  arrives, that Supabase's redirect URLs are right, or how the chooser behaves with the release
+  app also installed.
+
+`deeplink-recovery.yaml` closes the first gap without a mail: `run.sh` signs the test user in
+with the password grant (`POST $VITE_SUPABASE_URL/auth/v1/token?grant_type=password`, anon key,
+`E2E_EMAIL`/`E2E_PASSWORD`), masks both tokens (`::add-mask::`) and fires
+`com.lijstjes.app://#access_token=…&refresh_token=…&type=recovery` (and `type=signup`). The app
+then runs the exact code path of a real mail link. The same session token does the REST
+clean-up. Tokens never land in screenshots (the hash is never shown) or logs.
+
+## 5. Skip rules (summary lines)
+
+| Condition                               | Runs                                                | Summary line                                                               |
+| --------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------- |
+| No `VITE_SUPABASE_*`                    | `00-device`, `layout-logged-out`, `back-logged-out` | `Overgeslagen: deeplink/login-flows — Supabase-secrets ontbreken`          |
+| Supabase, no `E2E_EMAIL`/`E2E_PASSWORD` | + `deeplink-fake`                                   | `Overgeslagen: flows met login — secrets E2E_EMAIL/E2E_PASSWORD ontbreken` |
+| All secrets                             | all flows                                           | per flow: geslaagd / mislukt                                               |
+
+## 6. What can't be automated, and why
+
+- **§1 Supabase dashboard** (1.4–1.6): settings in the dashboard, not reachable from CI without
+  a management token. Stays with Martin.
+- **Mail arrival, spam, delay** (§2 "Komt de mail aan?"): CI can't read a mailbox.
+- **Opening the link from a mail app / the chooser with both apps installed:** the emulator only
+  has the debug app; the link comes from `adb`, not a mail client.
+- **Actually setting a new password via the link** and logging in with it: would change the
+  test user's password every run (secret drift). Covered once on the release pass.
+- **Sign-up confirmation with a real mail:** sign-up is off.
+- **iOS PWA (§4 iOS):** no iOS in this workflow (needs macOS runners and Safari's "Zet op
+  beginscherm", which can't be scripted). Stays on the release pass.
+- **Mid-gesture visuals:** Maestro swipes are atomic, so "the indicator follows the finger" and
+  "the floating copy follows the finger" are judged from before/after screenshots, not during
+  the gesture. The splash spinner shows for a moment only; its screenshot is best effort.
+- **Real-hardware differences:** OEM gesture areas, real cutout shapes, 3-button navigation.
+- **"Forgot password" request** (§2 first line): it sends a real mail every run, against
+  Supabase's few-mails-per-hour limit. See open question 4.
+
+## 7. Secrets
+
+| Secret                                        | Exists?                 | Used in                                                |
+| --------------------------------------------- | ----------------------- | ------------------------------------------------------ |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | yes (repo)              | build step; flow step (password grant + REST clean-up) |
+| `E2E_EMAIL`, `E2E_PASSWORD`                   | **no — Martin creates** | flow step only                                         |
+
+No service-role key, no signing secrets. All secrets are guarded against `pull_request` even
+though the workflow has no PR trigger.
+
+## 8. Docs (Dutch)
+
+- `docs/device-tests.md`: the emulator run (`android-e2e.yml`) is the standard check, with how
+  to find the screenshots (`gh run download <id> -n e2e-screenshots`); the manual phone pass is
+  once, on the signed release build before `development` → `main`; §1.4–1.6 stay with Martin;
+  per checklist line, which flow covers it. §1 (Martin's answer, 2026-12-07): mark §1.4 and
+  §1.6 as checked by Martin on 2026-12-07; rewrite §1.5 as "Niet mogelijk op het gratis plan;
+  standaardtemplate" without checkboxes (no follow-up issue for the template).
+- `AGENTS.md` §10.2 (debug APK line: e2e run), §10.4 (new bullet for `android-e2e.yml`: triggers,
+  secrets, skip rules, Maestro pin), §12 (DoD line: Android-facing change → green
+  `android-e2e` run on `development`, screenshots looked at; phone only on the release pass).
+
+## 9. Gates and proof
+
+- actionlint 1.7.12 **with shellcheck** on a scratch copy (podman); `shellcheck .maestro/run.sh`;
+  `npm run format:check` (YAML/MD are Prettier-formatted).
+- `/core-skills:review-branch`.
+- Real proof: a green `workflow_dispatch` run on the pushed branch, then on `development` after
+  merge. Time budget: build ~6 min, emulator ~1 min (snapshot) / ~3 min (cold), flows ~8 min.
+
+## Open questions (for Martin, with recommendation)
+
+1. **Test account.** Create a dedicated e2e user in the live project (sign-up is off:
+   _Authentication → Users → Add user_, "Auto confirm user" on) and the repo secrets `E2E_EMAIL`
+   and `E2E_PASSWORD`? **Recommendation: yes.** RLS keeps its data apart; the run only creates
+   and deletes `E2E <run id>` lists.
+2. **API level and device profile.** **Recommendation: API 35, google_apis, x86_64, `pixel_6`,
+   tall cutout + gesture navigation** — edge-to-edge is enforced there as on current phones.
+   Fallback API 34 if 35 is flaky on the runner.
+3. **Real-token deep link** (signing the test user in with the password grant inside the flow
+   step, to reach `ResetPasswordView` and the green confirmation without a mail). **Recommendation:
+   yes** — the fake token alone can never show those screens; it uses only the anon key and the
+   e2e secrets from question 1.
+4. **"Wachtwoord vergeten" request.** Send a real reset mail to the e2e address? **Recommendation:
+   only on `workflow_dispatch` with an input `reset_mail` (default off)**, asserting the friendly
+   message without "rate limit"/"SMTP"; never on every push. The e2e address must be a real
+   mailbox (bounces hurt Supabase's sending).
+
+## Decisions (commander, 2026-12-07)
+
+1. Test account: queued for Martin. Until it exists, the skip path runs (logged-out flows and the
+   fake-token flow, with summary lines).
+2. API 35, `google_apis`, x86_64, `pixel_6`, tall cutout and gesture navigation. Fallback 34 only if
+   35 proves flaky.
+3. Real-token deep links via the password grant in `run.sh`: yes. Tokens masked before any use,
+   never in artifacts or logs.
+4. Forgot-password mail: only on `workflow_dispatch` with the input `reset_mail` (boolean, default
+   false).
+5. Fake-token finding accepted; `useDeepLink` is not changed here (the commander files a separate
+   issue for the silent failure on an invalid or expired link).
+
+## As built (differences from the plan above)
+
+- **Login without typing the password:** the logged-in flows start from the `type=signup` link with
+  real tokens, so `E2E_PASSWORD` only ever goes to `curl`, never to Maestro (whose report would
+  otherwise contain it). Every deep link gets a freshly minted session.
+- **Hardware keyboard on the emulator** (`enable-hw-keyboard: true`): Android then shows no
+  soft keyboard. Maestro's `hideKeyboard` always sends Back, which would trigger the app's own back
+  handler (§8.13), so the flows use `common/close-keyboard.yaml`, which only acts when a keyboard
+  is visible.
+- **No test e-mail address in artifacts** (the repo is public): no screenshot with the account
+  menu open; the forgot-password flow types the address through `adb` and erases it before its
+  screenshot.
+- **Flow files:** `layout-logged-out`, `back-logged-out`, `deeplink-fake`, `deeplink-reset`,
+  `deeplink-verified`, `navigation-back`, `navigation-resume`, `navigation-deleted`, `sync-drag`,
+  `fill-list` + `layout-logged-in` (portrait and landscape via `adb` rotation),
+  `forgot-open` + `forgot-check`; helpers in `.maestro/common/`. Screenshot folders:
+  `00-apparaat`, `02-deeplink`, `03-navigatie`, `03-sync-slepen`, `04-notch`.
+- **Secret scrub:** at exit `run.sh` greps the output for the password and every token; on a hit
+  it deletes the report and screenshots and fails the job.
+- Maestro 2.13.0 could not be run locally (no Android SDK here, and the local download was not
+  permitted), so the flow syntax was checked against Maestro's source (`cli-2.13.0`) only. The
+  first `workflow_dispatch` run is the real check.

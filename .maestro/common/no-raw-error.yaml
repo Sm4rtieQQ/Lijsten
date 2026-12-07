@@ -1,0 +1,5 @@
+# Geen ruwe technische fout in beeld (AGENTS.md §7.5): Engelse foutwoorden of
+# woorden die de UI nooit mag tonen ("rate limit", "SMTP").
+appId: com.lijstjes.app.debug
+---
+- assertNotVisible: "(?is).*(error|exception|jwt|token|invalid|undefined|rate limit|smtp).*"

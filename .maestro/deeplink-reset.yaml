@@ -1,0 +1,20 @@
+# device-tests.md §2: herstel-link met echte tokens van het testaccount (run.sh
+# maakt ze via de API en opent de link). De app toont het scherm voor een
+# nieuw wachtwoord. We slaan geen nieuw wachtwoord op (dat zou het secret
+# wijzigen) en gaan terug via "Terug naar inloggen".
+appId: com.lijstjes.app.debug
+name: "§2 Herstel-link (${SHOT})"
+env:
+  SHOT: herstel
+---
+- extendedWaitUntil:
+    visible: "NIEUW WACHTWOORD"
+    timeout: 30000
+- assertVisible: "Wachtwoord opslaan.*"
+- runFlow: common/no-raw-error.yaml
+- takeScreenshot: deeplink-${SHOT}-01-nieuw-wachtwoord
+- tapOn: "Terug naar inloggen"
+- extendedWaitUntil:
+    visible: "OVERZICHT"
+    timeout: 30000
+- takeScreenshot: deeplink-${SHOT}-02-na-terug

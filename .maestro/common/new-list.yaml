@@ -1,0 +1,14 @@
+# Maak een lijstje via het accountmenu; de app opent daarna de lijst.
+appId: com.lijstjes.app.debug
+---
+- tapOn: "Account en acties"
+- tapOn: ".*Nieuw lijstje"
+- extendedWaitUntil:
+    visible: "Hoe heet het lijstje\\?"
+    timeout: 10000
+- inputText: ${TITLE}
+- runFlow: close-keyboard.yaml
+- tapOn: "Maak lijstje.*"
+- extendedWaitUntil:
+    visible: "Alle lijstjes"
+    timeout: 10000

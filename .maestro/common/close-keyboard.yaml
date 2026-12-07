@@ -1,0 +1,11 @@
+# Sluit het schermtoetsenbord alleen als het er is. Maestro's hideKeyboard
+# stuurt altijd 'terug', en dat zou de app zelf laten teruggaan (§8.13). De
+# emulator heeft een hardwaretoetsenbord, dus normaal is er geen.
+appId: com.lijstjes.app.debug
+---
+- runFlow:
+    when:
+      visible:
+        id: ".*inputmethod.*"
+    commands:
+      - hideKeyboard
