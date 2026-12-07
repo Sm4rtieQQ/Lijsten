@@ -1,0 +1,53 @@
+import type { Task } from "../types/app";
+
+/**
+ * Pure selectors voor de Taken-schermen (LST-0040). Ze lezen alleen en
+ * schrijven nooit: de rollover is afgeleid (research 05 §3), er verdwijnt of
+ * verhuist niets in cache of outbox. "Vandaag" komt van buiten (`useToday`).
+ */
+
+/** Op `position`, dan `createdAt`, dan `id`: een vaste volgorde bij gelijke posities. */
+function byPosition(a: Task, b: Task): number {
+  if (a.position !== b.position) return a.position - b.position;
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+const isOpen = (task: Task): boolean => task.completedAt === null;
+
+/**
+ * De taken van één dag: open taken met `plannedDate === date`, plus afgeronde
+ * taken met `completedOn === date` (een afgeronde taak staat op de dag van
+ * afronden, niet op zijn plandag).
+ *
+ * Geef `today` mee voor de dagweergave: een open taak die vóór vandaag gepland
+ * was staat dan in `unassignedTasks`, en dus niet óók op zijn oude dag. Een
+ * verleden dag toont zo alleen wat toen is afgerond.
+ */
+export function tasksForDay(
+  tasks: readonly Task[],
+  date: string,
+  today?: string,
+): Task[] {
+  return tasks
+    .filter((task) =>
+      isOpen(task)
+        ? task.plannedDate === date && (today === undefined || date >= today)
+        : task.completedOn === date,
+    )
+    .sort(byPosition);
+}
+
+/**
+ * Niet ingepland: open taken zonder datum, plus open taken waarvan de datum
+ * vóór `today` ligt, in één lijst. De oorspronkelijke `plannedDate` blijft op
+ * de taak staan. Afgeronde taken rollen nooit door.
+ */
+export function unassignedTasks(tasks: readonly Task[], today: string): Task[] {
+  return tasks
+    .filter(
+      (task) =>
+        isOpen(task) && (task.plannedDate === null || task.plannedDate < today),
+    )
+    .sort(byPosition);
+}

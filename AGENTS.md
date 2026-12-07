@@ -112,6 +112,7 @@ Lijsten/
 │   │   ├── useAuth.ts
 │   │   ├── useLists.ts
 │   │   ├── useTasks.ts           # Taken: state + acties via de taak-outbox (LST-0039)
+│   │   ├── useToday.ts           # Reactieve lokale "vandaag": middernacht + zichtbaar (§8.17)
 │   │   ├── useSync.ts
 │   │   ├── useArmedConfirm.ts    # Twee-staps bevestiging (§8.6)
 │   │   ├── useBackNavigation.ts  # Android-terugknop: handler-stapel + minimize (§8.13)
@@ -129,7 +130,8 @@ Lijsten/
 │       ├── platform.ts         # Native-detectie + redirect-doel van de mails
 │       ├── validation.ts       # Wachtwoord-/e-mailvalidatie (één bron)
 │       ├── taskValidation.ts   # Naam/beschrijving van een taak (zelfde grenzen als tasks.sql)
-│       ├── localDate.ts        # Kalenderdagen `YYYY-MM-DD`: lokale datum, dagen optellen
+│       ├── localDate.ts        # Kalenderdagen `YYYY-MM-DD`: lokale datum, dagen optellen, tot middernacht
+│       ├── taskSelectors.ts    # Pure selectors: tasksForDay, unassignedTasks (§8.17)
 │       ├── outbox.ts           # Pure outbox-helpers (entry, prune, retry)
 │       ├── storage.ts          # Per-user storage + outbox
 │       ├── flushLock.ts        # Eén verzender over tabbladen: Web Locks of lease (§7.3)
@@ -419,6 +421,11 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
   - Detailpagina: 40 / 36 / 28px op desktop (`text-4xl` / `text-3xl` / `text-2xl`), 36 / 28 / 24px op ≤ 520px (`text-3xl` / `text-2xl` / `text-xl`). Op de detailpagina volgt de stap het veld tijdens het typen.
 - Realistische titels van 24 tekens passen op 360px. Titels van alleen brede letters (bv. 24× 'W') passen niet; die vallen terug op de ellips.
 - **Oude titels langer dan 24 tekens** blijven werken: kleinste stap plus een ellips (kaart `truncate`, titelveld `text-ellipsis`). `maxlength` beperkt alleen het typen: focus en blur kappen een bestaande lange titel niet af.
+
+### 8.17 Taken: "vandaag" en Niet ingepland (afgeleid, LST-0040)
+
+- **Eén bron voor "vandaag":** `useToday()` (`src/composables/useToday.ts`) geeft de lokale datum `YYYY-MM-DD` als gedeelde `ref`. De klok ververst op **lokale middernacht** (een `setTimeout` naar de volgende kalenderdag via `msUntilNextLocalDay`, telkens opnieuw gezet; geen vaste 24 uur, i.v.m. zomertijd) en zodra het document weer **zichtbaar** wordt. Zoals §5 voorschrijft start en stopt de component de klok (`startClock()` in `onMounted`, de stopfunctie in `onBeforeUnmount`; alle gebruikers delen één timer en één listener, §11).
+- **De rollover schrijft niets.** `unassignedTasks(tasks, today)` (`src/lib/taskSelectors.ts`) toont in één lijst de taken zonder datum plus de **open** taken met `plannedDate < today`; `tasksForDay(tasks, date, today?)` toont de open taken van die plandag plus de taken die op die dag zijn **afgerond** (`completedOn`). Met `today` staat een verlopen open taak niet óók op zijn oude dag. Beide sorteren op `position`, `createdAt`, `id`. Er komt geen outbox-operatie, geen cachewijziging en geen `markDirty` bij middernacht; de oorspronkelijke `plannedDate` blijft staan. Afgeronde taken rollen nooit door; uitvinken van een taak van een verleden dag laat hem door de regel in Niet ingepland landen (`setTaskCompleted` hoefde niet te veranderen).
 
 ## 9. Stijl, conventies & kwaliteit
 

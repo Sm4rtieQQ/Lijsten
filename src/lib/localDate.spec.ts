@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { addDays, isLocalDate, localDateString } from "./localDate";
+import {
+  addDays,
+  isLocalDate,
+  localDateString,
+  msUntilNextLocalDay,
+} from "./localDate";
 
 describe("localDateString — de lokale datum van het apparaat (LST-0039)", () => {
   it("geeft YYYY-MM-DD van de lokale kalenderdag", () => {
@@ -34,5 +39,16 @@ describe("isLocalDate", () => {
     expect(isLocalDate("2026-02-30")).toBe(false);
     expect(isLocalDate("2026-12-07T00:00:00Z")).toBe(false);
     expect(isLocalDate(null)).toBe(false);
+  });
+});
+
+describe("msUntilNextLocalDay — tot de volgende lokale middernacht (LST-0040)", () => {
+  it("telt tot 00:00 lokale tijd van de volgende dag", () => {
+    expect(msUntilNextLocalDay(new Date(2026, 11, 7, 23, 30))).toBe(
+      30 * 60 * 1000,
+    );
+    expect(msUntilNextLocalDay(new Date(2026, 11, 7, 0, 0, 0, 0))).toBe(
+      24 * 60 * 60 * 1000,
+    );
   });
 });
