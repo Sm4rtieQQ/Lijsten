@@ -162,6 +162,13 @@ const idOf = (e: OutboxEntry): string => {
       return e.taskId;
     case "task.reorder":
       return "order:tasks";
+    case "todo_list.create":
+    case "todo_list.update":
+      return e.todoList.id;
+    case "todo_list.delete":
+      return e.todoListId;
+    case "todo_list.reorder":
+      return "order:todo_lists";
     default:
       return e.listId;
   }

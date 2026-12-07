@@ -1,5 +1,5 @@
-import type { List, Task } from "../types/app";
-import { isList, isTask } from "../types/app";
+import type { List, Task, TodoList } from "../types/app";
+import { isList, isTask, isTodoList } from "../types/app";
 import { isOutboxEntryArray, type OutboxEntry } from "../types/sync";
 
 /**
@@ -45,6 +45,13 @@ const taskQueueKey = (userId: string): string =>
   `lijstjes:task-queue:${userId}`;
 const taskSyncMetaKey = (userId: string): string =>
   `lijstjes:task-sync:${userId}`;
+/**
+ * Takenlijsten (LST-0050): een eigen cache-key. Hun operaties staan in de
+ * taakwachtrij (`taskQueueKey`), zodat een lijst altijd vóór zijn taken
+ * verstuurd wordt (FIFO).
+ */
+const todoListsKey = (userId: string): string =>
+  `lijstjes:todo-lists:${userId}`;
 
 export interface SyncMeta {
   /** ISO-tijdstip van de laatste succesvolle sync, of null als nog nooit. */
@@ -114,6 +121,24 @@ export function saveTasks(
   backend: StorageBackend = browserStorage,
 ): void {
   backend.setItem(tasksKey(userId), JSON.stringify(tasks));
+}
+
+/** Leest de takenlijsten-cache van één gebruiker. `null` = nog nooit opgeslagen. */
+export function loadTodoLists(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): TodoList[] | null {
+  const parsed = parseJson<unknown>(backend.getItem(todoListsKey(userId)));
+  if (!Array.isArray(parsed)) return null;
+  return parsed.every(isTodoList) ? (parsed as TodoList[]) : null;
+}
+
+export function saveTodoLists(
+  userId: string,
+  todoLists: TodoList[],
+  backend: StorageBackend = browserStorage,
+): void {
+  backend.setItem(todoListsKey(userId), JSON.stringify(todoLists));
 }
 
 /** Leest de taak-outbox van één gebruiker. `[]` = leeg. */
@@ -268,8 +293,8 @@ export function releaseFlushLease(
 }
 
 /**
- * Wist alle per-user keys (data + outbox + sync-meta + pagina + lease, en de
- * drie taakkeys). Wordt aangeroepen bij uitloggen.
+ * Wist alle per-user keys (data + outbox + sync-meta + pagina + lease, de
+ * drie taakkeys en de takenlijsten). Wordt aangeroepen bij uitloggen.
  */
 export function clearUserData(
   userId: string,
@@ -283,6 +308,7 @@ export function clearUserData(
   backend.removeItem(tasksKey(userId));
   backend.removeItem(taskQueueKey(userId));
   backend.removeItem(taskSyncMetaKey(userId));
+  backend.removeItem(todoListsKey(userId));
 }
 
 export {
@@ -294,4 +320,5 @@ export {
   tasksKey,
   taskQueueKey,
   taskSyncMetaKey,
+  todoListsKey,
 };

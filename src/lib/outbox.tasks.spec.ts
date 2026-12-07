@@ -26,6 +26,7 @@ const failed = (e: OutboxEntry): OutboxEntry => ({
 
 const task = (id: string, patch: Partial<Task> = {}): Task => ({
   id,
+  todoListId: "L1",
   name: id,
   description: null,
   plannedDate: null,
@@ -90,9 +91,13 @@ describe("compactOutbox — taken (LST-0039)", () => {
   describe("task.reorder — alleen vervangen als de latere alle ids dekt", () => {
     it("een latere reorder met dezelfde of meer ids vervangt de eerdere", () => {
       const out = compactOutbox([
-        entry({ type: "task.reorder", taskIds: ["A", "B"] }),
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["A", "B"] }),
         entry({ type: "task.create", task: task("C") }),
-        entry({ type: "task.reorder", taskIds: ["C", "B", "A"] }),
+        entry({
+          type: "task.reorder",
+          todoListId: "L1",
+          taskIds: ["C", "B", "A"],
+        }),
       ]);
       expect(types(out)).toEqual(["task.create", "task.reorder"]);
       expect(out[1]).toMatchObject({ taskIds: ["C", "B", "A"] });
@@ -100,8 +105,8 @@ describe("compactOutbox — taken (LST-0039)", () => {
 
     it("twee reorders van verschillende groepen (een dag en Niet ingepland) blijven allebei", () => {
       const out = compactOutbox([
-        entry({ type: "task.reorder", taskIds: ["A", "B"] }),
-        entry({ type: "task.reorder", taskIds: ["X", "Y"] }),
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["A", "B"] }),
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["X", "Y"] }),
       ]);
       expect(types(out)).toEqual(["task.reorder", "task.reorder"]);
     });
@@ -110,8 +115,8 @@ describe("compactOutbox — taken (LST-0039)", () => {
       // B ging van de dag naar Niet ingepland: de eerste reorder zet A nog,
       // de tweede niet. De eerste weggooien zou de volgorde van A kwijtraken.
       const out = compactOutbox([
-        entry({ type: "task.reorder", taskIds: ["A", "B"] }),
-        entry({ type: "task.reorder", taskIds: ["B", "X"] }),
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["A", "B"] }),
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["B", "X"] }),
       ]);
       expect(
         out.map((e) => (e.type === "task.reorder" ? e.taskIds : [])),
@@ -122,10 +127,12 @@ describe("compactOutbox — taken (LST-0039)", () => {
     });
 
     it("een gefaalde reorder wordt nooit vervangen", () => {
-      const first = failed(entry({ type: "task.reorder", taskIds: ["A"] }));
+      const first = failed(
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["A"] }),
+      );
       const out = compactOutbox([
         first,
-        entry({ type: "task.reorder", taskIds: ["A", "B"] }),
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["A", "B"] }),
       ]);
       expect(out).toHaveLength(2);
       expect(out[0]).toBe(first);
@@ -179,8 +186,8 @@ describe("nextBatch — taken bundelen (LST-0039)", () => {
     ).toHaveLength(1);
     expect(
       nextBatch([
-        entry({ type: "task.reorder", taskIds: ["A"] }),
-        entry({ type: "task.reorder", taskIds: ["B"] }),
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["A"] }),
+        entry({ type: "task.reorder", todoListId: "L1", taskIds: ["B"] }),
       ]),
     ).toHaveLength(1);
   });
@@ -192,8 +199,8 @@ describe("readyEntries — taken wachten achter een geparkeerde taakoperatie", (
     const blocked = new Set(blockKeys(parked));
     const later = [
       entry({ type: "task.update", task: task("A", { name: "b" }) }),
-      entry({ type: "task.reorder", taskIds: ["A", "B"] }),
-      entry({ type: "task.reorder", taskIds: ["C"] }),
+      entry({ type: "task.reorder", todoListId: "L1", taskIds: ["A", "B"] }),
+      entry({ type: "task.reorder", todoListId: "L1", taskIds: ["C"] }),
       entry({ type: "task.update", task: task("B") }),
     ];
     const ready = readyEntries(later, blocked);

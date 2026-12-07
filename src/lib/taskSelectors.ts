@@ -4,6 +4,9 @@ import type { Task } from "../types/app";
  * Pure selectors voor de Taken-schermen (LST-0040). Ze lezen alleen en
  * schrijven nooit: de rollover is afgeleid (research 05 §3), er verdwijnt of
  * verhuist niets in cache of outbox. "Vandaag" komt van buiten (`useToday`).
+ *
+ * Alles is per takenlijst (LST-0050): Niet ingepland en de rollover blijven
+ * binnen de lijst van de taak, een taak uit lijst A staat nooit in lijst B.
  */
 
 /** Op `position`, dan `createdAt`, dan `id`: een vaste volgorde bij gelijke posities. */
@@ -16,7 +19,7 @@ function byPosition(a: Task, b: Task): number {
 const isOpen = (task: Task): boolean => task.completedAt === null;
 
 /**
- * De taken van één dag: open taken met `plannedDate === date`, plus afgeronde
+ * De taken van één dag in één takenlijst: open taken met `plannedDate === date`, plus afgeronde
  * taken met `completedOn === date` (een afgeronde taak staat op de dag van
  * afronden, niet op zijn plandag).
  *
@@ -26,28 +29,37 @@ const isOpen = (task: Task): boolean => task.completedAt === null;
  */
 export function tasksForDay(
   tasks: readonly Task[],
+  todoListId: string,
   date: string,
   today?: string,
 ): Task[] {
   return tasks
-    .filter((task) =>
-      isOpen(task)
-        ? task.plannedDate === date && (today === undefined || date >= today)
-        : task.completedOn === date,
+    .filter(
+      (task) =>
+        task.todoListId === todoListId &&
+        (isOpen(task)
+          ? task.plannedDate === date && (today === undefined || date >= today)
+          : task.completedOn === date),
     )
     .sort(byPosition);
 }
 
 /**
- * Niet ingepland: open taken zonder datum, plus open taken waarvan de datum
+ * Niet ingepland van één takenlijst: open taken zonder datum, plus open taken waarvan de datum
  * vóór `today` ligt, in één lijst. De oorspronkelijke `plannedDate` blijft op
  * de taak staan. Afgeronde taken rollen nooit door.
  */
-export function unassignedTasks(tasks: readonly Task[], today: string): Task[] {
+export function unassignedTasks(
+  tasks: readonly Task[],
+  todoListId: string,
+  today: string,
+): Task[] {
   return tasks
     .filter(
       (task) =>
-        isOpen(task) && (task.plannedDate === null || task.plannedDate < today),
+        task.todoListId === todoListId &&
+        isOpen(task) &&
+        (task.plannedDate === null || task.plannedDate < today),
     )
     .sort(byPosition);
 }

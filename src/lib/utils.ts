@@ -36,3 +36,24 @@ export function moveId(
   next.splice(toIndex, 0, fromId);
   return next;
 }
+
+/**
+ * Zet `ids` om naar de entiteiten in die volgorde — alleen als het een
+ * volledige permutatie is (elk id één keer) die ook echt iets verandert;
+ * anders `null`. Voor lijsten, items en takenlijsten.
+ */
+export function reorderedBy<T extends { id: string }>(
+  current: readonly T[],
+  ids: readonly string[],
+): T[] | null {
+  if (new Set(ids).size !== ids.length) return null;
+  const byId = new Map(current.map((entity) => [entity.id, entity]));
+  const next = ids
+    .map((id) => byId.get(id))
+    .filter((entity): entity is T => entity !== undefined);
+  if (next.length !== current.length) return null;
+  if (next.every((entity, index) => entity.id === current[index]?.id)) {
+    return null;
+  }
+  return next;
+}

@@ -8,6 +8,7 @@ function task(overrides: Partial<Task> = {}): Task {
   counter += 1;
   return {
     id: `t${counter}`,
+    todoListId: "L",
     name: `Taak ${counter}`,
     description: null,
     plannedDate: null,
@@ -32,24 +33,26 @@ describe("tasksForDay — open op hun plandag, afgerond op hun afrondingsdag (LS
     const a = task({ id: "a", plannedDate: "2026-12-07" });
     const other = task({ id: "other", plannedDate: "2026-12-08" });
     const none = task({ id: "none" });
-    expect(ids(tasksForDay([a, other, none], "2026-12-07"))).toEqual(["a"]);
+    expect(ids(tasksForDay([a, other, none], "L", "2026-12-07"))).toEqual([
+      "a",
+    ]);
   });
 
   it("een taak afgerond op een andere dag dan gepland staat op de afrondingsdag", () => {
     // Gepland maandag, afgevinkt woensdag: woensdag, niet maandag.
     const t = done("2026-12-09", { id: "t", plannedDate: "2026-12-07" });
-    expect(ids(tasksForDay([t], "2026-12-09"))).toEqual(["t"]);
-    expect(tasksForDay([t], "2026-12-07")).toEqual([]);
+    expect(ids(tasksForDay([t], "L", "2026-12-09"))).toEqual(["t"]);
+    expect(tasksForDay([t], "L", "2026-12-07")).toEqual([]);
   });
 
   it("een afgeronde taak zonder plandatum staat ook op zijn afrondingsdag", () => {
     const t = done("2026-12-07", { id: "t", plannedDate: null });
-    expect(ids(tasksForDay([t], "2026-12-07"))).toEqual(["t"]);
+    expect(ids(tasksForDay([t], "L", "2026-12-07"))).toEqual(["t"]);
   });
 
   it("zonder 'vandaag' hoort een open taak bij zijn plandag", () => {
     const t = task({ id: "t", plannedDate: "2026-12-03" });
-    expect(ids(tasksForDay([t], "2026-12-03"))).toEqual(["t"]);
+    expect(ids(tasksForDay([t], "L", "2026-12-03"))).toEqual(["t"]);
   });
 
   it("met 'vandaag' staat een verlopen open taak niet meer op zijn oude dag: hij staat in Niet ingepland", () => {
@@ -58,13 +61,17 @@ describe("tasksForDay — open op hun plandag, afgerond op hun afrondingsdag (LS
     const finished = done("2026-12-03", { id: "f", plannedDate: "2026-12-03" });
     const all = [overdue, todays, finished];
     // Een verleden dag is een logboek: alleen wat toen is afgerond.
-    expect(ids(tasksForDay(all, "2026-12-03", "2026-12-07"))).toEqual(["f"]);
+    expect(ids(tasksForDay(all, "L", "2026-12-03", "2026-12-07"))).toEqual([
+      "f",
+    ]);
     // Vandaag en later blijven gewoon open taken tonen.
-    expect(ids(tasksForDay(all, "2026-12-07", "2026-12-07"))).toEqual(["d"]);
+    expect(ids(tasksForDay(all, "L", "2026-12-07", "2026-12-07"))).toEqual([
+      "d",
+    ]);
     // Geen taak staat tegelijk op zijn oude dag en in Niet ingepland.
     expect(
-      ids(unassignedTasks(all, "2026-12-07")).filter((id) =>
-        ids(tasksForDay(all, "2026-12-03", "2026-12-07")).includes(id),
+      ids(unassignedTasks(all, "L", "2026-12-07")).filter((id) =>
+        ids(tasksForDay(all, "L", "2026-12-03", "2026-12-07")).includes(id),
       ),
     ).toEqual([]);
   });
@@ -94,7 +101,12 @@ describe("tasksForDay — open op hun plandag, afgerond op hun afrondingsdag (LS
       }),
     ];
     const copy = [...input];
-    expect(ids(tasksForDay(input, "2026-12-07"))).toEqual(["a", "c", "b", "z"]);
+    expect(ids(tasksForDay(input, "L", "2026-12-07"))).toEqual([
+      "a",
+      "c",
+      "b",
+      "z",
+    ]);
     expect(input).toEqual(copy);
   });
 });
@@ -108,20 +120,22 @@ describe("unassignedTasks — één lijst: zonder datum plus open met verlopen d
     const todays = task({ id: "todays", plannedDate: today });
     const future = task({ id: "future", plannedDate: "2026-12-08" });
     expect(
-      ids(unassignedTasks([noDate, overdue, todays, future], today)).sort(),
+      ids(
+        unassignedTasks([noDate, overdue, todays, future], "L", today),
+      ).sort(),
     ).toEqual(["noDate", "overdue"]);
   });
 
   it("een taak rolt precies op middernacht door: vandaag nog niet, morgen wel", () => {
     const t = task({ id: "t", plannedDate: today });
-    expect(unassignedTasks([t], today)).toEqual([]);
-    expect(ids(unassignedTasks([t], "2026-12-08"))).toEqual(["t"]);
+    expect(unassignedTasks([t], "L", today)).toEqual([]);
+    expect(ids(unassignedTasks([t], "L", "2026-12-08"))).toEqual(["t"]);
   });
 
   it("afgeronde taken rollen nooit door, ook niet met een verlopen of lege datum", () => {
     const pastDone = done("2026-12-03", { plannedDate: "2026-12-01" });
     const noDateDone = done("2026-12-03", { plannedDate: null });
-    expect(unassignedTasks([pastDone, noDateDone], today)).toEqual([]);
+    expect(unassignedTasks([pastDone, noDateDone], "L", today)).toEqual([]);
   });
 
   it("uitvinken van een afgeronde taak van een verleden dag: Niet ingepland via de regel", () => {
@@ -134,17 +148,17 @@ describe("unassignedTasks — één lijst: zonder datum plus open met verlopen d
       completedAt: null,
       completedOn: null,
     };
-    expect(unassignedTasks([completed], today)).toEqual([]);
-    expect(ids(unassignedTasks([unticked], today))).toEqual(["t"]);
+    expect(unassignedTasks([completed], "L", today)).toEqual([]);
+    expect(ids(unassignedTasks([unticked], "L", today))).toEqual(["t"]);
     // ... en met een leeg plandatum ook.
     expect(
-      ids(unassignedTasks([{ ...unticked, plannedDate: null }], today)),
+      ids(unassignedTasks([{ ...unticked, plannedDate: null }], "L", today)),
     ).toEqual(["t"]);
   });
 
   it("behoudt de oorspronkelijke datum (er wordt niets herschreven)", () => {
     const overdue = task({ id: "o", plannedDate: "2026-12-03" });
-    const [result] = unassignedTasks([overdue], today);
+    const [result] = unassignedTasks([overdue], "L", today);
     expect(result).toBe(overdue);
     expect(result!.plannedDate).toBe("2026-12-03");
   });
@@ -155,6 +169,42 @@ describe("unassignedTasks — één lijst: zonder datum plus open met verlopen d
       task({ id: "d", position: 0, plannedDate: "2026-12-01" }),
       task({ id: "c", position: 0 }),
     ];
-    expect(ids(unassignedTasks(input, today))).toEqual(["c", "d", "b"]);
+    expect(ids(unassignedTasks(input, "L", today))).toEqual(["c", "d", "b"]);
+  });
+});
+
+describe("per takenlijst (LST-0050)", () => {
+  const today = "2026-12-07";
+
+  it("een taak uit lijst A staat nooit op een dag van lijst B", () => {
+    const a = task({ id: "a", todoListId: "A", plannedDate: today });
+    const b = task({ id: "b", todoListId: "B", plannedDate: today });
+    const doneA = done(today, { id: "doneA", todoListId: "A" });
+    expect(ids(tasksForDay([a, b, doneA], "A", today, today))).toEqual([
+      "a",
+      "doneA",
+    ]);
+    expect(ids(tasksForDay([a, b, doneA], "B", today, today))).toEqual(["b"]);
+  });
+
+  it("Niet ingepland en de rollover blijven binnen de lijst van de taak", () => {
+    const noDateA = task({ id: "noDateA", todoListId: "A" });
+    const overdueA = task({
+      id: "overdueA",
+      todoListId: "A",
+      plannedDate: "2026-12-03",
+    });
+    const overdueB = task({
+      id: "overdueB",
+      todoListId: "B",
+      plannedDate: "2026-12-03",
+    });
+    const all = [noDateA, overdueA, overdueB];
+    expect(ids(unassignedTasks(all, "A", today)).sort()).toEqual([
+      "noDateA",
+      "overdueA",
+    ]);
+    expect(ids(unassignedTasks(all, "B", today))).toEqual(["overdueB"]);
+    expect(unassignedTasks(all, "C", today)).toEqual([]);
   });
 });

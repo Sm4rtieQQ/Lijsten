@@ -48,6 +48,7 @@ const missingFunctionError = (name: string): PgError => ({
 /** De kolom waarop `reorder_*` filtert, per functie. */
 const REORDER: Record<string, { table: string; ids: string }> = {
   reorder_tasks: { table: "tasks", ids: "p_task_ids" },
+  reorder_todo_lists: { table: "todo_lists", ids: "p_todo_list_ids" },
   reorder_lists: { table: "lists", ids: "p_list_ids" },
   reorder_items: { table: "list_items", ids: "p_item_ids" },
 };
