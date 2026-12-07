@@ -1,11 +1,26 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import type { User } from "@supabase/supabase-js";
+
+import type { TodoList } from "../types/app";
+
+const todoListMocks = vi.hoisted(() => ({ createTodoList: vi.fn() }));
+vi.mock("../composables/useTodoLists", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("../composables/useTodoLists")>();
+  return {
+    useTodoLists: () => ({
+      ...real.useTodoLists(),
+      createTodoList: todoListMocks.createTodoList,
+    }),
+  };
+});
 
 import HomeView from "./HomeView.vue";
 import { useAuth } from "../composables/useAuth";
 import { handleBack } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
+import { useTodoLists } from "../composables/useTodoLists";
 import { createList } from "../types/app";
 
 const AUTH = useAuth();
@@ -158,12 +173,21 @@ describe("HomeView — plek van de sync-pill (AGENTS.md §7.4)", () => {
   });
 });
 
+const TODO = useTodoLists();
+const todoList = (id: string, title = id): TodoList => ({
+  id,
+  title,
+  createdAt: "2026-12-07T09:00:00.000Z",
+  updatedAt: "2026-12-07T09:00:00.000Z",
+});
+
 describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
   const L = useLists();
   let wrapper: VueWrapper | undefined;
 
   beforeEach(() => {
     AUTH.user.value = { email: "piet@voorbeeld.nl" } as unknown as User;
+    TODO.todoLists.value = [todoList("L1")];
   });
   afterEach(() => {
     wrapper?.unmount();
@@ -171,6 +195,7 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     L.activeSection.value = "lists";
     L.activeListId.value = null;
     AUTH.user.value = null;
+    TODO.todoLists.value = [];
   });
 
   const toggle = () => wrapper!.get('[data-testid="section-toggle"]');
@@ -247,5 +272,52 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     await wrapper.vm.$nextTick();
     expect(handleBack()).toBe(false);
     expect(L.activeSection.value).toBe("tasks");
+  });
+});
+
+describe("HomeView — tijdelijke brug naar de eerste takenlijst (LST-0050 → LST-0051)", () => {
+  const L = useLists();
+  let wrapper: VueWrapper | undefined;
+
+  beforeEach(() => {
+    AUTH.user.value = { email: "piet@voorbeeld.nl" } as unknown as User;
+    L.activeSection.value = "tasks";
+    todoListMocks.createTodoList.mockReset().mockImplementation((title) => {
+      TODO.todoLists.value = [todoList("NEW", title)];
+      return { ok: true, id: "NEW" };
+    });
+  });
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    L.activeSection.value = "lists";
+    AUTH.user.value = null;
+    TODO.todoLists.value = [];
+  });
+
+  it("zonder takenlijst: 'Nog geen takenlijst.' en een knop die de lijst 'Taken' maakt", async () => {
+    wrapper = mount(HomeView);
+    const empty = wrapper.get("[data-testid=todo-lists-empty]");
+    expect(empty.text()).toContain("Nog geen takenlijst.");
+    expect(wrapper.find("[data-testid=day-header]").exists()).toBe(false);
+
+    await empty.get("button").trigger("click");
+
+    expect(todoListMocks.createTodoList).toHaveBeenCalledWith("Taken");
+    expect(wrapper.find("[data-testid=todo-lists-empty]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=day-header]").exists()).toBe(true);
+  });
+
+  it("met takenlijsten: de dagweergave van de eerste", () => {
+    TODO.todoLists.value = [todoList("A"), todoList("B")];
+    wrapper = mount(HomeView);
+    const section = wrapper.getComponent({ name: "TasksSection" });
+    expect(section.props("todoListId")).toBe("A");
+  });
+
+  it("zonder takenlijst gaat de terugknop gewoon naar Lijstjes", () => {
+    wrapper = mount(HomeView);
+    expect(handleBack()).toBe(true);
+    expect(L.activeSection.value).toBe("lists");
   });
 });
