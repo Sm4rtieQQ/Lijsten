@@ -4,6 +4,9 @@ name: Android release
 # (AGENTS.md §10.2). Draait ALLEEN op een pushed tag `vX.Y.Z`; bewust geen
 # pull_request-trigger, zodat de signing-secrets nooit in een PR-run komen.
 # De tag moet op `main` staan en gelijk zijn aan `version` in package.json.
+# De job draait in de environment `android-release`: de signing-secrets zijn
+# environment-secrets en een run wacht op goedkeuring van de eigenaar, zodat een
+# tag op een andere commit of een aangepaste workflow ze niet zonder akkoord ziet.
 on:
   push:
     tags: ["v*"]
@@ -23,6 +26,7 @@ jobs:
     # Alleen deze job mag de release aanmaken.
     permissions:
       contents: write
+    environment: android-release
     env:
       TAG: ${{ github.ref_name }}
     steps:
@@ -107,7 +111,7 @@ jobs:
         run: |
           for name in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
             if [ -z "${!name}" ]; then
-              echo "::error::Repository-secret $name ontbreekt of is leeg (AGENTS.md §10.3)."
+              echo "::error::Secret $name ontbreekt of is leeg (AGENTS.md §10.3)."
               exit 1
             fi
           done
@@ -132,7 +136,7 @@ jobs:
           set +x
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!name}" ]; then
-              echo "::error::Repository-secret $name ontbreekt of is leeg (AGENTS.md §10.2)."
+              echo "::error::Secret $name ontbreekt of is leeg (AGENTS.md §10.2)."
               exit 1
             fi
           done
@@ -140,7 +144,7 @@ jobs:
           # alleen printbaar ASCII, zonder voorloopspatie, wordt betrouwbaar doorgegeven.
           for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if printf '%s' "${!name}" | LC_ALL=C grep -q '[^ -~]' || [[ "${!name}" == " "* ]]; then
-              echo "::error::Repository-secret $name bevat niet-ASCII tekens of begint met een spatie (AGENTS.md §10.2)."
+              echo "::error::Secret $name bevat niet-ASCII tekens of begint met een spatie (AGENTS.md §10.2)."
               exit 1
             fi
           done
