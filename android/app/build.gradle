@@ -40,6 +40,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Naast de release-app installeerbaar (LST-0046): ander applicationId.
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
         release {
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release

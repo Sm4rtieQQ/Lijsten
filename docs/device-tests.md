@@ -11,6 +11,8 @@
 
 ## 0. Voorbereiding: de build kiezen
 
+De debug-app (`com.lijstjes.app.debug`) installeert naast de release-app, als "Lijstjes (debug)"; je hoeft de release-app dus niet te verwijderen. Beide apps registreren de scheme `com.lijstjes.app`: kies bij het openen van een link de debug-app in het keuzemenu.
+
 ### Let op: de CI-APK kan niet inloggen
 
 De debug-APK uit de workflow `android-debug.yml` wordt gebouwd **zonder** `VITE_SUPABASE_URL` en
