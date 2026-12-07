@@ -95,7 +95,7 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     expect(mocks.stopClock).toHaveBeenCalledTimes(1);
   });
 
-  it("toont vandaag; '< Vandaag' alleen op een andere dag, in een eigen rij boven de dagkop", async () => {
+  it("toont vandaag; '< Vandaag' alleen op een andere dag, onder de datum in de dagkop (LST-0051)", async () => {
     const w = mountSection();
     const today = () => w.get("[data-testid=day-today]");
     const hidden = () =>
@@ -112,9 +112,19 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     expect(today().attributes("aria-hidden")).toBeUndefined();
     expect(today().text()).toBe("Vandaag");
     expect(today().attributes("aria-label")).toBe("Terug naar vandaag");
+    // In de dagkop, direct onder de datum; geen eigen rij erboven meer.
+    const center = w.get("[data-testid=day-center]");
+    expect(center.element.children[0]?.getAttribute("data-testid")).toBe(
+      "day-label",
+    );
+    expect(center.element.children[1]).toBe(today().element);
     expect(
-      w.get("[data-testid=today-row]").find("[data-testid=day-today]").exists(),
+      w
+        .get("[data-testid=day-header]")
+        .find("[data-testid=day-today]")
+        .exists(),
     ).toBe(true);
+    expect(w.find("[data-testid=today-row]").exists()).toBe(false);
 
     await w.get('button[aria-label="Volgende dag"]').trigger("click");
     await w.get('button[aria-label="Volgende dag"]').trigger("click");
@@ -129,12 +139,12 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     );
   });
 
-  it("de dagkop: pijlen aan de randen, de datum ertussen", () => {
+  it("de dagkop: pijlen aan de randen, de datum (met '< Vandaag') ertussen", () => {
     const w = mountSection();
     const header = w.get("[data-testid=day-header]");
     const children = header.element.children;
     expect(children[0]?.getAttribute("aria-label")).toBe("Vorige dag");
-    expect(children[1]?.getAttribute("data-testid")).toBe("day-label");
+    expect(children[1]?.getAttribute("data-testid")).toBe("day-center");
     expect(children[2]?.getAttribute("aria-label")).toBe("Volgende dag");
     expect(children).toHaveLength(3);
   });

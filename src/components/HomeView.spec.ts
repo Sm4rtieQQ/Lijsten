@@ -1,22 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
+import { nextTick } from "vue";
 import type { User } from "@supabase/supabase-js";
 
 import type { TodoList } from "../types/app";
 
-const todoListMocks = vi.hoisted(() => ({ createTodoList: vi.fn() }));
-vi.mock("../composables/useTodoLists", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("../composables/useTodoLists")>();
-  return {
-    useTodoLists: () => ({
-      ...real.useTodoLists(),
-      createTodoList: todoListMocks.createTodoList,
-    }),
-  };
-});
-
 import HomeView from "./HomeView.vue";
+import { stubDialog } from "./ui/dialogStub";
 import { useAuth } from "../composables/useAuth";
 import { handleBack } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
@@ -227,8 +217,15 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     expect(toggle().attributes("aria-label")).toBe("Naar Mijn lijstjes");
     expect(panel("lists").isVisible()).toBe(false);
     expect(panel("tasks").isVisible()).toBe(true);
-    expect(panel("tasks").find("[data-testid=day-header]").exists()).toBe(true);
-    // De kop zegt welke sectie er staat (minder ruimte boven `< Vandaag`).
+    // Taken toont het takenoverzicht: kaarten, geen dagweergave (LST-0051).
+    expect(
+      panel("tasks")
+        .find('article[aria-label="Takenlijst L1 openen"]')
+        .exists(),
+    ).toBe(true);
+    expect(panel("tasks").find("[data-testid=day-header]").exists()).toBe(
+      false,
+    );
     expect(wrapper.get("header").attributes("data-section")).toBe("tasks");
 
     await toggle().trigger("click");
@@ -236,17 +233,9 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     expect(wrapper.get("h1").text()).toBe("Mijn lijstjes");
   });
 
-  it("terugknop op Taken: eerst de Taken-toestand, dan naar Lijstjes, dan niets", async () => {
+  it("terugknop op het takenoverzicht: naar Lijstjes, dan niets", async () => {
     wrapper = mount(HomeView);
     await toggle().trigger("click");
-    await wrapper.get('button[aria-label="Volgende dag"]').trigger("click");
-
-    expect(handleBack()).toBe(true); // andere dag → vandaag
-    await wrapper.vm.$nextTick();
-    expect(L.activeSection.value).toBe("tasks");
-    expect(
-      wrapper.get("[data-testid=day-today]").attributes("aria-hidden"),
-    ).toBe("true");
 
     expect(handleBack()).toBe(true); // Taken → Lijstjes
     await wrapper.vm.$nextTick();
@@ -255,7 +244,7 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     expect(handleBack()).toBe(false); // overzicht → minimaliseren
   });
 
-  it("het accountmenu gaat vóór de Taken-toestand", async () => {
+  it("het accountmenu gaat vóór Taken → Lijstjes", async () => {
     wrapper = mount(HomeView);
     await toggle().trigger("click");
     await wrapper.get(ACCOUNT_BUTTON).trigger("click");
@@ -273,61 +262,62 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     expect(handleBack()).toBe(false);
     expect(L.activeSection.value).toBe("tasks");
   });
+
+  it("met een open takenlijst laat HomeView de terugknop door (LST-0051)", async () => {
+    wrapper = mount(HomeView);
+    L.setActiveTodoList("L1");
+    await wrapper.vm.$nextTick();
+    expect(handleBack()).toBe(false);
+    expect(L.activeTodoListId.value).toBe("L1");
+  });
 });
 
-describe("HomeView — tijdelijke brug naar de eerste takenlijst (LST-0050 → LST-0051)", () => {
+describe("HomeView — '+ Nieuw' volgt de sectie (LST-0051, §8.8)", () => {
   const L = useLists();
   let wrapper: VueWrapper | undefined;
+  let restore: () => void;
 
   beforeEach(() => {
+    restore = stubDialog();
     AUTH.user.value = { email: "piet@voorbeeld.nl" } as unknown as User;
-    L.activeSection.value = "tasks";
     TODO.todoListsKnown.value = true;
-    todoListMocks.createTodoList.mockReset().mockImplementation((title) => {
-      TODO.todoLists.value = [todoList("NEW", title)];
-      return { ok: true, id: "NEW" };
-    });
   });
   afterEach(() => {
     wrapper?.unmount();
     wrapper = undefined;
-    L.activeSection.value = "lists";
+    restore();
+    L.setActiveSection("lists");
     AUTH.user.value = null;
-    TODO.todoLists.value = [];
     TODO.todoListsKnown.value = false;
   });
 
-  it("zolang de lijsten niet bekend zijn (leeg apparaat, nog geen sync): geen maak-knop", () => {
-    TODO.todoListsKnown.value = false;
-    wrapper = mount(HomeView);
-    const empty = wrapper.get("[data-testid=todo-lists-empty]");
-    expect(empty.text()).toBe("Takenlijsten ophalen…");
-    expect(empty.find("button").exists()).toBe(false);
+  function openDialogs() {
+    return wrapper!
+      .findAll("dialog")
+      .filter((d) => d.attributes("open") !== undefined);
+  }
+
+  it("op Taken: '+ Nieuwe takenlijst' opent de dialoog voor een takenlijst", async () => {
+    L.setActiveSection("tasks");
+    wrapper = mount(HomeView, { attachTo: document.body });
+    await wrapper.get(ACCOUNT_BUTTON).trigger("click");
+    const item = wrapper.get('[data-testid="new-list"]');
+    expect(item.text()).toBe("+ Nieuwe takenlijst");
+    await item.trigger("click");
+    await nextTick();
+    expect(wrapper.get("#account-panel").attributes("hidden")).toBeDefined();
+    const dialogs = openDialogs();
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0]!.text()).toContain("Hoe heet de takenlijst?");
   });
 
-  it("zonder takenlijst: 'Nog geen takenlijst.' en een knop die de lijst 'Taken' maakt", async () => {
-    wrapper = mount(HomeView);
-    const empty = wrapper.get("[data-testid=todo-lists-empty]");
-    expect(empty.text()).toContain("Nog geen takenlijst.");
-    expect(wrapper.find("[data-testid=day-header]").exists()).toBe(false);
-
-    await empty.get("button").trigger("click");
-
-    expect(todoListMocks.createTodoList).toHaveBeenCalledWith("Taken");
-    expect(wrapper.find("[data-testid=todo-lists-empty]").exists()).toBe(false);
-    expect(wrapper.find("[data-testid=day-header]").exists()).toBe(true);
-  });
-
-  it("met takenlijsten: de dagweergave van de eerste", () => {
-    TODO.todoLists.value = [todoList("A"), todoList("B")];
-    wrapper = mount(HomeView);
-    const section = wrapper.getComponent({ name: "TasksSection" });
-    expect(section.props("todoListId")).toBe("A");
-  });
-
-  it("zonder takenlijst gaat de terugknop gewoon naar Lijstjes", () => {
-    wrapper = mount(HomeView);
-    expect(handleBack()).toBe(true);
-    expect(L.activeSection.value).toBe("lists");
+  it("op Lijstjes blijft het '+ Nieuw lijstje'", async () => {
+    wrapper = mount(HomeView, { attachTo: document.body });
+    await wrapper.get(ACCOUNT_BUTTON).trigger("click");
+    const item = wrapper.get('[data-testid="new-list"]');
+    expect(item.text()).toBe("+ Nieuw lijstje");
+    await item.trigger("click");
+    await nextTick();
+    expect(openDialogs()[0]!.text()).toContain("Hoe heet het lijstje?");
   });
 });

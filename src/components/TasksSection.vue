@@ -21,22 +21,20 @@ import UiIconButton from "./ui/UiIconButton.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
 
 /**
- * De Taken-sectie van het beginscherm (LST-0041, research 05 §3): één dag
- * met pijlen en `Vandaag`, en daaronder altijd Niet ingepland. Toevoegen aan
+ * De dagweergave van één takenlijst (LST-0041, research 05 §3), op de pagina
+ * van die lijst (LST-0051): één dag met pijlen en `Vandaag`, en daaronder
+ * altijd Niet ingepland. Toevoegen aan
  * de getoonde dag of aan Niet ingepland, afvinken, en verwijderen met de
  * twee-staps knop (§8.6).
  *
- * `HomeView` geeft de terugknop door via `handleBack` (§8.13): eerst een open
+ * `TodoListDetailView` geeft de terugknop door via `handleBack` (§8.13): eerst een open
  * veld, dan een gewapende knop, dan terug naar vandaag. Tikken op een taak
  * meldt `open-task` (het detailvenster komt in LST-0042).
  */
 const props = defineProps<{
   /** Is de sectie zichtbaar? Zo niet, dan vervallen open veld en bevestiging. */
   active: boolean;
-  /**
-   * De getoonde takenlijst (LST-0050). Tijdelijk (LST-0051): `HomeView` geeft
-   * de eerste takenlijst mee; LST-0051 zet deze sectie op de lijstpagina.
-   */
+  /** De getoonde takenlijst (LST-0050); de pagina van die lijst geeft hem mee. */
   todoListId: string;
 }>();
 
@@ -117,7 +115,7 @@ watch(
   },
 );
 
-/** Terugknop binnen Taken; `false` = niets meer te doen (HomeView gaat verder). */
+/** Terugknop binnen de dagweergave; `false` = niets meer te doen (de pagina gaat verder). */
 function handleBack(): boolean {
   if (adding.value) {
     adding.value = null;
@@ -146,48 +144,53 @@ const showDayEmpty = computed(
 
 <template>
   <section aria-label="Taken">
-    <!-- `< Vandaag` staat waar `< Alle lijstjes` op een lijstpagina staat:
-         zelfde knop, zelfde afstand tot de kop erboven en de inhoud eronder.
-         Op vandaag is hij onzichtbaar en onbereikbaar (`inert`), maar houdt
-         hij zijn plek, zodat de pijlen niet onder de vinger verspringen.
-         Het klikvlak (`::after`) begint pas bij de knop zelf: erboven, tot
-         de sectieknop, is het klikvlak van die knop. -->
-    <div class="mb-[25px] flex items-center" data-testid="today-row">
-      <UiButton
-        variant="text-muted"
-        class="after:top-0 aria-hidden:invisible"
-        data-testid="day-today"
-        aria-label="Terug naar vandaag"
-        :aria-hidden="isToday ? 'true' : undefined"
-        :inert="isToday || undefined"
-        @click="onToday"
-      >
-        <template #icon>
-          <svg class="w-[21px] stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-        </template>
-        Vandaag
-      </UiButton>
-    </div>
-
-    <!-- Dagkop over de volle breedte: pijlen aan de randen, datum ertussen. -->
-    <div class="mb-4 flex items-center gap-2" data-testid="day-header">
+    <!-- Dagkop over de volle breedte: pijlen aan de randen, de datum
+         ertussen, en onder de datum `< Vandaag` (LST-0051). Op vandaag is
+         die onzichtbaar en onbereikbaar (`inert`), maar houdt hij zijn plek,
+         zodat de taken eronder niet verspringen. De pijlen staan op de
+         hoogte van de datum (`items-start`, de datum zo hoog als een pijl),
+         dus ook die blijven onder de vinger staan. -->
+    <div class="mb-4 flex items-start gap-2" data-testid="day-header">
       <UiIconButton label="Vorige dag" @click="goPrev">
         <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m15 18-6-6 6-6" />
         </svg>
       </UiIconButton>
-      <h2
-        id="task-day-label"
-        ref="dayLabelEl"
-        tabindex="-1"
-        class="min-w-0 flex-1 text-center text-lg font-bold"
-        data-testid="day-label"
-        aria-live="polite"
+      <div
+        class="flex min-w-0 flex-1 flex-col items-center"
+        data-testid="day-center"
       >
-        {{ dayLabel }}
-      </h2>
+        <h2
+          id="task-day-label"
+          ref="dayLabelEl"
+          tabindex="-1"
+          class="flex min-h-[38px] w-full items-center justify-center text-center text-lg font-bold"
+          data-testid="day-label"
+          aria-live="polite"
+        >
+          {{ dayLabel }}
+        </h2>
+        <UiButton
+          variant="text-muted"
+          class="aria-hidden:invisible"
+          data-testid="day-today"
+          aria-label="Terug naar vandaag"
+          :aria-hidden="isToday ? 'true' : undefined"
+          :inert="isToday || undefined"
+          @click="onToday"
+        >
+          <template #icon>
+            <svg
+              class="w-[21px] stroke-2"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </template>
+          Vandaag
+        </UiButton>
+      </div>
       <UiIconButton label="Volgende dag" @click="goNext">
         <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m9 18 6-6-6-6" />

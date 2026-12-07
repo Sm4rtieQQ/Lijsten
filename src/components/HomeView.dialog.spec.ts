@@ -62,7 +62,7 @@ describe("HomeView — dialogen (AGENTS.md §8.3, §8.13)", () => {
 
   it("nieuw lijstje: opent met de focus in het veld; de terugknop sluit hem", async () => {
     const w = await openNewList();
-    const dialog = w.get("dialog");
+    const dialog = newListDialog(w);
     expect(dialog.attributes("open")).toBeDefined();
     expect(dialog.attributes("aria-modal")).toBe("true");
     expect(document.activeElement).toBe(
@@ -87,9 +87,9 @@ describe("HomeView — dialogen (AGENTS.md §8.3, §8.13)", () => {
     await w
       .get('input[aria-label="Naam van het lijstje"]')
       .setValue("Vakantie");
-    await w.get("dialog form").trigger("submit");
+    await newListDialog(w).get("form").trigger("submit");
     expect(mockCreateNewList).toHaveBeenCalledWith("Vakantie");
-    expect(w.get("dialog").attributes("open")).toBeUndefined();
+    expect(newListDialog(w).attributes("open")).toBeUndefined();
   });
 
   async function openConfirm(): Promise<VueWrapper> {
@@ -100,6 +100,15 @@ describe("HomeView — dialogen (AGENTS.md §8.3, §8.13)", () => {
       .trigger("click");
     await nextTick();
     return wrapper;
+  }
+
+  /** De dialoog 'Nieuw lijstje' (het takenoverzicht heeft er ook een). */
+  function newListDialog(w: VueWrapper) {
+    return w
+      .findAll("dialog")
+      .find((d) =>
+        d.find('input[aria-label="Naam van het lijstje"]').exists(),
+      )!;
   }
 
   function confirmDialog(w: VueWrapper) {
