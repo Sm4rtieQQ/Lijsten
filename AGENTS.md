@@ -87,7 +87,7 @@ Lijsten/
 │   ├── App.vue             # View-switching: splash / login / registratie / verificatie / overzicht / detail
 │   ├── main.ts
 │   ├── styles/main.css     # Enige CSS-ingang (main.ts): laagvolgorde, Tailwind, base-laag
-│   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, schaduwen, animaties, safe-area
+│   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, lettergroottes, schaduwen, animaties, safe-area
 │   ├── styles/fonts.css    # @font-face van de zelf gehoste fonts (src/assets/fonts/)
 │   ├── env.d.ts            # TypeScript env types
 │   ├── components/
@@ -291,7 +291,7 @@ Bij klikken op "verwijder lijst" (per kaart) opent een **bevestigingsmodal/dialo
 
 - Wanneer een item als `done = true` wordt opgeslagen, wordt het visueel weergegeven als afgerond (doorgestreept en grijs, via `data-done` op de rij).
 - De app zelf slaat **geen** `[x]` prefix op in de `text` — de UI rendert alleen de visuele status.
-- De checkboxes op de detailpagina zijn **vierkant met afgeronde hoeken**, in dezelfde radius-stijl als de andere knoppen in de app (dus **niet** `rounded-full`). Dat is `UiCheck` met `rounded-check`; de toestand staat in `data-checked`, de rij in `data-done`.
+- De checkboxes op de detailpagina zijn **vierkant met afgeronde hoeken**, in dezelfde radius-stijl als de andere knoppen in de app (dus **niet** `rounded-full`). Dat is `UiCheck` met `rounded-sm`; de toestand staat in `data-checked`, de rij in `data-done`.
 
 ### 8.6 Items verwijderen via dubbele input
 
@@ -413,7 +413,11 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **Prettier verplicht.** Bij elke wijziging aan bewerkte bestanden Prettier toepassen (`npm run format` of editor-integratie). Geen ongevormatteerde diffs.
 - **Geen `console.log`** in productiecode (debug alleen tijdelijk, verwijderen voor commit). Dev-only `console.warn` achter `import.meta.env.DEV` is toegestaan en wordt becommentarieerd.
 - **Tailwind CSS v4.** Alle styling staat in utility-klassen in de templates. `src/styles/main.css` is de enige ingang (`main.ts` importeert alleen dat bestand) en legt de laagvolgorde vast: `theme, base, components, utilities`. Een utility wint dus altijd. Importeer nooit CSS zonder laag.
-- **Alleen tokens.** Kleuren, radii, schaduwen, animaties en de safe-area-afstanden staan in `src/styles/tokens.css` (`@theme`). Er is **geen standaardpalet**: `bg-orange-500` en andere losse kleuren leveren geen CSS op. Een nieuwe waarde wordt eerst een token, met een comment waarvoor hij is. Losse maten (`text-[13px]`, `mb-[18px]`) zijn toegestaan; losse kleuren niet.
+- **Alleen tokens.** Kleuren, radii, lettergroottes, schaduwen, animaties en de safe-area-afstanden staan in `src/styles/tokens.css` (`@theme`). Er is **geen standaardpalet en geen standaardschaal**: `bg-orange-500` en andere losse kleuren leveren geen CSS op, en ook `rounded-2xl` of `shadow-xl` bestaan niet. Een nieuwe waarde wordt eerst een token, met een comment waarvoor hij is. Losse afstanden (`mb-[18px]`, `size-[46px]`) zijn toegestaan; losse kleuren, radii, lettergroottes (`text-[13px]`) en schaduwen niet. Een spec in `tokens.spec.ts` bewaakt dat.
+- **De schaal** (LST-0031). Elke waarde in de app is een van deze stappen; kies de dichtstbijzijnde in plaats van een nieuwe toe te voegen.
+  - **Radius:** `rounded-sm` 6px (vinkje, accentstreepje, kleine iconknop, menu-item), `rounded-md` 12px (knoppen, velden, iconknop, itemrij), `rounded-lg` 16px (kaart, popover, invoerformulier), `rounded-xl` 20px (dialoog, auth-paneel, lege staat), `rounded-pill` (pil en cirkel; ook voor ronde elementen, geen `rounded-full`).
+  - **Lettergrootte:** `text-xs` 12px (bijschriften, eyebrows, synchronisatiestatus), `text-sm` 14px (knoppen, labels, meta), `text-base` 16px (itemtekst, invoer), `text-lg` 20px (pijl, kleine titel), `text-xl` 24px (kaart- en dialoogtitel), `text-2xl` 28px (h2, logoletter, middelgrote titel), `text-3xl` 36px (h1 en grote titel op mobiel), `text-4xl` 40px (h1 en titel op desktop). De tokens hebben geen regelhoogte; die erft van `html` of staat expliciet (`leading-…`).
+  - **Schaduw:** `shadow-sm` (invoerformulier, synchronisatie-indicator), `shadow-md` (zwevend: kaart-hover, popover, auth-paneel, sleepkopie, banner), `shadow-lg` (dialoog) en `shadow-focus` (focusring van velden).
 - **Base-laag.** De base-laag van `main.css` bevat alleen globale regels: `body`, koppen, knoppen (tap-highlight, `touch-action`), `overscroll-behavior` (§8.14), de globale `:focus-visible`-ring in de accentkleur, en twee bewuste afwijkingen van preflight (`html { line-height: normal }`, `svg` inline). `@apply` alleen daar. Geen eigen klassen of componentlagen.
 - **Primitives.** Knoppen, velden, dialogen, vinkjes, spinners en kopjes zijn `Ui*`-componenten in `src/components/ui`. Pagina's bouwen daarop en geven alleen layout- en tekstklassen mee. De varianten zijn een gewone `Record<Variant, string>`-klassenmap (geen `cva`, geen `tailwind-merge`).
 - **Toestand via attributen.** Toestand staat in ARIA- of data-attributen en de stijl hangt daaraan (`aria-pressed:`, `aria-expanded:`, `data-[state=…]:`, `data-done`, `data-dragging`, `data-drop`), nooit in een toestandsklasse. Specs van schermen en features controleren die attributen, **nooit klassen**. Alleen de specs van een `Ui*`-primitive mogen diens eigen klassenmap controleren (dat is zijn uiterlijk-contract).
@@ -582,6 +586,6 @@ Een taak is pas afgerond als:
 - **NIET** een tweede "je account is bevestigd"-mail beloven; die bestaat niet in de standaard Supabase-templates (de bevestiging gebeurt in de app).
 - **NIET** ruwe foutmeldingen (`TypeError`, stack traces, databasefouten) aan de gebruiker tonen.
 - **NIET** `window.confirm` of een dialog gebruiken om items te verwijderen — dat is de twee-staps knop (§8.6).
-- **NIET** `border-radius: 50%` of `rounded-full` op de item-checkbox; die is vierkant met afgeronde hoeken.
+- **NIET** `border-radius: 50%` of `rounded-pill` op de item-checkbox; die is vierkant met afgeronde hoeken.
 - **NIET** vóór akkoord van de gebruiker Android-builds/exports starten.
 - **NIET** `[x]` zetten voordat de taak aantoonbaar af is.

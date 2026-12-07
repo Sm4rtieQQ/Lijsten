@@ -92,6 +92,30 @@ describe("tokens.css", () => {
   });
 });
 
+describe("schaal van radii, lettergroottes en schaduwen", () => {
+  const files = Object.entries(sources).filter(([file]) =>
+    /\.(vue|ts)$/.test(file),
+  );
+
+  it("wist de standaardschalen van Tailwind", () => {
+    expect(tokensCss).toContain("--radius-*: initial;");
+    expect(tokensCss).toContain("--text-*: initial;");
+    expect(tokensCss).toContain("--shadow-*: initial;");
+  });
+
+  it.each([
+    ["een losse lettergrootte", /(?<![\w-])text-\[\d+(?:\.\d+)?px\]/],
+    ["een losse radius", /(?<![\w-])rounded(?:-[a-z]+)?-\[[^\]]+\]/],
+    ["een losse schaduw", /(?<![\w-])shadow-\[[^\]]+\]/],
+    ["`rounded-full` i.p.v. `rounded-pill`", /(?<![\w-])rounded-full(?![\w-])/],
+  ])("gebruikt geen %s", (_name, pattern) => {
+    const hits = files
+      .filter(([, text]) => pattern.test(text))
+      .map(([file]) => file);
+    expect(hits).toEqual([]);
+  });
+});
+
 describe("gebruikte CSS-variabelen", () => {
   /** Variabelen die Tailwind zelf definieert, of die de code per element zet. */
   const setElsewhere = new Set<string>(["--tw-"]);
