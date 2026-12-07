@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@capacitor/android": "latest",
-    "@capacitor/app": "^8.1.2",
+    "@capacitor/app": "^9.0.2",
     "@capacitor/cli": "latest",
     "@capacitor/core": "latest",
     "@supabase/supabase-js": "^2.117.2",
