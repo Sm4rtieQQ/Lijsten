@@ -1,0 +1,16 @@
+# device-tests.md §3 "Synchroniseren en slepen", deel 4 (AGENTS.md §8.15):
+# run.sh heeft "Een" (derde handvat) net naar de plek van "Drie" gesleept. Hier:
+# de nieuwe volgorde controleren en terug naar het overzicht. Geen launchApp.
+appId: com.lijstjes.app.debug
+name: "§3 Item slepen"
+---
+- assertVisible: "Alle lijstjes"
+- assertVisible:
+    text: "Een"
+    above:
+      text: "Drie"
+- takeScreenshot: slepen-02-item-verplaatst
+- tapOn: "Alle lijstjes"
+- extendedWaitUntil:
+    visible: "Mijn lijstjes"
+    timeout: 10000

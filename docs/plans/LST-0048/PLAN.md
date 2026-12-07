@@ -83,16 +83,16 @@ step that changes the screen is followed by `takeScreenshot: <flow>/<nn>-<what>`
 one list per run titled `E2E <run id>`, removed at the end of the run (UI delete, plus a REST
 clean-up of `E2E *` lists of the test user in a `trap`, so a failed run leaves nothing).
 
-| Flow file                 | device-tests.md                          | Login? | What it does / asserts                                                                                                                                                                                                                                                                                                                          |
-| ------------------------- | ---------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `00-device` (in `run.sh`) | §0, §4                                   | no     | APK installed, cutout + gesture nav on; screenshots                                                                                                                                                                                                                                                                                             |
-| `layout-logged-out.yaml`  | §4 Android (header, sides, splash)       | no     | Cold start: splash screenshot (best effort, see §6); login screen header below the status bar/cutout, portrait + landscape screenshots                                                                                                                                                                                                          |
-| `back-logged-out.yaml`    | §3 case 4, case 5 (login)                | no     | Login → "Registreren" → back → login again. Back on login → app goes to background; `run.sh` checks the process is still alive (`pidof`), relaunch shows login again                                                                                                                                                                            |
-| `deeplink-fake.yaml`      | §2 (partial)                             | no¹    | Fake-token recovery link, cold (`am start -W -d …` after `am force-stop`) and warm (app open on login). Asserts: app is in front (not a browser/chooser), stays on the login screen, and no raw error text (`assertNotVisible` regex on `Error`, `JWT`, `AuthApiError`, `TypeError`, `rate limit`, `SMTP`)                                      |
-| `deeplink-recovery.yaml`  | §2 recovery + "groene bevestiging"       | yes    | Real tokens (open question 3): cold and warm `type=recovery` link → **"Nieuw wachtwoord"** screen; `type=signup` link → green "Je account is bevestigd." below the cutout. Does **not** set a new password (that would rotate the secret)                                                                                                       |
-| `navigation.yaml`         | §3 back cases 1, 2a, 2b, 3, 5; resume    | yes    | Login; create list (dialog open → back closes it = case 1); account menu → back (2a); edit item → back cancels (2b); detail → back → overview (3); overview → back → background, relaunch → overview (5). Open list → home → relaunch → same list; `stopApp` + cold launch → same list; list deleted via REST → app falls back to overview      |
-| `sync-drag.yaml`          | §3 swipe, pill, drag                     | yes    | Swipe down from the top (past the threshold) on overview and in a list → sync runs, pill ends green (screenshots); short swipe → no sync; tap collapsed pill (screenshot only, Martin judges); drag a list and an item by the handle (`swipe` from the handle with a long duration) → order asserted with `below:` selectors, list did not open |
-| `layout-logged-in.yaml`   | §4 Android (long list, sides, indicator) | yes    | List with ~25 items, scroll to the end → last item visible above the gesture area; portrait + landscape screenshots of overview and detail; pull indicator below the status bar (screenshot after release, see §6)                                                                                                                              |
+| Flow file                           | device-tests.md                          | Login? | What it does / asserts                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------- | ---------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `00-device` (in `run.sh`)           | §0, §4                                   | no     | APK installed, cutout + gesture nav on; screenshots                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `layout-logged-out.yaml`            | §4 Android (header, sides, splash)       | no     | Cold start: splash screenshot (best effort, see §6); login screen header below the status bar/cutout, portrait + landscape screenshots                                                                                                                                                                                                                                                                                                                               |
+| `back-logged-out.yaml`              | §3 case 4, case 5 (login)                | no     | Login → "Registreren" → back → login again. Back on login → app goes to background; `run.sh` checks the process is still alive (`pidof`), relaunch shows login again                                                                                                                                                                                                                                                                                                 |
+| `deeplink-fake.yaml`                | §2 (partial)                             | no¹    | Fake-token recovery link, cold (`am start -W -d …` after `am force-stop`) and warm (app open on login). Asserts: app is in front (not a browser/chooser), stays on the login screen, and no raw error text (`assertNotVisible` regex on `Error`, `JWT`, `AuthApiError`, `TypeError`, `rate limit`, `SMTP`)                                                                                                                                                           |
+| `deeplink-recovery.yaml`            | §2 recovery + "groene bevestiging"       | yes    | Real tokens (open question 3): cold and warm `type=recovery` link → **"Nieuw wachtwoord"** screen; `type=signup` link → green "Je account is bevestigd." below the cutout. Does **not** set a new password (that would rotate the secret)                                                                                                                                                                                                                            |
+| `navigation.yaml`                   | §3 back cases 1, 2a, 2b, 3, 5; resume    | yes    | Login; create list (dialog open → back closes it = case 1); account menu → back (2a); edit item → back cancels (2b); detail → back → overview (3); overview → back → background, relaunch → overview (5). Open list → home → relaunch → same list; `stopApp` + cold launch → same list; list deleted via REST → app falls back to overview                                                                                                                           |
+| `sync-drag.yaml` (split in round 2) | §3 swipe, pill, drag                     | yes    | Swipe down from the top (past the threshold) on overview and in a list → sync runs, pill ends green (screenshots); short swipe → no sync; tap collapsed pill (screenshot only, Martin judges); drag a list and an item by the handle → order asserted, list did not open. Since round 2: `sync-overview`, `drag-lists`, `sync-list`, `drag-items`; the drags run from `run.sh` (`adb shell input swipe` at the measured handle), the order is asserted with `above:` |
+| `layout-logged-in.yaml`             | §4 Android (long list, sides, indicator) | yes    | List with ~25 items, scroll to the end → last item visible above the gesture area; portrait + landscape screenshots of overview and detail; pull indicator below the status bar (screenshot after release, see §6)                                                                                                                                                                                                                                                   |
 
 ¹ Needs the Supabase config in the APK (`supabase=true`); without it `setSession` is never
 called and the flow proves nothing, so it is skipped.
@@ -221,12 +221,14 @@ though the workflow has no PR trigger.
   menu open; the forgot-password flow types the address through `adb` and erases it before its
   screenshot.
 - **Flow files:** `layout-logged-out`, `back-logged-out`, `deeplink-fake`, `deeplink-reset`,
-  `deeplink-verified`, `navigation-back`, `navigation-resume`, `navigation-deleted`, `sync-drag`,
+  `deeplink-verified`, `navigation-back`, `navigation-resume`, `navigation-deleted`, `sync-drag` (since round 2: `sync-overview`, `drag-lists`, `sync-list`,
+  `drag-items`),
   `layout-logged-in` (portrait and landscape via `adb` rotation; the long list is seeded via the REST API since round 1),
   `forgot-open` + `forgot-check`; helpers in `.maestro/common/`. Screenshot folders:
   `00-apparaat`, `02-deeplink`, `03-navigatie`, `03-sync-slepen`, `04-notch`.
 - **Secret scrub:** at exit `run.sh` greps the output for the password and every token; on a hit
-  it deletes the report and screenshots and fails the job.
+  it deletes the report and screenshots and fails the job. Since round 2 it first logs every hit's
+  file and kind of secret, and it also checks the e-mail address.
 - Maestro 2.13.0 could not be run locally (no Android SDK here, and the local download was not
   permitted), so the flow syntax was checked against Maestro's source (`cli-2.13.0`) only. The
   first `workflow_dispatch` run is the real check.
@@ -258,3 +260,23 @@ app. Findings and fixes:
 - Not a defect: the app is laid out inside the system bars (Capacitor insets), so content never
   goes under the cutout or gesture bar in these screenshots.
 - The AVD cache is only saved on a green job; until then each run creates the snapshot again.
+
+## Round 2 (run 47827224725 on `development`, 2026-12-07)
+
+All flows passed except the list drag in `sync-drag`. The secret scrub then found a hit and wiped
+every artifact, without saying which file or which secret. Fixes:
+
+- **List drag:** the fixed 12%/24% start point missed the top card's handle (its spot depends on
+  the header and any pill), so the card did not move. The drag now runs between two flows:
+  `run.sh` reads the card's bounds from the UI tree (`uiautomator dump`, with `maestro hierarchy`
+  as a fallback; the tree stays in the shell). It computes the handle from `ListCard.vue`'s box
+  model (33 × 36 CSS px from the card's top left, times the display density). Then it drags with
+  `adb shell input swipe` over 2 s. Item handles are elements, but use the same route so the drop
+  point is the target row instead of wherever a directional swipe ends. `sync-drag` is split
+  into `sync-overview` → drag → `drag-lists` (checks the order) → `sync-list` → drag →
+  `drag-items` (checks the order). The two check flows don't call `launchApp`.
+- **Scrub:** before wiping, it logs every file with a hit and the kind of secret (`wachtwoord`,
+  `e-mailadres`, `access-token`, `refresh-token`), never the value, so the next run shows where
+  the leak is. It still wipes the whole report and all screenshots: grep can't see a secret in a
+  PNG, so a screenshot from the same moment as a text hit must not survive (branch review). The
+  test e-mail address is now in the list too (public repo).
