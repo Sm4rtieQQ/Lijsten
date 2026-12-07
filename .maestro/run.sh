@@ -44,11 +44,20 @@ if [ "$HAS_SUPABASE" = true ] && [ -n "${E2E_EMAIL:-}" ] && [ -n "${E2E_PASSWORD
 fi
 
 FAILED=0
+# Wat nooit in de uitvoer mag staan, met een soort voor de foutmelding (de
+# waarde zelf wordt nooit getoond). Het e-mailadres is geen geheim, maar de
+# repo is publiek.
 SECRETS=()
+SECRET_KINDS=()
+add_secret() { # $1 = soort, $2 = waarde
+  SECRET_KINDS+=("$1")
+  SECRETS+=("$2")
+}
 ACCESS_TOKEN=""
 REFRESH_TOKEN=""
 USER_ID=""
-if [ -n "${E2E_PASSWORD:-}" ]; then SECRETS+=("$E2E_PASSWORD"); fi
+if [ -n "${E2E_PASSWORD:-}" ]; then add_secret wachtwoord "$E2E_PASSWORD"; fi
+if [ -n "${E2E_EMAIL:-}" ]; then add_secret e-mailadres "$E2E_EMAIL"; fi
 
 mkdir -p "$SHOTS" "$REPORT"
 # Een flow die op de achtergrond draait (zie deeplink-verified) kan FAILED niet
@@ -152,7 +161,8 @@ mint_session() {
   fi
   echo "::add-mask::$ACCESS_TOKEN"
   echo "::add-mask::$REFRESH_TOKEN"
-  SECRETS+=("$ACCESS_TOKEN" "$REFRESH_TOKEN")
+  add_secret access-token "$ACCESS_TOKEN"
+  add_secret refresh-token "$REFRESH_TOKEN"
 }
 
 # Een deep link met een vers, echt tokenpaar van het testaccount.
@@ -194,10 +204,85 @@ delete_lists() {
 
 urlencode() { jq -rn --arg v "$1" '$v | @uri'; }
 
+# --- Slepen -------------------------------------------------------------------
+# Een lijstkaart is één knop in de toegankelijkheidsboom (role="button"): het
+# handvat erin is geen eigen element, dus Maestro kan er niet op mikken. Tussen
+# twee flows (Maestro draait dan niet) lezen we de plek van de kaart uit de
+# UI-boom en slepen we met `adb shell input swipe`. Maestro controleert daarna
+# de volgorde en maakt de screenshots. De boom blijft in deze shell.
+
+# Grenzen "x1 y1 x2 y2" (schermpixels) van het n-de element (vanaf 0) met dit
+# label: eerst via uiautomator, anders via Maestro's eigen boom.
+# Een waarschuwing gaat naar stderr: stdout vangt de aanroeper op.
+node_bounds() { # $1 = label, $2 = index
+  local _ xml hit
+  for _ in 1 2 3; do
+    hit=""
+    if adb shell uiautomator dump /sdcard/e2e-boom.xml > /dev/null 2>&1; then
+      xml="$(adb exec-out cat /sdcard/e2e-boom.xml)"
+      adb shell rm -f /sdcard/e2e-boom.xml
+      hit="$(grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" <<< "$xml" | sed -n "$(($2 + 1))p")"
+      hit="${hit##*bounds=}"
+    fi
+    if [ -z "$hit" ]; then
+      hit="$(maestro hierarchy 2> /dev/null | sed -n '/^{/,$p' | jq -r --arg l "$1" --argjson n "$2" \
+        '[.. | objects | select(.attributes? != null)
+          | select((.attributes.text // "") == $l or (.attributes.accessibilityText // "") == $l)
+          | .attributes.bounds] | .[$n] // empty' 2> /dev/null)"
+    fi
+    if [ -n "$hit" ]; then
+      grep -oE '[0-9]+' <<< "$hit" | head -4 | tr '\n' ' '
+      return 0
+    fi
+    sleep 2
+  done
+  echo "::warning::Element \"$1\" (nr. $2) niet gevonden in de UI-boom." >&2
+  return 1
+}
+
+# CSS-pixels naar schermpixels.
+px() { echo $(($1 * DENSITY / 160)); }
+
+# Sleep met één vinger, in 2 seconden, zoals een mens (meer dan 4 px beweging
+# start de sleep, §8.15).
+drag() { # x1 y1 x2 y2
+  adb shell input swipe "$1" "$2" "$3" "$4" 2000
+  sleep 2
+}
+
+# Sleep lijstkaart $1 aan zijn handvat naar het midden van kaart $2. Het
+# handvat zit linksboven in de kaart (ListCard.vue): rand 1 + padding 21 + half
+# handvat 11 = 33 CSS-px vanaf links, en het midden van de titelregel (28 px
+# hoog) op 1 + 21 + 14 = 36 CSS-px vanaf boven.
+drag_list() { # $1 = titel die versleept wordt, $2 = titel van het doel
+  local b from to
+  b="$(node_bounds "Lijst $1 openen" 0)" || return 1
+  read -r -a from <<< "$b"
+  b="$(node_bounds "Lijst $2 openen" 0)" || return 1
+  read -r -a to <<< "$b"
+  drag $((from[0] + $(px 33))) $((from[1] + $(px 36))) \
+    $((from[0] + $(px 33))) $(((to[1] + to[3]) / 2))
+}
+
+# Sleep item-handvat nr. $1 naar de hoogte van handvat nr. $2 (vanaf 0, van
+# boven). In een item is het handvat wel een eigen element.
+drag_item() { # $1 = index die versleept wordt, $2 = index van het doel
+  local b from to
+  b="$(node_bounds "Sleep item om te verplaatsen" "$1")" || return 1
+  read -r -a from <<< "$b"
+  b="$(node_bounds "Sleep item om te verplaatsen" "$2")" || return 1
+  read -r -a to <<< "$b"
+  drag $(((from[0] + from[2]) / 2)) $(((from[1] + from[3]) / 2)) \
+    $(((from[0] + from[2]) / 2)) $(((to[1] + to[3]) / 2))
+}
+
 # Opruimen, ook na een fout: de lijsten van déze run (de workflow draait één
 # run tegelijk, concurrency-groep `android-e2e`), plus `E2E `-lijsten ouder dan
 # een dag die een afgebroken run liet staan. En geen enkel geheim in de
-# uitvoer die als artifact wordt bewaard.
+# uitvoer die als artifact wordt bewaard. Elke treffer komt met pad en soort in
+# de log (nooit de waarde); daarna worden rapport en screenshots helemaal gewist
+# en faalt de stap. Een screenshot is gecomprimeerd: daarin vindt grep een
+# getoond geheim niet, dus een screenshot van hetzelfde moment mag niet blijven.
 # shellcheck disable=SC2329 # aangeroepen via de EXIT-trap
 finish() {
   local code=$?
@@ -206,15 +291,19 @@ finish() {
     delete_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
       echo "::warning::Opruimen van oude E2E-lijsten mislukte."
   fi
-  local secret
-  for secret in "${SECRETS[@]}"; do
-    if [ -n "$secret" ] && grep -rqF -- "$secret" "$OUT" 2> /dev/null; then
-      echo "::error::Een geheim stond in de e2e-uitvoer; rapport en screenshots zijn gewist."
-      rm -rf "$REPORT" "$SHOTS"
-      code=1
-      break
-    fi
+  local i file leaked=false
+  for i in "${!SECRETS[@]}"; do
+    [ -n "${SECRETS[$i]}" ] || continue
+    while IFS= read -r -d '' file; do
+      echo "::error::${SECRET_KINDS[$i]} stond in ${file#"$OUT"/}."
+      leaked=true
+    done < <(grep -rlZF -- "${SECRETS[$i]}" "$OUT" 2> /dev/null)
   done
+  if [ "$leaked" = true ]; then
+    echo "::error::Rapport en screenshots zijn gewist (zie de regels hierboven)."
+    rm -rf "$REPORT" "$SHOTS"
+    code=1
+  fi
   exit "$code"
 }
 trap finish EXIT
@@ -227,6 +316,9 @@ summary "| Stap | Resultaat |"
 summary "| --- | --- |"
 
 adb install -r "$APK" > /dev/null
+# Dichtheid voor px(): "Physical density: 420" (en eventueel een override).
+DENSITY="$(adb shell wm density | grep -oE '[0-9]+' | tail -n 1)"
+DENSITY="${DENSITY:-420}"
 # Notch (hoge camera-uitsnede) en gebarennavigatie, zoals op een moderne telefoon.
 adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall
 adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
@@ -234,7 +326,7 @@ sleep 3
 adb shell cmd overlay list | grep -E 'cutout|navbar' || true
 # Een screencap tekent de geëmuleerde uitsnede niet zwart; de insets wel (hogere
 # statusbalk staand, een strook links in liggend). Log de uitsnede als bewijs.
-adb shell dumpsys window displays | grep -i -m 3 cutout || true
+grep -i -m 3 cutout <<< "$(adb shell dumpsys window displays)" || true
 mkdir -p "$SHOTS/00-apparaat"
 adb shell input keyevent KEYCODE_HOME
 sleep 2
@@ -305,7 +397,24 @@ if [ "$HAS_LOGIN" = true ]; then
       FAILED=1
     fi
 
-    run_flow 03-sync-slepen sync-drag -e "LIST_A=$LIST_A" -e "LIST_B=$LIST_B"
+    # Overzicht: B staat boven A; sleep B onder A. In lijst A staan daarna
+    # Drie, Twee, Een; sleep Een (nr. 2) boven Drie (nr. 0).
+    run_flow 03-sync-slepen sync-overview -e "LIST_A=$LIST_A" -e "LIST_B=$LIST_B"
+    sleep 3
+    if drag_list "$LIST_B" "$LIST_A"; then
+      run_flow 03-sync-slepen drag-lists -e "LIST_A=$LIST_A" -e "LIST_B=$LIST_B"
+    else
+      record "03-sync-slepen / lijst slepen" "**mislukt** (kaart niet gevonden)"
+      FAILED=1
+    fi
+    run_flow 03-sync-slepen sync-list -e "LIST_A=$LIST_A"
+    sleep 3
+    if drag_item 2 0; then
+      run_flow 03-sync-slepen drag-items
+    else
+      record "03-sync-slepen / item slepen" "**mislukt** (handvat niet gevonden)"
+      FAILED=1
+    fi
 
     if ! seed_long_list "$LIST_LONG"; then
       record "04-notch / lange lijst klaarzetten" "**mislukt** (API)"
