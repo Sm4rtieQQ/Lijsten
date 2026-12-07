@@ -93,14 +93,19 @@ describe("TasksSection — dagkop (LST-0041)", () => {
 
   it("toont vandaag; '< Vandaag' alleen op een andere dag, in een eigen rij boven de dagkop", async () => {
     const w = mountSection();
-    const today = () => w.find("[data-testid=day-today]");
+    const today = () => w.get("[data-testid=day-today]");
+    const hidden = () =>
+      today().attributes("aria-hidden") === "true" &&
+      today().attributes("inert") !== undefined;
     expect(w.get("[data-testid=day-label]").text()).toBe("ma 7 dec");
-    expect(today().exists()).toBe(false);
-    // De rij blijft staan, zodat de dagkop niet verspringt.
-    expect(w.find("[data-testid=today-row]").exists()).toBe(true);
+    // Op vandaag onzichtbaar en onbereikbaar, maar de knop houdt zijn plek,
+    // zodat de dagkop niet verspringt.
+    expect(hidden()).toBe(true);
 
     await w.get('button[aria-label="Vorige dag"]').trigger("click");
     expect(w.get("[data-testid=day-label]").text()).toBe("zo 6 dec");
+    expect(hidden()).toBe(false);
+    expect(today().attributes("aria-hidden")).toBeUndefined();
     expect(today().text()).toBe("Vandaag");
     expect(today().attributes("aria-label")).toBe("Terug naar vandaag");
     expect(
@@ -112,8 +117,8 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     expect(w.get("[data-testid=day-label]").text()).toBe("di 8 dec");
     await today().trigger("click");
     expect(w.get("[data-testid=day-label]").text()).toBe("ma 7 dec");
-    expect(today().exists()).toBe(false);
-    // De knop verdwijnt; de focus gaat naar de dagkop, niet naar <body>.
+    expect(hidden()).toBe(true);
+    // De knop wordt onbereikbaar; de focus gaat naar de dagkop, niet naar <body>.
     await nextTick();
     expect(document.activeElement).toBe(
       w.get("[data-testid=day-label]").element,

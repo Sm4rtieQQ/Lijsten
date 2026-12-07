@@ -176,11 +176,15 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
   const toggle = () => wrapper!.get('[data-testid="section-toggle"]');
   const panel = (name: string) => wrapper!.get(`#section-panel-${name}`);
 
-  it("op Lijstjes: titel 'Mijn lijstjes', knop 'taken' naast de titel", () => {
+  it("op Lijstjes: titel 'Mijn lijstjes', knop 'taken' naast de oranje streep", () => {
     wrapper = mount(HomeView);
     const titleRow = wrapper.get('[data-testid="title-row"]');
+    const ruleRow = wrapper.get('[data-testid="rule-row"]');
     expect(titleRow.get("h1").text()).toBe("Mijn lijstjes");
-    expect(titleRow.find('[data-testid="section-toggle"]').exists()).toBe(true);
+    expect(titleRow.find('[data-testid="section-toggle"]').exists()).toBe(
+      false,
+    );
+    expect(ruleRow.find('[data-testid="section-toggle"]').exists()).toBe(true);
     expect(toggle().text()).toBe("taken");
     expect(toggle().attributes("aria-label")).toBe("Naar Taken");
     expect(toggle().attributes("type")).toBe("button");
@@ -199,6 +203,8 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     expect(panel("lists").isVisible()).toBe(false);
     expect(panel("tasks").isVisible()).toBe(true);
     expect(panel("tasks").find("[data-testid=day-header]").exists()).toBe(true);
+    // De kop zegt welke sectie er staat (minder ruimte boven `< Vandaag`).
+    expect(wrapper.get("header").attributes("data-section")).toBe("tasks");
 
     await toggle().trigger("click");
     expect(L.activeSection.value).toBe("lists");
@@ -213,7 +219,9 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
     expect(handleBack()).toBe(true); // andere dag → vandaag
     await wrapper.vm.$nextTick();
     expect(L.activeSection.value).toBe("tasks");
-    expect(wrapper.find("[data-testid=day-today]").exists()).toBe(false);
+    expect(
+      wrapper.get("[data-testid=day-today]").attributes("aria-hidden"),
+    ).toBe("true");
 
     expect(handleBack()).toBe(true); // Taken → Lijstjes
     await wrapper.vm.$nextTick();

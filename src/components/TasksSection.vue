@@ -66,8 +66,8 @@ const dayLabel = computed(() => formatDayLabel(shownDate.value, today.value));
 const dayLabelEl = ref<HTMLElement | null>(null);
 
 /**
- * `< Vandaag` verdwijnt zodra vandaag getoond wordt: de focus gaat dan naar
- * de dagkop, anders valt hij terug op `<body>`.
+ * `< Vandaag` wordt onbereikbaar zodra vandaag getoond wordt: de focus gaat
+ * dan naar de dagkop, anders valt hij terug op `<body>`.
  */
 function onToday(): void {
   goToday();
@@ -141,15 +141,18 @@ const showDayEmpty = computed(
 
 <template>
   <section aria-label="Taken">
-    <!-- `< Vandaag` staat boven de dagkop, zoals `< Alle lijstjes` boven de
-         titel van een lijst. Alleen op een andere dag; de rij houdt zijn
-         hoogte, zodat de pijlen niet onder de vinger verspringen. -->
-    <div class="flex min-h-touch items-center" data-testid="today-row">
+    <!-- `< Vandaag` staat waar `< Alle lijstjes` op een lijstpagina staat:
+         zelfde knop, zelfde afstand tot de kop erboven en de inhoud eronder.
+         Op vandaag is hij onzichtbaar en onbereikbaar (`inert`), maar houdt
+         hij zijn plek, zodat de pijlen niet onder de vinger verspringen. -->
+    <div class="mb-[25px] flex items-center" data-testid="today-row">
       <UiButton
-        v-if="!isToday"
         variant="text-muted"
+        class="aria-hidden:invisible"
         data-testid="day-today"
         aria-label="Terug naar vandaag"
+        :aria-hidden="isToday ? 'true' : undefined"
+        :inert="isToday || undefined"
         @click="onToday"
       >
         <template #icon>

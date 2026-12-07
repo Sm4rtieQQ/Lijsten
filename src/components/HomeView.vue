@@ -41,8 +41,9 @@ const deleteTarget = ref<List | null>(null);
 const tasksSection = ref<InstanceType<typeof TasksSection> | null>(null);
 
 /**
- * Wisselen tussen Lijstjes en Taken (LST-0041): een knop naast de titel in
- * de stijl van `< Alle lijstjes`, die naar de andere sectie wijst.
+ * Wisselen tussen Lijstjes en Taken (LST-0041): een knop naast de oranje
+ * streep onder de titel, in de stijl van `< Alle lijstjes`, die naar de
+ * andere sectie wijst.
  */
 const onTasks = computed(() => activeSection.value === "tasks");
 function toggleSection(): void {
@@ -205,42 +206,25 @@ const ghostStyle = computed(() =>
 
 <template>
   <section class="animate-fade">
-    <header class="mb-9">
-      <!-- De titel deelt zijn rij met de sectieknop en de accountknop; de
-           pill staat in de rij van de streep eronder, zodat een uitklappende
-           pill de titel nooit smaller maakt (§7.4). -->
+    <!-- Op Taken staat `< Vandaag` direct onder de kop, op dezelfde afstand
+         als `< Alle lijstjes` onder de titel van een lijst (§8.18). -->
+    <header
+      class="mb-9 data-[section=tasks]:mb-[18px]"
+      :data-section="activeSection"
+    >
+      <!-- De titel deelt zijn rij alleen met de accountknop; de sectieknop en
+           de pill staan in de rij van de streep eronder, zodat een
+           uitklappende pill de titel nooit smaller maakt (§7.4). -->
       <div
         class="flex items-start justify-between gap-4"
         data-testid="title-row"
       >
-        <!-- Op een heel smal scherm (< 360px) zakt de sectieknop onder de
-             titel, in plaats van de titel af te kappen. -->
-        <div class="flex min-w-0 flex-wrap items-center gap-x-3">
-          <!-- Ruimte onder het h1 houdt de descender van de 'j' heel (§8.10). -->
-          <h1
-            class="min-w-0 overflow-hidden pb-[9px] text-ellipsis whitespace-nowrap"
-          >
-            {{ onTasks ? "Mijn taken" : "Mijn lijstjes" }}
-          </h1>
-          <UiButton
-            variant="text-muted"
-            class="flex-none"
-            data-testid="section-toggle"
-            :aria-label="onTasks ? 'Naar Lijstjes' : 'Naar Taken'"
-            @click="toggleSection"
-          >
-            {{ onTasks ? "lijstjes" : "taken" }}
-            <template #trailing>
-              <svg
-                class="w-[21px] stroke-2"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="m9 18 6-6-6-6" />
-              </svg>
-            </template>
-          </UiButton>
-        </div>
+        <!-- Ruimte onder het h1 houdt de descender van de 'j' heel (§8.10). -->
+        <h1
+          class="min-w-0 overflow-hidden pb-[9px] text-ellipsis whitespace-nowrap"
+        >
+          {{ onTasks ? "Mijn taken" : "Mijn lijstjes" }}
+        </h1>
         <div ref="accountRef" class="relative flex items-center gap-[14px]">
           <UiIconButton
             ref="accountButtonRef"
@@ -299,12 +283,37 @@ const ghostStyle = computed(() =>
         </div>
       </div>
       <!-- De oranje streep van de lijstpagina staat waar het kopje
-           OVERZICHT stond; de pill houdt zijn plek rechts (§7.4, LST-0041). -->
+           OVERZICHT stond, met de sectieknop ernaast; de pill houdt zijn
+           plek rechts (§7.4, LST-0041). De rij is zo hoog als de streep:
+           knop en pill steken er gelijk boven en onder uit. Met `mt-[5px]`
+           staat de streep op dezelfde hoogte als onder de titel van een lijst
+           (het titelveld daar is 5px hoger dan dit h1), en `< Vandaag` dus op
+           de plek van `< Alle lijstjes` (§8.18). -->
       <div
-        class="flex items-center justify-between gap-4"
+        class="mt-[5px] flex h-[3px] items-center justify-between gap-4"
         data-testid="rule-row"
       >
-        <UiAccentLine data-testid="home-rule" />
+        <div class="flex min-w-0 items-center gap-3">
+          <UiAccentLine class="flex-none" data-testid="home-rule" />
+          <UiButton
+            variant="text-muted"
+            class="flex-none"
+            data-testid="section-toggle"
+            :aria-label="onTasks ? 'Naar Lijstjes' : 'Naar Taken'"
+            @click="toggleSection"
+          >
+            {{ onTasks ? "lijstjes" : "taken" }}
+            <template #trailing>
+              <svg
+                class="w-[21px] stroke-2"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </template>
+          </UiButton>
+        </div>
         <SyncIndicator />
       </div>
     </header>
