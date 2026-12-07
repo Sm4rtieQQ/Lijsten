@@ -10,7 +10,7 @@
 - Nieuwe of gewijzigde **logica hoort getest te worden met vitest** (`npm run test`), naast handmatig testen in de browser.
 - Dit project gebruikt **TypeScript** strict + **Vue 3 Composition API** met `<script setup>`.
 - **Werk wordt bijgehouden in Kendo** (tenant `tinkerberg.kendo.dev`, project **Lijsten**, sleutel `LST`, bv. `LST-0026`). GitHub-issues tot en met #53 zijn historie (geïmporteerd als LST-0002 t/m LST-0025); nieuw werk komt **niet** meer in GitHub-issues maar in Kendo.
-- **Branchflow:** `development` is de standaard- en integratiebranch; `main` krijgt alleen merges vanuit `development` (CI en deploy: §10.3 en §10.4). Werkbranches heten `<type>/lst-<nnnn>-<slug>` (bv. `feat/lst-0026-sorteren`, `fix/…`, `chore/…`) en worden afgesplitst van `development`. Een PR gaat naar `development`; de PR-titel eindigt op de sleutel (bv. `Sorteer lijstjes op naam (LST-0026)`). Niet mergen zonder akkoord van de eigenaar.
+- **Branchflow:** `development` is de standaard- en integratiebranch; `main` krijgt alleen merges vanuit `development` (CI en deploy: §10.3 en §10.4). Werkbranches heten `<type>/lst-<nnnn>-<slug>` (bv. `feat/lst-0026-sorteren`, `fix/…`, `chore/…`) en worden afgesplitst van `development`. Een PR gaat naar `development`; de PR-titel eindigt op de sleutel (bv. `Sorteer lijstjes op naam (LST-0026)`). PRs naar `development` worden gemerged door de commander van Mission Control zodra CI (`checks`) groen is en er geen reviewdraad open staat; `development` → `main` (een release) wordt alleen door Martin gemerged.
 
 ## 2. Techstack
 
