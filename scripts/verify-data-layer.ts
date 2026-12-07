@@ -125,7 +125,7 @@ function makeFauxClient(options: FauxClientOptions = {}): {
       });
     };
 
-    let chain: {
+    const chain: {
       insert: (r: unknown) => typeof chain;
       upsert: (r: unknown, opts?: unknown) => typeof chain;
       update: (r: unknown) => typeof chain;
@@ -139,9 +139,7 @@ function makeFauxClient(options: FauxClientOptions = {}): {
         onFulfilled: (v: unknown) => unknown,
         onRejected: (e: unknown) => unknown,
       ) => Promise<unknown>;
-    };
-
-    chain = {
+    } = {
       insert: (r: unknown) => {
         op = "insert";
         row = r;

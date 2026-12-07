@@ -180,6 +180,7 @@ describe("isPermanentError — permanent vs. tijdelijk (#10)", () => {
     ["53300", "te veel verbindingen"],
     ["40001", "serialisatie"],
     ["XX000", "onbekend"],
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- _why is only the %s label of the table row
   ])("%s (%s) is tijdelijk", (code, _why) =>
     expect(isPermanentError(code)).toBe(false),
   );
