@@ -10,7 +10,7 @@ function mountRow(onAdd = vi.fn((): Result => ({ ok: true, id: "x" }))) {
   const wrapper = mount(TaskAddRow, {
     props: {
       open: false,
-      label: "Nieuwe taak voor ma 7 dec",
+      label: "Nieuwe taak voor maandag 7 december",
       onAdd,
       "onUpdate:open": (value: boolean) => wrapper.setProps({ open: value }),
     },
@@ -34,7 +34,9 @@ describe("TaskAddRow (LST-0041)", () => {
     await wrapper.get("[data-testid=task-add-open]").trigger("click");
     await nextTick();
     const input = wrapper.get("input");
-    expect(input.attributes("aria-label")).toBe("Nieuwe taak voor ma 7 dec");
+    expect(input.attributes("aria-label")).toBe(
+      "Nieuwe taak voor maandag 7 december",
+    );
     expect(input.attributes("maxlength")).toBe("160");
     expect(document.activeElement).toBe(input.element);
     wrapper.unmount();

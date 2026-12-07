@@ -111,13 +111,13 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     const hidden = () =>
       today().attributes("aria-hidden") === "true" &&
       today().attributes("inert") !== undefined;
-    expect(w.get("[data-testid=day-label]").text()).toBe("ma 7 dec");
+    expect(w.get("[data-testid=day-label]").text()).toBe("maandag 7 december");
     // Op vandaag onzichtbaar en onbereikbaar, maar de knop houdt zijn plek,
     // zodat de dagkop niet verspringt.
     expect(hidden()).toBe(true);
 
     await w.get('button[aria-label="Vorige dag"]').trigger("click");
-    expect(w.get("[data-testid=day-label]").text()).toBe("zo 6 dec");
+    expect(w.get("[data-testid=day-label]").text()).toBe("zondag 6 december");
     expect(hidden()).toBe(false);
     expect(today().attributes("aria-hidden")).toBeUndefined();
     expect(today().text()).toBe("Vandaag");
@@ -138,9 +138,9 @@ describe("TasksSection — dagkop (LST-0041)", () => {
 
     await w.get('button[aria-label="Volgende dag"]').trigger("click");
     await w.get('button[aria-label="Volgende dag"]').trigger("click");
-    expect(w.get("[data-testid=day-label]").text()).toBe("di 8 dec");
+    expect(w.get("[data-testid=day-label]").text()).toBe("dinsdag 8 december");
     await today().trigger("click");
-    expect(w.get("[data-testid=day-label]").text()).toBe("ma 7 dec");
+    expect(w.get("[data-testid=day-label]").text()).toBe("maandag 7 december");
     expect(hidden()).toBe(true);
     // De knop wordt onbereikbaar; de focus gaat naar de dagkop, niet naar <body>.
     await nextTick();
@@ -296,7 +296,9 @@ describe("TasksSection — toevoegen", () => {
       .get("[data-testid=day-add] [data-testid=task-add-open]")
       .trigger("click");
     const input = w.get("[data-testid=day-add] input");
-    expect(input.attributes("aria-label")).toBe("Nieuwe taak voor di 8 dec");
+    expect(input.attributes("aria-label")).toBe(
+      "Nieuwe taak voor dinsdag 8 december",
+    );
     await input.setValue("Pakket ophalen");
     await w.get("[data-testid=day-add] form").trigger("submit");
     expect(mocks.addTask).toHaveBeenCalledWith({
@@ -445,7 +447,7 @@ describe("TasksSection — terugknop (§8.13)", () => {
 
     expect(vm.handleBack()).toBe(true);
     await nextTick();
-    expect(w.get("[data-testid=day-label]").text()).toBe("ma 7 dec");
+    expect(w.get("[data-testid=day-label]").text()).toBe("maandag 7 december");
 
     expect(vm.handleBack()).toBe(false);
   });

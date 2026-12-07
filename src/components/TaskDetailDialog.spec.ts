@@ -58,8 +58,16 @@ const name = () =>
   wrapper!.get<HTMLInputElement>('[data-testid="detail-name"]');
 const description = () =>
   wrapper!.get<HTMLTextAreaElement>('[data-testid="detail-description"]');
+/** De (onzichtbare) native datuminput van het datumveld: de ISO-waarde. */
 const date = () =>
-  wrapper!.get<HTMLInputElement>('[data-testid="detail-date"]');
+  wrapper!.get<HTMLInputElement>(
+    '[data-testid="detail-date"] input[type="date"]',
+  );
+/** De knop van het datumveld: de datum als NL-tekst (LST-0051). */
+const dateButton = () =>
+  wrapper!.get<HTMLButtonElement>(
+    '[data-testid="detail-date"] [data-testid="date-field-open"]',
+  );
 const listSelect = () =>
   wrapper!.get<HTMLSelectElement>('[data-testid="detail-list"]');
 const submit = () => wrapper!.get("form").trigger("submit");
@@ -87,7 +95,8 @@ describe("TaskDetailDialog — velden (LST-0042)", () => {
     expect(name().element.value).toBe("Tandarts bellen");
     expect(description().element.value).toBe("Voor de controle");
     expect(date().element.value).toBe("2026-12-09");
-    expect(date().attributes("type")).toBe("date");
+    // Dag-maand-jaar in het Nederlands, welke taal het apparaat ook heeft.
+    expect(dateButton().text()).toBe("woensdag 9 december 2026");
     expect(listSelect().element.value).toBe("A");
   });
 
@@ -111,7 +120,7 @@ describe("TaskDetailDialog — velden (LST-0042)", () => {
     > = [
       [name().element, "Naam"],
       [description().element, "Beschrijving"],
-      [date().element, "Datum"],
+      [dateButton().element, "Datum"],
       [listSelect().element, "Lijst"],
     ];
     for (const [field, label] of fields) {
@@ -126,6 +135,7 @@ describe("TaskDetailDialog — velden (LST-0042)", () => {
     mountDialog(task({ description: null, plannedDate: null }));
     expect(description().element.value).toBe("");
     expect(date().element.value).toBe("");
+    expect(dateButton().text()).toBe("Geen datum");
   });
 
   it("biedt alle takenlijsten van de gebruiker aan", () => {
@@ -145,10 +155,10 @@ describe("TaskDetailDialog — tijden (alleen lezen)", () => {
       formatDateTime(CREATED),
     );
     expect(wrapper!.get('[data-testid="time-created"]').text()).toBe(
-      "di 1 dec 2026, 08:00",
+      "dinsdag 1 december 2026, 08:00",
     );
     expect(wrapper!.get('[data-testid="time-updated"]').text()).toBe(
-      "za 5 dec 2026, 17:30",
+      "zaterdag 5 december 2026, 17:30",
     );
     expect(wrapper!.text()).toContain("Aangemaakt");
     expect(wrapper!.text()).toContain("Laatst gewijzigd");
@@ -164,7 +174,7 @@ describe("TaskDetailDialog — tijden (alleen lezen)", () => {
     wrapper!.unmount();
     mountDialog(task({ completedAt: DONE, completedOn: "2026-12-07" }));
     expect(wrapper!.get('[data-testid="time-completed"]').text()).toBe(
-      "ma 7 dec 2026, 14:05",
+      "maandag 7 december 2026, 14:05",
     );
     expect(wrapper!.text()).toContain("Afgerond");
   });
@@ -239,7 +249,8 @@ describe("TaskDetailDialog — opslaan", () => {
 
     wrapper!.unmount();
     mountDialog();
-    await date().setValue("");
+    await wrapper!.get('button[aria-label="Datum wissen"]').trigger("click");
+    expect(dateButton().text()).toBe("Geen datum");
     await submit();
     expect(mocks.updateTask).toHaveBeenLastCalledWith("t1", {
       plannedDate: null,
@@ -312,7 +323,7 @@ describe("TaskDetailDialog — opslaan", () => {
     });
     expect(name().element.value).toBe("Mijn tekst");
     expect(wrapper!.get('[data-testid="time-updated"]').text()).toBe(
-      "ma 7 dec 2026, 14:05",
+      "maandag 7 december 2026, 14:05",
     );
   });
 });

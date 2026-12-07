@@ -7,6 +7,7 @@ import { formatDateTime } from "../lib/taskFormat";
 import { TASK_DESCRIPTION_MAX, TASK_NAME_MAX } from "../lib/taskValidation";
 import type { Task } from "../types/app";
 import UiButton from "./ui/UiButton.vue";
+import UiDateField from "./ui/UiDateField.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiField from "./ui/UiField.vue";
 import UiInput from "./ui/UiInput.vue";
@@ -104,10 +105,11 @@ function onSubmit(): void {
         />
       </UiField>
       <UiField label="Datum" tone="muted">
-        <UiInput
+        <!-- NL-tekst in plaats van de native weergave (mm/dd/jjjj op een
+             Engelstalig apparaat), LST-0051. -->
+        <UiDateField
           v-model="plannedDate"
-          variant="underline"
-          type="date"
+          label="Datum"
           class="font-normal"
           data-testid="detail-date"
         />

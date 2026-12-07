@@ -12,7 +12,7 @@ import UiIconButton from "./ui/UiIconButton.vue";
  * toestand (gewapend) komt van `TasksSection`.
  *
  * - Doorgerold (open, plandag vóór vandaag): `data-rolled-over` en
- *   `was: vr 4 dec`. Afgerond: `data-done` en het tijdstip van afronden.
+ *   `was: vrijdag 4 december`. Afgerond: `data-done` en het tijdstip van afronden.
  * - Tikken op de naam meldt `open`: de haak voor het detailvenster (LST-0042).
  * - Het slot `handle` staat vóór het vinkje, voor het sleephandvat (LST-0043).
  */
@@ -76,7 +76,7 @@ const nameClasses =
     }}</span>
     <span
       v-if="meta"
-      class="flex-none text-xs text-muted"
+      class="max-w-[38%] flex-none text-right text-xs leading-[1.3] text-balance text-muted"
       data-testid="task-meta"
       :aria-label="meta.label"
       >{{ meta.text }}</span

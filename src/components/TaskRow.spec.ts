@@ -51,7 +51,9 @@ describe("TaskRow (LST-0041)", () => {
   it("doorgerold: data-rolled-over en de oorspronkelijke dag", () => {
     const wrapper = mountRow(task({ plannedDate: "2026-12-04" }));
     expect(wrapper.attributes("data-rolled-over")).toBeDefined();
-    expect(wrapper.get("[data-testid=task-meta]").text()).toBe("was: vr 4 dec");
+    expect(wrapper.get("[data-testid=task-meta]").text()).toBe(
+      "was: vrijdag 4 december",
+    );
   });
 
   it("zonder datum of op de eigen dag: geen meta en niet doorgerold", () => {

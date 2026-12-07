@@ -1,12 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDateTime, formatDayLabel, formatTime } from "./taskFormat";
+import {
+  formatDateTime,
+  formatDayLabel,
+  formatFullDate,
+  formatTime,
+} from "./taskFormat";
 
-describe("formatDayLabel — korte NL-dag zoals 'ma 7 dec' (LST-0041)", () => {
-  it("toont weekdag, dag en maand zonder jaar in het jaar van vandaag", () => {
-    expect(formatDayLabel("2026-12-07", "2026-12-07")).toBe("ma 7 dec");
-    expect(formatDayLabel("2026-12-04", "2026-12-07")).toBe("vr 4 dec");
-    expect(formatDayLabel("2026-12-13", "2026-12-07")).toBe("zo 13 dec");
+describe("formatDayLabel — volledige NL-dag zoals 'maandag 7 december' (LST-0041, LST-0051)", () => {
+  it("toont weekdag, dag en maand voluit, zonder jaar in het jaar van vandaag", () => {
+    expect(formatDayLabel("2026-12-07", "2026-12-07")).toBe(
+      "maandag 7 december",
+    );
+    expect(formatDayLabel("2026-12-04", "2026-12-07")).toBe(
+      "vrijdag 4 december",
+    );
+    expect(formatDayLabel("2026-12-13", "2026-12-07")).toBe(
+      "zondag 13 december",
+    );
   });
 
   it("kent alle weekdagen", () => {
@@ -19,39 +30,71 @@ describe("formatDayLabel — korte NL-dag zoals 'ma 7 dec' (LST-0041)", () => {
       "2026-12-12",
       "2026-12-13",
     ].map((d) => formatDayLabel(d, "2026-12-07").split(" ")[0]);
-    expect(days).toEqual(["ma", "di", "wo", "do", "vr", "za", "zo"]);
+    expect(days).toEqual([
+      "maandag",
+      "dinsdag",
+      "woensdag",
+      "donderdag",
+      "vrijdag",
+      "zaterdag",
+      "zondag",
+    ]);
   });
 
-  it("kent alle maanden, zonder punt", () => {
+  it("kent alle maanden, in kleine letters", () => {
     const months = Array.from({ length: 12 }, (_, i) =>
       formatDayLabel(`2026-${String(i + 1).padStart(2, "0")}-01`, "2026-12-07")
         .split(" ")
         .at(-1),
     );
     expect(months).toEqual([
-      "jan",
-      "feb",
-      "mrt",
-      "apr",
+      "januari",
+      "februari",
+      "maart",
+      "april",
       "mei",
-      "jun",
-      "jul",
-      "aug",
-      "sep",
-      "okt",
-      "nov",
-      "dec",
+      "juni",
+      "juli",
+      "augustus",
+      "september",
+      "oktober",
+      "november",
+      "december",
     ]);
   });
 
   it("zet het jaar erbij als de dag niet in het jaar van vandaag valt", () => {
-    expect(formatDayLabel("2025-12-31", "2026-01-02")).toBe("wo 31 dec 2025");
-    expect(formatDayLabel("2027-01-01", "2026-12-07")).toBe("vr 1 jan 2027");
+    expect(formatDayLabel("2025-12-31", "2026-01-02")).toBe(
+      "woensdag 31 december 2025",
+    );
+    expect(formatDayLabel("2027-01-01", "2026-12-07")).toBe(
+      "vrijdag 1 januari 2027",
+    );
   });
 
   it("rekent op de kalenderdag, niet op de tijdzone (zomertijddagen)", () => {
-    expect(formatDayLabel("2026-03-29", "2026-12-07")).toBe("zo 29 mrt");
-    expect(formatDayLabel("2026-10-25", "2026-12-07")).toBe("zo 25 okt");
+    expect(formatDayLabel("2026-03-29", "2026-12-07")).toBe("zondag 29 maart");
+    expect(formatDayLabel("2026-10-25", "2026-12-07")).toBe(
+      "zondag 25 oktober",
+    );
+  });
+});
+
+describe("formatFullDate — altijd met jaar, voor het datumveld (LST-0051)", () => {
+  it("toont weekdag, dag, maand en jaar voluit", () => {
+    expect(formatFullDate("2026-12-07")).toBe("maandag 7 december 2026");
+    expect(formatFullDate("2025-01-03")).toBe("vrijdag 3 januari 2025");
+  });
+
+  it("geeft een lege tekst voor geen of een ongeldige datum", () => {
+    expect(formatFullDate("")).toBe("");
+    expect(formatFullDate("7-12-2026")).toBe("");
+    expect(formatFullDate("2026-13-01")).toBe("");
+    expect(formatFullDate("2026-02-30")).toBe("");
+  });
+
+  it("rekent ook jaren onder 100 goed (geen 19xx)", () => {
+    expect(formatFullDate("0050-01-01")).toBe("zaterdag 1 januari 50");
   });
 });
 
@@ -69,22 +112,22 @@ describe("formatTime — lokale tijd HH:MM van een ISO-tijdstip", () => {
   });
 });
 
-describe("formatDateTime — 'ma 7 dec 2026, 14:05' in lokale tijd (LST-0042)", () => {
+describe("formatDateTime — 'maandag 7 december 2026, 14:05' in lokale tijd (LST-0042, LST-0051)", () => {
   it("toont weekdag, dag, maand, jaar en tijd", () => {
     expect(formatDateTime(new Date(2026, 11, 7, 14, 5).toISOString())).toBe(
-      "ma 7 dec 2026, 14:05",
+      "maandag 7 december 2026, 14:05",
     );
   });
 
   it("zet altijd het jaar erbij en een voorloopnul bij de tijd", () => {
     expect(formatDateTime(new Date(2025, 0, 3, 9, 0).toISOString())).toBe(
-      "vr 3 jan 2025, 09:00",
+      "vrijdag 3 januari 2025, 09:00",
     );
   });
 
   it("rekent in lokale tijd: vlak na middernacht blijft op de lokale dag", () => {
     expect(formatDateTime(new Date(2026, 11, 8, 0, 10).toISOString())).toBe(
-      "di 8 dec 2026, 00:10",
+      "dinsdag 8 december 2026, 00:10",
     );
   });
 
