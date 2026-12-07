@@ -46,6 +46,7 @@ import {
   TASK_DESCRIPTION_TOO_LONG,
   TASK_NAME_REQUIRED,
   TASK_NAME_TOO_LONG,
+  TASK_POSITION_INVALID,
 } from "../lib/taskValidation";
 import { useTasks } from "./useTasks";
 
@@ -160,6 +161,13 @@ describe("useTasks — toevoegen (LST-0039)", () => {
       error: TASK_DESCRIPTION_TOO_LONG,
     });
     expect(T.addTask({ name: "x", plannedDate: "8-12-2026" }).ok).toBe(false);
+    // `position` is een Postgres `integer`.
+    for (const position of [1.5, Number.NaN, 2 ** 31]) {
+      expect(T.addTask({ name: "x", position })).toEqual({
+        ok: false,
+        error: TASK_POSITION_INVALID,
+      });
+    }
     expect(T.tasks.value).toEqual([]);
     expect(opTypes()).toEqual([]);
   });
@@ -434,6 +442,35 @@ describe("useTasks — oudere dagen laden (online, buiten het venster)", () => {
 
     expect(T.olderDays.value[OLD]).toEqual([]);
     expect(opTypes()).toEqual(["task.delete"]);
+  });
+
+  it("het antwoord gaat niet over wachtende lokale wijzigingen heen", async () => {
+    const edited = stored("E", {
+      completedAt: "2026-08-01T11:00:00.000Z",
+      completedOn: OLD,
+    });
+    const deleted = stored("D", {
+      completedAt: "2026-08-01T12:00:00.000Z",
+      completedOn: OLD,
+    });
+    const day = {
+      data: [oldTask, edited, deleted],
+      error: null,
+      missingTable: false,
+    };
+    mocks.pullTasksForDay.mockResolvedValue(day);
+    await T.loadTasksForDay(OLD);
+
+    T.updateTask("E", { name: "lokaal bewerkt" });
+    T.deleteTask("D");
+    T.setTaskCompleted("O", false); // uitgevinkt: naar de cache
+    // De server kent die drie wijzigingen nog niet.
+    await T.loadTasksForDay(OLD);
+
+    expect(T.olderDays.value[OLD]!.map((t) => [t.id, t.name])).toEqual([
+      ["E", "lokaal bewerkt"],
+    ]);
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["O"]);
   });
 
   it("wisselen van gebruiker wist olderDays", async () => {

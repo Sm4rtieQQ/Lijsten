@@ -42,3 +42,4 @@ export function normalizeTaskDescription(
 }
 
 export const TASK_DATE_INVALID = "Kies een geldige datum.";
+export const TASK_POSITION_INVALID = "Deze plek in de lijst kan niet.";

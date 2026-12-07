@@ -48,7 +48,7 @@ import {
 } from "./useSync";
 
 const USER = "user-a";
-const { status, queueLength, lastError } = useSync();
+const { status, queueLength, lastError, lastSyncedAt } = useSync();
 const listPuller = vi.fn(() => Promise.resolve<string | null>(null));
 const taskPuller = vi.fn(() => Promise.resolve<string | null>(null));
 
@@ -199,6 +199,8 @@ describe("useSync — zonder tasks-tabel (deploy-gat, LST-0039)", () => {
     });
     expect(status.value).toBe("pending");
     expect(lastError.value).toBeNull();
+    // Niet alles is verstuurd: geen nieuw sync-tijdstip.
+    expect(lastSyncedAt.value).toBeNull();
   });
 
   it("geen retry-lus: pas de volgende flush probeert het weer, en nooit geparkeerd", async () => {

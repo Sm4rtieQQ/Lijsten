@@ -18,11 +18,12 @@ import {
 } from "../lib/sync";
 import {
   TASK_DATE_INVALID,
+  TASK_POSITION_INVALID,
   normalizeTaskDescription,
   normalizeTaskName,
 } from "../lib/taskValidation";
 import type { Task } from "../types/app";
-import type { TaskOpPayload } from "../types/sync";
+import type { OutboxEntry, TaskOpPayload } from "../types/sync";
 import { createId } from "../lib/utils";
 import {
   getSyncUser,
@@ -181,6 +182,11 @@ function addTask(input: NewTask): TaskResult {
   }
 
   const now = new Date().toISOString();
+  // `position` is een Postgres `integer`: een andere waarde zou de server
+  // blijvend weigeren (en de create parkeren).
+  if (input.position !== undefined && !isInt4(input.position)) {
+    return { ok: false, error: TASK_POSITION_INVALID };
+  }
   const position =
     input.position ?? Math.max(-1, ...tasks.value.map((t) => t.position)) + 1;
   const task: Task = {
@@ -301,9 +307,39 @@ async function loadTasksForDay(
   const result = await pullTasksForDay(user, supabase, date);
   if (token !== bindToken) return { ok: true }; // gebruiker gewisseld
   if (result.error) return { ok: false, error: result.error };
-  olderDays.value = { ...olderDays.value, [date]: result.data };
+  // Wat nog in de taakwachtrij staat is leidend (§7.4): een taak met een
+  // wachtende operatie houdt zijn lokale stand (of blijft weg, als hij
+  // verwijderd is), en een uitgevinkte taak staat al in de cache.
+  const pending = new Set(
+    loadTaskQueue(user, browserStorage).flatMap(taskIdOf),
+  );
+  const inCache = new Set(tasks.value.map((t) => t.id));
+  const local = (olderDays.value[date] ?? []).filter((t) => pending.has(t.id));
+  olderDays.value = {
+    ...olderDays.value,
+    [date]: [
+      ...result.data.filter((t) => !pending.has(t.id) && !inCache.has(t.id)),
+      ...local,
+    ],
+  };
   return { ok: true };
 }
+
+/** De taak die een operatie schrijft (een reorder telt niet: alleen volgorde). */
+function taskIdOf(entry: OutboxEntry): string[] {
+  switch (entry.type) {
+    case "task.create":
+    case "task.update":
+      return [entry.task.id];
+    case "task.delete":
+      return [entry.taskId];
+    default:
+      return [];
+  }
+}
+
+const isInt4 = (value: number): boolean =>
+  Number.isInteger(value) && value >= -2_147_483_648 && value <= 2_147_483_647;
 
 /**
  * De pull-stap voor taken (geregistreerd bij `useSync`). Net als bij lijsten

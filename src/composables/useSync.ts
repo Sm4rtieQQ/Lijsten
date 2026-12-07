@@ -396,9 +396,14 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     lastError.value = lists.error ?? tasks.error ?? pullError;
     // Geparkeerde operaties over (#10): geen schone sync, het tijdstip en de
     // fout in de sync-meta (gezet door `flushOutbox`) blijven staan. Taken die
-    // op de `tasks`-tabel wachten maken de sync niet onschoon (geen fout).
+    // op de `tasks`-tabel wachten zijn geen fout, maar ook niet verstuurd: dan
+    // ook geen nieuw tijdstip.
     const clean =
-      lists.ok && !lists.parkedCount && tasks.ok && !tasks.parkedCount;
+      lists.ok &&
+      !lists.parkedCount &&
+      tasks.ok &&
+      !tasks.parkedCount &&
+      !tasks.missingTable;
     if (clean) {
       lastSyncedAt.value = new Date().toISOString();
       // Bewaren, zodat andere tabbladen het tijdstip via `storage` volgen.
