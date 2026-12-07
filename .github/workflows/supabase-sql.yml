@@ -58,7 +58,7 @@ jobs:
       - name: Voer de scripts twee keer uit
         run: |
           for pass in 1 2; do
-            for script in schema verification reorder; do
+            for script in schema verification reorder tasks; do
               echo "::group::ronde ${pass}: supabase/${script}.sql"
               psql -U postgres -v ON_ERROR_STOP=1 -f "supabase/${script}.sql"
               echo "::endgroup::"
@@ -67,7 +67,59 @@ jobs:
       - name: Controleer het resultaat
         run: |
           policies=$(psql -U postgres -Atc "select count(*) from pg_policies where schemaname = 'public'")
-          functions=$(psql -U postgres -Atc "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('is_email_confirmed', 'reorder_items', 'reorder_lists')")
-          echo "policies=${policies} functies=${functions}"
-          test "${policies}" = 8
-          test "${functions}" = 3
+          functions=$(psql -U postgres -Atc "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('is_email_confirmed', 'reorder_items', 'reorder_lists', 'reorder_tasks')")
+          task_policies=$(psql -U postgres -Atc "select count(*) from pg_policies where schemaname = 'public' and tablename = 'tasks'")
+          task_rls=$(psql -U postgres -Atc "select relrowsecurity from pg_class where oid = 'public.tasks'::regclass")
+          anon_reorder=$(psql -U postgres -Atc "select has_function_privilege('anon', 'public.reorder_tasks(uuid[])', 'execute')")
+          echo "policies=${policies} functies=${functions} taakpolicies=${task_policies} rls=${task_rls} anon_reorder=${anon_reorder}"
+          test "${policies}" = 12
+          test "${functions}" = 4
+          test "${task_policies}" = 4
+          test "${task_rls}" = t
+          test "${anon_reorder}" = f
+      # Negatieve test: de checks van `tasks` moeten te lange (of lege) waarden
+      # en een half afgevinkte taak weigeren, en geldige grenswaarden toelaten. Alles in één
+      # transactie die terugrolt; de testgebruiker blijft niet achter.
+      - name: Controleer de checks van tasks
+        run: |
+          psql -U supabase_admin -v ON_ERROR_STOP=1 <<'SQL'
+          begin;
+          do $$
+          declare
+            uid uuid := gen_random_uuid();
+          begin
+            insert into auth.users (id) values (uid);
+            insert into public.tasks (owner_id, name, description)
+              values (uid, repeat('n', 160), repeat('d', 2000));
+            begin
+              insert into public.tasks (owner_id, name) values (uid, repeat('n', 161));
+              raise exception 'naam van 161 tekens is geaccepteerd';
+            exception when check_violation then
+              raise notice 'naam van 161 tekens geweigerd';
+            end;
+            begin
+              insert into public.tasks (owner_id, name) values (uid, '');
+              raise exception 'lege naam is geaccepteerd';
+            exception when check_violation then
+              raise notice 'lege naam geweigerd';
+            end;
+            begin
+              insert into public.tasks (owner_id, name, description)
+                values (uid, 'taak', repeat('d', 2001));
+              raise exception 'beschrijving van 2001 tekens is geaccepteerd';
+            exception when check_violation then
+              raise notice 'beschrijving van 2001 tekens geweigerd';
+            end;
+            begin
+              insert into public.tasks (owner_id, name, completed_at)
+                values (uid, 'taak', now());
+              raise exception 'completed_at zonder completed_on is geaccepteerd';
+            exception when check_violation then
+              raise notice 'completed_at zonder completed_on geweigerd';
+            end;
+            insert into public.tasks (owner_id, name, completed_at, completed_on)
+              values (uid, 'taak', now(), current_date);
+          end
+          $$;
+          rollback;
+          SQL
