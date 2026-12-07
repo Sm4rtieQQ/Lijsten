@@ -194,9 +194,9 @@ delete_lists() {
 
 urlencode() { jq -rn --arg v "$1" '$v | @uri'; }
 
-# Opruimen, ook na een fout: de lijsten van déze run (een run op een andere
-# ref kan tegelijk met hetzelfde testaccount werken), plus `E2E `-lijsten ouder
-# dan een dag die een afgebroken run liet staan. En geen enkel geheim in de
+# Opruimen, ook na een fout: de lijsten van déze run (de workflow draait één
+# run tegelijk, concurrency-groep `android-e2e`), plus `E2E `-lijsten ouder dan
+# een dag die een afgebroken run liet staan. En geen enkel geheim in de
 # uitvoer die als artifact wordt bewaard.
 # shellcheck disable=SC2329 # aangeroepen via de EXIT-trap
 finish() {
@@ -311,6 +311,9 @@ if [ "$HAS_LOGIN" = true ]; then
       record "04-notch / lange lijst klaarzetten" "**mislukt** (API)"
       FAILED=1
     fi
+    # De lijst staat alleen op de server; een koude start doet een volledige
+    # sync (een draaiende app haalt hem pas na 30 s of een swipe binnen).
+    adb shell am force-stop "$APP_ID"
     rotate 0
     run_flow 04-notch layout-logged-in -e ORIENT=staand -e "LIST=$LIST_LONG"
     rotate 1
