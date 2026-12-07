@@ -310,6 +310,92 @@ describe("useTasks — volgorde (LST-0039)", () => {
   });
 });
 
+describe("useTasks — verplaatsen door slepen (LST-0043)", () => {
+  beforeEach(() => {
+    saveTasks(USER, [
+      stored("D1", { position: 0, plannedDate: "2026-12-07" }),
+      stored("D2", { position: 1, plannedDate: "2026-12-07" }),
+      stored("U1", { position: 0 }),
+      stored("U2", { position: 1, plannedDate: "2026-12-04" }),
+      stored("X", { position: 5, plannedDate: "2026-12-08" }),
+      stored("Done", {
+        position: 2,
+        plannedDate: "2026-12-07",
+        completedAt: "2026-12-07T10:00:00.000Z",
+        completedOn: "2026-12-07",
+      }),
+    ]);
+    bind(USER);
+  });
+  const byId = (id: string): Task => T.tasks.value.find((t) => t.id === id)!;
+
+  it("moveTask: andere datum, posities = de nieuwe volgorde; task.update en dan één task.reorder", () => {
+    const result = T.moveTask("U1", "2026-12-07", ["D1", "U1", "D2"]);
+
+    expect(result).toEqual({ ok: true, id: "U1" });
+    expect(byId("U1")).toMatchObject({
+      plannedDate: "2026-12-07",
+      position: 1,
+      updatedAt: LATE.toISOString(),
+    });
+    expect(byId("D2").position).toBe(2);
+    expect(byId("D2").updatedAt).toBe("2026-12-01T09:00:00.000Z");
+    expect(loadTaskQueue(USER)).toMatchObject([
+      {
+        type: "task.update",
+        task: { id: "U1", plannedDate: "2026-12-07", position: 1 },
+      },
+      { type: "task.reorder", todoListId: "L1", taskIds: ["D1", "U1", "D2"] },
+    ]);
+  });
+
+  it("moveTask naar Niet ingepland (null); achteraan zonder dat de rest verschuift: alleen task.update", () => {
+    T.moveTask("D1", null, ["U1", "U2", "D1"]);
+
+    expect(byId("D1")).toMatchObject({ plannedDate: null, position: 2 });
+    expect(opTypes()).toEqual(["task.update"]);
+  });
+
+  it("een doorgerolde taak op de getoonde dag krijgt die datum", () => {
+    T.moveTask("U2", "2026-12-07", ["D1", "D2", "U2"]);
+    expect(byId("U2").plannedDate).toBe("2026-12-07");
+  });
+
+  it("moveTask weigert een afgeronde taak, een ongeldige datum of een volgorde zonder de taak", () => {
+    expect(T.moveTask("Done", null, ["U1", "Done"]).ok).toBe(false);
+    expect(T.moveTask("U1", "07-12-2026", ["D1", "U1"]).ok).toBe(false);
+    expect(T.moveTask("U1", "2026-12-07", ["D1", "D2"]).ok).toBe(false);
+    expect(T.moveTask("U1", "2026-12-07", ["D1", "U1", "U1"]).ok).toBe(false);
+    expect(opTypes()).toEqual([]);
+  });
+
+  it("moveTaskToDate: datum ±1 dag, achteraan in de lijst, één task.update", () => {
+    const result = T.moveTaskToDate("D1", "2026-12-08");
+
+    expect(result).toEqual({ ok: true, id: "D1" });
+    expect(byId("D1")).toMatchObject({
+      plannedDate: "2026-12-08",
+      position: 6,
+    });
+    expect(
+      tasksForDay(T.tasks.value, "L1", "2026-12-08", "2026-12-07").map(
+        (t) => t.id,
+      ),
+    ).toEqual(["X", "D1"]);
+    expect(opTypes()).toEqual(["task.update"]);
+  });
+
+  it("moveTaskToDate weigert een afgeronde taak of een ongeldige datum, en doet niets bij dezelfde datum", () => {
+    expect(T.moveTaskToDate("Done", "2026-12-08").ok).toBe(false);
+    expect(T.moveTaskToDate("D1", "morgen").ok).toBe(false);
+    expect(T.moveTaskToDate("D1", "2026-12-07")).toEqual({
+      ok: true,
+      id: "D1",
+    });
+    expect(opTypes()).toEqual([]);
+  });
+});
+
 describe("useTasks — takenlijsten (LST-0050)", () => {
   it("een taak zonder (bekende) takenlijst wordt geweigerd, zonder iets te versturen", () => {
     // "elders-verwijderd": een lijst die dit apparaat niet (meer) kent.

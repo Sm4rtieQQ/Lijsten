@@ -340,6 +340,87 @@ function reorderTasks(taskIds: string[]): void {
 }
 
 /**
+ * Verplaatsen naar een ander blok door slepen (LST-0043): `plannedDate` wordt
+ * de datum van het doel (een dag of `null` voor Niet ingepland) en
+ * `orderIds` is de nieuwe volgorde van dat blok, met de taak erin. Alleen
+ * open taken uit de cache: een afgeronde taak staat op zijn afrondingsdag.
+ *
+ * Stuurt `task.update` (met de nieuwe positie) en daarna één `task.reorder`
+ * voor het doelblok, maar alleen als ook andere taken verschuiven. Het
+ * bronblok houdt een gat in de posities; sorteren vergelijkt alleen.
+ */
+function moveTask(
+  id: string,
+  plannedDate: string | null,
+  orderIds: string[],
+): TaskResult {
+  const current = tasks.value.find((t) => t.id === id);
+  if (!boundUser || !current || current.completedAt !== null) {
+    return { ok: false, error: null };
+  }
+  if (!validDate(plannedDate)) return { ok: false, error: TASK_DATE_INVALID };
+  if (!orderIds.includes(id) || new Set(orderIds).size !== orderIds.length) {
+    return { ok: false, error: null };
+  }
+  const byId = new Map(tasks.value.map((t) => [t.id, t]));
+  if (
+    !orderIds.every(
+      (other) => byId.get(other)?.todoListId === current.todoListId,
+    )
+  ) {
+    return { ok: false, error: null };
+  }
+
+  const position = new Map(orderIds.map((other, index) => [other, index]));
+  const othersShift = orderIds.some(
+    (other) =>
+      other !== id && byId.get(other)!.position !== position.get(other),
+  );
+  const moved: Task = {
+    ...current,
+    plannedDate,
+    position: position.get(id)!,
+    updatedAt: new Date().toISOString(),
+  };
+  tasks.value = tasks.value.map((t) =>
+    t.id === id
+      ? moved
+      : position.has(t.id)
+        ? { ...t, position: position.get(t.id)! }
+        : t,
+  );
+  persist();
+  enqueue({ type: "task.update", task: moved });
+  if (othersShift) {
+    enqueue({
+      type: "task.reorder",
+      todoListId: current.todoListId,
+      taskIds: orderIds,
+    });
+  }
+  return { ok: true, id };
+}
+
+/**
+ * Naar een andere dag via de pijlen (LST-0043, epic-besluit 12): de taak
+ * krijgt `date` en komt achteraan in zijn lijst, dus achteraan die dag. Eén
+ * `task.update`. Dezelfde datum: niets.
+ */
+function moveTaskToDate(id: string, date: string): TaskResult {
+  const current = tasks.value.find((t) => t.id === id);
+  if (!boundUser || !current || current.completedAt !== null) {
+    return { ok: false, error: null };
+  }
+  if (!isLocalDate(date)) return { ok: false, error: TASK_DATE_INVALID };
+  if (current.plannedDate === date) return { ok: true, id };
+  return commit({
+    ...current,
+    plannedDate: date,
+    position: nextPosition(current.todoListId),
+  });
+}
+
+/**
  * Haalt alle taken van takenlijst `todoListId` lokaal weg (cache en oudere
  * dagen), zonder operaties: de server verwijdert ze met de lijst mee
  * (cascade). Geeft hun ids, zodat `useTodoLists` hun wachtende operaties kan
@@ -450,6 +531,8 @@ export function useTasks() {
     toggleTask,
     deleteTask,
     reorderTasks,
+    moveTask,
+    moveTaskToDate,
     loadTasksForDay,
     removeTasksOfList,
   };
