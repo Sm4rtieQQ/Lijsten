@@ -63,6 +63,16 @@ jobs:
             echo "::error::versionCode ontbreekt in android/app/build.gradle."
             exit 1
           fi
+          # Android installeert een APK alleen als update als versionCode hoger is
+          # dan die van de vorige release: vergelijk met de laatste andere v*-tag.
+          previous_tag="$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -vxF "$TAG" | head -n 1 || true)"
+          if [ -n "$previous_tag" ]; then
+            previous_code="$(git show "$previous_tag:android/app/build.gradle" | sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p')"
+            if [ -n "$previous_code" ] && [ "$version_code" -le "$previous_code" ]; then
+              echo "::error::versionCode $version_code is niet hoger dan $previous_code van $previous_tag; verhoog hem."
+              exit 1
+            fi
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -88,6 +98,20 @@ jobs:
 
       - run: npm run test
 
+      # Zonder deze secrets bouwt de app wel, maar toont hij "niet geconfigureerd":
+      # een gepubliceerde release is niet terug te halen, dus faal hier hard.
+      - name: Controleer de Supabase-secrets
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          for name in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository-secret $name ontbreekt of is leeg (AGENTS.md §10.3)."
+              exit 1
+            fi
+          done
+
       - run: npm run build
         env:
           # De build bakt de Supabase-config in (zie AGENTS.md §10.3).
@@ -109,6 +133,14 @@ jobs:
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!name}" ]; then
               echo "::error::Repository-secret $name ontbreekt of is leeg (AGENTS.md §10.2)."
+              exit 1
+            fi
+          done
+          # Gradle leest keystore.properties als ISO-8859-1 en trimt voorloopspaties:
+          # alleen printbaar ASCII, zonder voorloopspatie, wordt betrouwbaar doorgegeven.
+          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if printf '%s' "${!name}" | LC_ALL=C grep -q '[^ -~]' || [[ "${!name}" == " "* ]]; then
+              echo "::error::Repository-secret $name bevat niet-ASCII tekens of begint met een spatie (AGENTS.md §10.2)."
               exit 1
             fi
           done

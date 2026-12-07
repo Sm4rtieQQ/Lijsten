@@ -490,12 +490,12 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
      is de Capacitor-wrapper rond de release-build; bij voorkeur gebruik je de Gradle-commando's.
 
 6. **Versienummer**
-   - `versionName` en `versionCode` staan in `android/app/build.gradle`; **houd `package.json`'s `version` gelijk** aan de Android-versie (bv. `versionName "1.3"` + `versionCode 3` ↔ `package.json` `1.3.0`).
+   - `versionName` en `versionCode` staan in `android/app/build.gradle`; **houd `package.json`'s `version` gelijk** aan de Android-versie (bv. `versionName "1.3.0"` + `versionCode 3` ↔ `package.json` `1.3.0` ↔ tag `v1.3.0`; de release-workflow vergelijkt de drie als exact dezelfde `X.Y.Z`-string, stap 8).
    - Verhoog het versienummer vlak vóór het bouwen, niet eerder.
 
 7. **Verifieren & artefact**
    - Verifieer met `apksigner verify --print-certs <apk>` (optioneel).
-   - Het `.apk` wordt **niet** in de repo vastgelegd (groot bestand, en `*.apk` staat in `.gitignore`). Alleen lokaal bewaren volgens instructie van de gebruiker.
+   - Het `.apk` wordt **niet** in de repo vastgelegd (groot bestand, en `*.apk` staat in `.gitignore`). Een lokaal gebouwde APK bewaar je alleen lokaal, volgens instructie van de gebruiker; de enige gedeelde plek is de GitHub Release uit stap 8.
 
 8. **Release via GitHub Actions** (`.github/workflows/android-release.yml`)
    De workflow bouwt een ondertekende APK en publiceert die als GitHub Release; het lokale runbook hierboven blijft de terugvaloptie.
@@ -504,8 +504,10 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
      - `ANDROID_KEYSTORE_PASSWORD`: het keystore-wachtwoord (`storePassword`);
      - `ANDROID_KEY_ALIAS`: de alias (`lijstjes`);
      - `ANDROID_KEY_PASSWORD`: het key-wachtwoord (`keyPassword`).
+     - Wachtwoorden en alias: alleen printbaar ASCII, zonder voorloopspatie (Gradle leest `keystore.properties` als ISO-8859-1); de workflow weigert andere waarden.
+   - **Akkoord eerst:** een tag start een Android-build en een publieke release. Tag en push dus pas nadat de gebruiker expliciet akkoord heeft gegeven (zie de intro van §10.2 en §13); een agent tagt nooit uit zichzelf.
    - **Tagflow:**
-     1. Verhoog `versionName`/`versionCode` in `android/app/build.gradle` en `package.json` (zelfde versie, stap 6) op `development` en merge dat via een PR.
+     1. Verhoog `versionName`/`versionCode` (de workflow eist een hogere `versionCode` dan die van de vorige `v*`-tag) in `android/app/build.gradle` en `package.json` (zelfde versie, stap 6) op `development` en merge dat via een PR.
      2. Merge `development` naar `main`.
      3. Tag de merge-commit op `main` als `vX.Y.Z` (gelijk aan `package.json`) en push alleen die tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
    - **Wat de workflow doet:** hij draait alleen op een pushed `v*`-tag (nooit op PR's, dus de secrets komen niet in PR-runs) en faalt vroeg als de getagde commit niet op `main` staat of als tag, `package.json` en `versionName` niet gelijk zijn. Daarna `npm ci`, `npm run test`, `npm run build`, `npx cap sync android` en `./gradlew assembleRelease` (Java 21). De keystore wordt tijdelijk in `$RUNNER_TEMP` gedecodeerd en `android/keystore.properties` wordt tijdens de run geschreven; beide worden in een `always()`-stap verwijderd. `apksigner verify` controleert de handtekening, waarna `gh release create vX.Y.Z lijstjes-X.Y.Z.apk --verify-tag --generate-notes` de release publiceert. De APK blijft in `android/app/build/outputs/` en komt nooit onder `public/` of `dist/`.
