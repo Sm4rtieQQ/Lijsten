@@ -176,7 +176,7 @@ jobs:
             ls "$out"
             exit 1
           fi
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -n 1)"
           "$apksigner" verify --print-certs "$out/app-release.apk"
           mv "$out/app-release.apk" "$out/lijstjes-$VERSION.apk"
           echo "path=$out/lijstjes-$VERSION.apk" >> "$GITHUB_OUTPUT"
