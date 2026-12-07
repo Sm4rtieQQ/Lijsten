@@ -498,7 +498,7 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
 
 ### 10.3 PWA-publicatie (GitHub Pages)
 
-De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflows/deploy-pages.yml` bij elke push naar `main` (of handmatig via _workflow_dispatch_). `main` krijgt alleen merges vanuit `development`, dus een deploy is altijd een release. De environment `github-pages` laat alleen deploys vanaf `main` toe; een handmatige run vanaf een andere branch wordt daar geweigerd.
+De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflows/deploy-pages.yml` bij elke push naar `main` (of handmatig via _workflow_dispatch_). `main` krijgt alleen merges vanuit `development`, dus een deploy is altijd een release. Een handmatige run vanaf een andere branch slaat de workflow zelf over (`if` op de build-job); de environment `github-pages` laat daarnaast alleen deploys vanaf `main` toe.
 
 - **Eenmalig instellen:** repo → _Settings → Pages → Build and deployment → Source: **GitHub Actions**_.
 - **Secrets:** zet `VITE_SUPABASE_URL` en `VITE_SUPABASE_ANON_KEY` als repository-secrets, anders bouwt de PWA zonder Supabase-config en toont de app een melding. De anon-key is publiek van nature (RLS beschermt de data), maar secrets houden de workflow schoon.

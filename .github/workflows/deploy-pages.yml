@@ -1,8 +1,8 @@
 name: Deploy PWA naar GitHub Pages
 
-# Alleen `main` (releases) wordt gepubliceerd. De environment `github-pages`
-# laat ook alleen deploys vanaf `main` toe, dus een handmatige run vanaf een
-# andere branch wordt daar geweigerd.
+# Alleen `main` (releases) wordt gepubliceerd. Een handmatige run vanaf een
+# andere branch slaat beide jobs over (de `if` op `build`); de environment
+# `github-pages` laat daarnaast alleen deploys vanaf `main` toe.
 on:
   push:
     branches: [main]
@@ -18,6 +18,8 @@ concurrency:
 
 jobs:
   build:
+    # Geen build (met secrets) of deploy vanaf een andere branch dan main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
