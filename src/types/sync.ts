@@ -1,4 +1,4 @@
-import type { ListItem, Task } from "./app";
+import type { ListItem, Task, TodoList } from "./app";
 
 /**
  * Outbox-operaties (discriminated union).
@@ -24,13 +24,23 @@ export type ListOutboxEntry =
   | ReorderItemsOp;
 
 /**
- * Operaties op taken (LST-0039): een **eigen** wachtrij
- * (`lijstjes:task-queue:<userId>`). Een oudere app-versie leest die nooit; in
- * de gedeelde lijstenwachtrij zou hij een onbekend type als verstuurd
- * weggooien.
+ * Operaties op taken (LST-0039) en takenlijsten (LST-0050): een **eigen**
+ * wachtrij (`lijstjes:task-queue:<userId>`). Een uitgebrachte versie (t/m
+ * 1.5.1) leest die nooit; in de gedeelde lijstenwachtrij zou hij een onbekend
+ * type als verstuurd weggooien. Elke versie die deze wachtrij wél leest
+ * (LST-0039 en later) parkeert een onbekend type in plaats van hem weg te
+ * gooien. Zo gaat `todo_list.create` altijd vóór de `task.create` van een
+ * taak in die lijst (FIFO).
  */
 export type TaskOutboxEntry =
-  CreateTaskOp | UpdateTaskOp | DeleteTaskOp | ReorderTasksOp;
+  | CreateTaskOp
+  | UpdateTaskOp
+  | DeleteTaskOp
+  | ReorderTasksOp
+  | CreateTodoListOp
+  | UpdateTodoListOp
+  | DeleteTodoListOp
+  | ReorderTodoListsOp;
 
 /** Welke wachtrij: lijsten en items, of taken. */
 export type QueueKind = "lists" | "tasks";
@@ -122,11 +132,44 @@ export interface DeleteTaskOp extends OutboxEntryBase {
 
 /**
  * Zet `position` van precies deze taken op hun index (`reorder_tasks`). Een
- * deel van alle taken (bv. één dag of Niet ingepland), niet allemaal.
+ * deel van de taken van één takenlijst (bv. één dag of Niet ingepland).
  */
 export interface ReorderTasksOp extends OutboxEntryBase {
   type: "task.reorder";
+  /** De takenlijst van al deze taken (LST-0050). */
+  todoListId: string;
   taskIds: string[];
+}
+
+/** Maakt een takenlijst aan (LST-0050), met de tijden van het apparaat. */
+export interface CreateTodoListOp extends OutboxEntryBase {
+  type: "todo_list.create";
+  todoList: TodoList;
+}
+
+/** Schrijft titel en `updatedAt` van een takenlijst. */
+export interface UpdateTodoListOp extends OutboxEntryBase {
+  type: "todo_list.update";
+  todoList: TodoList;
+}
+
+/** Verwijdert een takenlijst; de server verwijdert zijn taken mee (cascade). */
+export interface DeleteTodoListOp extends OutboxEntryBase {
+  type: "todo_list.delete";
+  todoListId: string;
+  /**
+   * Taken met een wachtende create/update op het moment van verwijderen (bv.
+   * een verhuizing uit deze lijst). Is er daarvan een geparkeerd, dan wacht
+   * de delete erachter: anders verwijdert de cascade een taak die op de
+   * server nog in deze lijst staat. Ontbreekt = nergens op wachten.
+   */
+  waitForTaskIds?: string[];
+}
+
+/** Zet `position` van de takenlijsten op hun index (`reorder_todo_lists`). */
+export interface ReorderTodoListsOp extends OutboxEntryBase {
+  type: "todo_list.reorder";
+  todoListIds: string[];
 }
 
 /**
@@ -144,12 +187,16 @@ export type OutboxOpPayload =
   | Omit<ReorderItemsOp, keyof OutboxEntryBase>
   | TaskOpPayload;
 
-/** Een taakoperatie zonder de base-velden (zie `useTasks`). */
+/** Een operatie uit de taakwachtrij zonder de base-velden (`useTasks`, `useTodoLists`). */
 export type TaskOpPayload =
   | Omit<CreateTaskOp, keyof OutboxEntryBase>
   | Omit<UpdateTaskOp, keyof OutboxEntryBase>
   | Omit<DeleteTaskOp, keyof OutboxEntryBase>
-  | Omit<ReorderTasksOp, keyof OutboxEntryBase>;
+  | Omit<ReorderTasksOp, keyof OutboxEntryBase>
+  | Omit<CreateTodoListOp, keyof OutboxEntryBase>
+  | Omit<UpdateTodoListOp, keyof OutboxEntryBase>
+  | Omit<DeleteTodoListOp, keyof OutboxEntryBase>
+  | Omit<ReorderTodoListsOp, keyof OutboxEntryBase>;
 
 /** Bepaalt of een entry gefaald is en dus in de UI als "fout" telt. */
 export function hasFailed(entry: OutboxEntry): boolean {

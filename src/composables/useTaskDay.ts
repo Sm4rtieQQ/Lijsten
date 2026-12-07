@@ -1,4 +1,12 @@
-import { computed, ref, watch, type ComputedRef, type Ref } from "vue";
+import {
+  computed,
+  ref,
+  toValue,
+  watch,
+  type ComputedRef,
+  type MaybeRefOrGetter,
+  type Ref,
+} from "vue";
 
 import { NETWORK_ERROR } from "../lib/errorMessages";
 import { addDays } from "../lib/localDate";
@@ -45,8 +53,11 @@ export interface TaskDay {
  * `setup` (de watchers stoppen met de component).
  *
  * De klok (`startClock`) start de component zelf (§5, §8.17).
+ *
+ * Alles is per takenlijst (LST-0050): de dag, Niet ingepland en het toevoegen
+ * gaan over `todoListId`.
  */
-export function useTaskDay(): TaskDay {
+export function useTaskDay(todoListId: MaybeRefOrGetter<string>): TaskDay {
   const { tasks, olderDays, addTask, loadTasksForDay } = useTasks();
   const { today } = useToday();
 
@@ -72,11 +83,14 @@ export function useTaskDay(): TaskDay {
   const dayTasks = computed(() =>
     tasksForDay(
       [...tasks.value, ...(olderDays.value[shownDate.value] ?? [])],
+      toValue(todoListId),
       shownDate.value,
       today.value,
     ),
   );
-  const unassigned = computed(() => unassignedTasks(tasks.value, today.value));
+  const unassigned = computed(() =>
+    unassignedTasks(tasks.value, toValue(todoListId), today.value),
+  );
 
   const olderState = ref<OlderDayState>("idle");
   const olderMessage = ref<string | null>(null);
@@ -118,8 +132,13 @@ export function useTaskDay(): TaskDay {
     canAddToShownDay,
     addToShownDay: (name) =>
       canAddToShownDay.value
-        ? addTask({ name, plannedDate: shownDate.value })
+        ? addTask({
+            todoListId: toValue(todoListId),
+            name,
+            plannedDate: shownDate.value,
+          })
         : { ok: false, error: null },
-    addUnassigned: (name) => addTask({ name, plannedDate: null }),
+    addUnassigned: (name) =>
+      addTask({ todoListId: toValue(todoListId), name, plannedDate: null }),
   };
 }

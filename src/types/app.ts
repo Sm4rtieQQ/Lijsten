@@ -80,6 +80,8 @@ export function createList(title: string): List {
  */
 export interface Task {
   id: string;
+  /** De takenlijst waarin de taak staat (LST-0050, `tasks.todo_list_id`). */
+  todoListId: string;
   name: string;
   description: string | null;
   plannedDate: string | null;
@@ -99,6 +101,7 @@ export function isTask(value: unknown): value is Task {
   const v = value as Record<string, unknown>;
   return (
     typeof v.id === "string" &&
+    typeof v.todoListId === "string" &&
     typeof v.name === "string" &&
     isStringOrNull(v.description) &&
     isStringOrNull(v.plannedDate) &&
@@ -106,6 +109,29 @@ export function isTask(value: unknown): value is Task {
     isStringOrNull(v.completedAt) &&
     isStringOrNull(v.completedOn) &&
     (v.completedAt === null) === (v.completedOn === null) &&
+    typeof v.createdAt === "string" &&
+    typeof v.updatedAt === "string"
+  );
+}
+
+/**
+ * Een takenlijst (LST-0050): een groep taken met een eigen dagweergave en
+ * Niet ingepland. Net als `List`: de volgorde is de volgorde in de array.
+ * `updatedAt` zet het apparaat zelf bij elke wijziging (besluit 13).
+ */
+export interface TodoList {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function isTodoList(value: unknown): value is TodoList {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.id === "string" &&
+    typeof v.title === "string" &&
     typeof v.createdAt === "string" &&
     typeof v.updatedAt === "string"
   );

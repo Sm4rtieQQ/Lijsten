@@ -10,6 +10,7 @@ const TODAY = "2026-12-07";
 function task(overrides: Partial<Task> = {}): Task {
   return {
     id: "t1",
+    todoListId: "L1",
     name: "Tandarts bellen",
     description: null,
     plannedDate: TODAY,

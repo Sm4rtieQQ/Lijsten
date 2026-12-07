@@ -40,6 +40,7 @@ function task(overrides: Partial<Task> = {}): Task {
   counter += 1;
   return {
     id: `t${counter}`,
+    todoListId: "L",
     name: `Taak ${counter}`,
     description: null,
     plannedDate: null,
@@ -54,7 +55,10 @@ function task(overrides: Partial<Task> = {}): Task {
 
 let wrapper: VueWrapper | undefined;
 function mountSection(active = true) {
-  wrapper = mount(TasksSection, { props: { active }, attachTo: document.body });
+  wrapper = mount(TasksSection, {
+    props: { active, todoListId: "L" },
+    attachTo: document.body,
+  });
   return wrapper;
 }
 const dayIds = (w: VueWrapper) =>
@@ -189,6 +193,7 @@ describe("TasksSection — toevoegen", () => {
     await input.setValue("Pakket ophalen");
     await w.get("[data-testid=day-add] form").trigger("submit");
     expect(mocks.addTask).toHaveBeenCalledWith({
+      todoListId: "L",
       name: "Pakket ophalen",
       plannedDate: "2026-12-08",
     });
@@ -221,9 +226,23 @@ describe("TasksSection — toevoegen", () => {
     await input.setValue("Cadeau Sanne");
     await w.get("[data-testid=unassigned-add] form").trigger("submit");
     expect(mocks.addTask).toHaveBeenCalledWith({
+      todoListId: "L",
       name: "Cadeau Sanne",
       plannedDate: null,
     });
+  });
+});
+
+describe("TasksSection — per takenlijst (LST-0050)", () => {
+  it("toont alleen de taken van de meegegeven lijst", () => {
+    mocks.tasks.value = [
+      task({ id: "mine", plannedDate: TODAY }),
+      task({ id: "other", todoListId: "B", plannedDate: TODAY }),
+      task({ id: "otherU", todoListId: "B" }),
+    ];
+    const w = mountSection();
+    expect(dayIds(w)).toEqual(["mine"]);
+    expect(unassignedIds(w)).toEqual([]);
   });
 });
 

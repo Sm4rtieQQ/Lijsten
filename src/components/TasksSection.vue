@@ -33,6 +33,11 @@ import UiSpinner from "./ui/UiSpinner.vue";
 const props = defineProps<{
   /** Is de sectie zichtbaar? Zo niet, dan vervallen open veld en bevestiging. */
   active: boolean;
+  /**
+   * De getoonde takenlijst (LST-0050). Tijdelijk (LST-0051): `HomeView` geeft
+   * de eerste takenlijst mee; LST-0051 zet deze sectie op de lijstpagina.
+   */
+  todoListId: string;
 }>();
 
 const emit = defineEmits<{
@@ -55,7 +60,7 @@ const {
   canAddToShownDay,
   addToShownDay,
   addUnassigned,
-} = useTaskDay();
+} = useTaskDay(() => props.todoListId);
 
 let stopClock: (() => void) | null = null;
 onMounted(() => {

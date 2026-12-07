@@ -40,6 +40,7 @@ function memoryStorage(): StorageBackend {
 
 const task = (id: string, patch: Partial<Task> = {}): Task => ({
   id,
+  todoListId: "L1",
   name: `Taak ${id}`,
   description: null,
   plannedDate: null,
@@ -83,6 +84,7 @@ describe("flushOutbox — taakoperaties (LST-0039)", () => {
       {
         id: "T1",
         owner_id: USER,
+        todo_list_id: "L1",
         name: "Taak T1",
         description: "Om 9 uur",
         planned_date: "2026-12-08",
@@ -184,6 +186,7 @@ describe("flushOutbox — taakoperaties (LST-0039)", () => {
       ["owner_id", "eq", USER],
     ]);
     expect(server.requests[0]!.patch).toEqual({
+      todo_list_id: "L1",
       name: "nieuw",
       description: "d",
       planned_date: "2026-12-09",
@@ -216,7 +219,11 @@ describe("flushOutbox — taakoperaties (LST-0039)", () => {
       server.seed("tasks", { id, owner_id: USER, position: 0 });
     }
     const mem = memoryStorage();
-    queued(mem, { type: "task.reorder", taskIds: ["C", "A", "B"] });
+    queued(mem, {
+      type: "task.reorder",
+      todoListId: "L1",
+      taskIds: ["C", "A", "B"],
+    });
 
     await flushOutbox(USER, server.client, mem, TASKS);
 
@@ -235,7 +242,11 @@ describe("flushOutbox — taakoperaties (LST-0039)", () => {
     const server = fakeSupabase({ missingFunctions: ["reorder_tasks"] });
     for (const id of ["A", "B"]) server.seed("tasks", { id, owner_id: USER });
     const mem = memoryStorage();
-    queued(mem, { type: "task.reorder", taskIds: ["B", "A"] });
+    queued(mem, {
+      type: "task.reorder",
+      todoListId: "L1",
+      taskIds: ["B", "A"],
+    });
     saveQueue(
       USER,
       [entry({ type: "list.reorder", listIds: ["L2", "L1"] })],
@@ -370,7 +381,7 @@ describe("flushOutbox — zonder tasks-tabel (deploy-gat, LST-0039)", () => {
       missingFunctions: ["reorder_tasks"],
     });
     const mem = memoryStorage();
-    queued(mem, { type: "task.reorder", taskIds: ["A"] });
+    queued(mem, { type: "task.reorder", todoListId: "L1", taskIds: ["A"] });
 
     const result = await flushOutbox(USER, server.client, mem, TASKS);
 

@@ -7,6 +7,7 @@ import { flushBeforeSignOut } from "../composables/useSync";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import { useTodoLists } from "../composables/useTodoLists";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
@@ -31,6 +32,16 @@ const {
   reorderLists,
   deleteList,
 } = useLists();
+
+/**
+ * Tijdelijk (LST-0051): Taken toont de dagweergave van de eerste takenlijst,
+ * of zonder takenlijst een knop die er een maakt. Die knop pas als de lijsten
+ * bekend zijn (cache of gelukte pull): op een leeg apparaat vóór de eerste
+ * sync zou hij een tweede `Taken` naast die op de server maken. LST-0051
+ * vervangt dit door het takenoverzicht en een eigen pagina per takenlijst.
+ */
+const { todoLists, todoListsKnown, createTodoList } = useTodoLists();
+const bridgeTodoListId = computed(() => todoLists.value[0]?.id ?? null);
 
 const accountOpen = ref(false);
 const accountRef = ref<HTMLElement | null>(null);
@@ -321,10 +332,26 @@ const ghostStyle = computed(() =>
     </header>
 
     <div v-show="activeSection === 'tasks'" id="section-panel-tasks">
+      <!-- Tijdelijk (LST-0051): de eerste takenlijst, of er een maken. -->
       <TasksSection
+        v-if="bridgeTodoListId"
         ref="tasksSection"
+        :todo-list-id="bridgeTodoListId"
         :active="activeSection === 'tasks' && !activeListId"
       />
+      <div
+        v-else
+        class="mt-9 rounded-xl border border-dashed border-line-dashed px-[25px] py-[40px] text-center"
+        data-testid="todo-lists-empty"
+      >
+        <template v-if="todoListsKnown">
+          <p class="mb-[14px] text-muted">Nog geen takenlijst.</p>
+          <UiButton variant="text" @click="createTodoList('Taken')">
+            Takenlijst maken
+          </UiButton>
+        </template>
+        <p v-else class="text-muted">Takenlijsten ophalen…</p>
+      </div>
     </div>
 
     <div v-show="activeSection === 'lists'" id="section-panel-lists">

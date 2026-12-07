@@ -26,8 +26,11 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  * - meerdere `item.reorder` van één lijst / meerdere `list.reorder` → alleen
  *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt);
  * - taken (LST-0039) net als items; een `task.reorder` vervangt alleen een
- *   eerdere `task.reorder` waarvan hij alle ids noemt (een reorder zet een
- *   deel van de taken, bv. één dag).
+ *   eerdere `task.reorder` van dezelfde takenlijst waarvan hij alle ids noemt
+ *   (een reorder zet een deel van de taken, bv. één dag);
+ * - takenlijsten (LST-0050) net als lijsten: aangemaakt en hernoemd → één
+ *   `todo_list.create`, aangemaakt en weer verwijderd → beide weg, meerdere
+ *   `todo_list.reorder` → alleen de laatste.
  *
  * Alleen operaties die **nog nooit geprobeerd** zijn worden samengevoegd of
  * geschrapt. Een gefaalde operatie kan na een timeout tóch op de server zijn
@@ -133,13 +136,15 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
       }
       case "task.reorder": {
         // Een reorder zet alleen de taken die hij noemt (één dag, of Niet
-        // ingepland). Alleen een eerdere die hij helemaal dekt, is overbodig.
+        // ingepland, van één lijst). Alleen een eerdere van dezelfde lijst die
+        // hij helemaal dekt, is overbodig.
         const ids = new Set(entry.taskIds);
         for (const index of taskReorders) {
           const earlier = out[index];
           if (
             fresh(earlier) &&
             earlier?.type === "task.reorder" &&
+            earlier.todoListId === entry.todoListId &&
             earlier.taskIds.every((id) => ids.has(id))
           ) {
             out[index] = null;
@@ -149,6 +154,33 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         out.push(entry);
         break;
       }
+      case "todo_list.create":
+        remember(`todo_list.create:${entry.todoList.id}`, entry);
+        break;
+      case "todo_list.update": {
+        const created = lookup(`todo_list.create:${entry.todoList.id}`);
+        const target = created !== undefined ? out[created] : null;
+        if (target?.type === "todo_list.create") {
+          out[created!] = { ...target, todoList: entry.todoList };
+          break;
+        }
+        drop(`todo_list.update:${entry.todoList.id}`);
+        remember(`todo_list.update:${entry.todoList.id}`, entry);
+        break;
+      }
+      case "todo_list.delete": {
+        drop(`todo_list.update:${entry.todoListId}`);
+        if (lookup(`todo_list.create:${entry.todoListId}`) !== undefined) {
+          drop(`todo_list.create:${entry.todoListId}`);
+          break; // nooit op de server geweest: niets te verwijderen
+        }
+        out.push(entry);
+        break;
+      }
+      case "todo_list.reorder":
+        drop("todo_list.reorder");
+        remember("todo_list.reorder", entry);
+        break;
       default:
         out.push(entry);
     }
@@ -242,6 +274,10 @@ export function touchesList(entry: OutboxEntry, listId: string): boolean {
     case "task.update":
     case "task.delete":
     case "task.reorder":
+    case "todo_list.create":
+    case "todo_list.update":
+    case "todo_list.delete":
+    case "todo_list.reorder":
       return false;
     default:
       return entry.listId === listId;
@@ -257,6 +293,42 @@ export function pruneQueueForList(
   listId: string,
 ): OutboxEntry[] {
   return queue.filter((entry) => !touchesList(entry, listId));
+}
+
+/**
+ * Taakwachtrij zonder de operaties van een te verwijderen takenlijst
+ * (LST-0050): die van de lijst zelf, de reorders van zijn taken, en alle
+ * operaties op `taskIds` (de taken die **nu** in die lijst staan), ook
+ * geparkeerde. De verwijdering door de gebruiker vervangt ze; de server
+ * verwijdert de taken mee (cascade). Een taak die eerder naar een andere lijst
+ * verhuisde, houdt zijn operaties: die gaan vóór de delete de deur uit (FIFO),
+ * en is zo'n verhuizing geparkeerd, dan wacht de delete erachter
+ * (`waitForTaskIds`, zie `dependsOn`).
+ */
+export function pruneQueueForTodoList(
+  queue: readonly OutboxEntry[],
+  todoListId: string,
+  taskIds: readonly string[],
+): OutboxEntry[] {
+  const tasks = new Set(taskIds);
+  return queue.filter((entry) => {
+    switch (entry.type) {
+      case "todo_list.create":
+      case "todo_list.update":
+        return entry.todoList.id !== todoListId;
+      case "todo_list.delete":
+        return entry.todoListId !== todoListId;
+      case "task.create":
+      case "task.update":
+        return !tasks.has(entry.task.id);
+      case "task.delete":
+        return !tasks.has(entry.taskId);
+      case "task.reorder":
+        return entry.todoListId !== todoListId;
+      default:
+        return true;
+    }
+  });
 }
 
 /**
@@ -322,7 +394,14 @@ export function blockKeys(entry: OutboxEntry): string[] {
     case "task.delete":
       return [`task:${entry.taskId}`];
     case "task.reorder":
-      return ["order:tasks"];
+      return [`order:tasks:${entry.todoListId}`];
+    case "todo_list.create":
+    case "todo_list.update":
+      return [`todo:${entry.todoList.id}`];
+    case "todo_list.delete":
+      return [`todo:${entry.todoListId}`];
+    case "todo_list.reorder":
+      return ["order:todo_lists"];
     default:
       return [`list:${entry.listId}`];
   }
@@ -346,11 +425,29 @@ function dependsOn(entry: OutboxEntry): string[] {
       return ["order:lists", ...entry.listIds.map((id) => `list:${id}`)];
     case "task.create":
     case "task.update":
-      return [`task:${entry.task.id}`];
+      return [`task:${entry.task.id}`, `todo:${entry.task.todoListId}`];
     case "task.delete":
       return [`task:${entry.taskId}`];
     case "task.reorder":
-      return ["order:tasks", ...entry.taskIds.map((id) => `task:${id}`)];
+      return [
+        `order:tasks:${entry.todoListId}`,
+        `todo:${entry.todoListId}`,
+        ...entry.taskIds.map((id) => `task:${id}`),
+      ];
+    case "todo_list.create":
+    case "todo_list.update":
+      return [`todo:${entry.todoList.id}`];
+    case "todo_list.delete":
+      // Ook achter een geparkeerde verhuizing van een taak uit deze lijst.
+      return [
+        `todo:${entry.todoListId}`,
+        ...(entry.waitForTaskIds ?? []).map((id) => `task:${id}`),
+      ];
+    case "todo_list.reorder":
+      return [
+        "order:todo_lists",
+        ...entry.todoListIds.map((id) => `todo:${id}`),
+      ];
     default:
       return [`list:${entry.listId}`];
   }

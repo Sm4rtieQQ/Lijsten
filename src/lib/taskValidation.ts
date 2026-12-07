@@ -29,6 +29,21 @@ export function normalizeTaskName(name: string): Normalized<string> {
   return { ok: true, value };
 }
 
+/** Titel van een takenlijst: dezelfde grens als `lists.title` (LST-0050). */
+export const TODO_LIST_TITLE_MAX = 60;
+export const TODO_LIST_TITLE_REQUIRED = "Geef de takenlijst een naam.";
+export const TODO_LIST_TITLE_TOO_LONG = `De naam mag hooguit ${TODO_LIST_TITLE_MAX} tekens hebben.`;
+
+/** Getrimde titel van een takenlijst, 1 tot en met 60 tekens (`todo_lists`). */
+export function normalizeTodoListTitle(title: string): Normalized<string> {
+  const value = title.trim();
+  if (!value) return { ok: false, error: TODO_LIST_TITLE_REQUIRED };
+  if (charLength(value) > TODO_LIST_TITLE_MAX) {
+    return { ok: false, error: TODO_LIST_TITLE_TOO_LONG };
+  }
+  return { ok: true, value };
+}
+
 /** Getrimde beschrijving van hooguit 2000 tekens; leeg wordt `null`. */
 export function normalizeTaskDescription(
   description: string | null | undefined,
@@ -43,3 +58,5 @@ export function normalizeTaskDescription(
 
 export const TASK_DATE_INVALID = "Kies een geldige datum.";
 export const TASK_POSITION_INVALID = "Deze plek in de lijst kan niet.";
+/** Een taak hoort altijd bij een takenlijst (LST-0050, `tasks.todo_list_id`). */
+export const TASK_LIST_REQUIRED = "Kies een takenlijst voor de taak.";

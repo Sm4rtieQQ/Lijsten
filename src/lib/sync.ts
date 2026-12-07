@@ -11,8 +11,8 @@ import {
   readyEntries,
 } from "./outbox";
 import { isParked, type OutboxEntry, type QueueKind } from "../types/sync";
-import type { List, Task } from "../types/app";
-import type { Database, TasksRow } from "./database.types";
+import type { List, Task, TodoList } from "../types/app";
+import type { Database, TasksRow, TodoListsRow } from "./database.types";
 import { addDays } from "./localDate";
 import {
   loadQueue,
@@ -251,7 +251,8 @@ export async function flushOutbox(
   };
 
   /**
-   * Bestaat de `tasks`-tabel nog niet (LST-0039)? Alleen voor de taakwachtrij:
+   * Bestaat de `tasks`- of `todo_lists`-tabel nog niet (LST-0039/0050)?
+   * Alleen voor de taakwachtrij:
    * dan stopt de run zonder iets te markeren (geen poging, geen weigering,
    * nooit parkeren) en zonder fout. De lijsten merken er niets van.
    */
@@ -391,6 +392,7 @@ function primaryKeyOf(entry: OutboxEntry): string | null {
   if (entry.type === "item.create") return "list_items_pkey";
   if (entry.type === "list.create") return "lists_pkey";
   if (entry.type === "task.create") return "tasks_pkey";
+  if (entry.type === "todo_list.create") return "todo_lists_pkey";
   return null;
 }
 
@@ -439,6 +441,7 @@ function taskRow(task: Task, userId: string) {
   return {
     id: task.id,
     owner_id: userId,
+    todo_list_id: task.todoListId,
     name: task.name,
     description: task.description,
     planned_date: task.plannedDate,
@@ -599,8 +602,8 @@ type RawError = { message: string; code?: string } | null;
  * server meldt dat er een niet is; dan direct de terugval, zonder eerst elke
  * keer een mislukte aanroep. Per script, want die worden los uitgevoerd:
  * `reorder_items`/`reorder_lists` staan samen in `reorder.sql`,
- * `reorder_tasks` in `tasks.sql` (LST-0039); een ontbrekende `reorder_tasks`
- * zegt niets over de andere twee. Per client (niet globaal), zodat een andere
+ * `reorder_tasks` en `reorder_todo_lists` in `tasks.sql` (LST-0039/0050); een
+ * ontbrekende functie uit het ene script zegt niets over het andere. Per client (niet globaal), zodat een andere
  * client — bv. in de tests — opnieuw kijkt.
  */
 const rpcAvailable = new WeakMap<object, Map<string, boolean>>();
@@ -781,6 +784,7 @@ async function applyToClient(
       const res = await client
         .from("tasks")
         .update({
+          todo_list_id: task.todoListId,
           name: task.name,
           description: task.description,
           planned_date: task.plannedDate,
@@ -819,6 +823,70 @@ async function applyToClient(
               .from("tasks")
               .update({ position })
               .eq("id", taskId)
+              .eq("owner_id", userId)
+              .abortSignal(signal),
+          );
+          const results = await Promise.all(updates);
+          return results.find((r) => r.error)?.error ?? null;
+        },
+      );
+      break;
+    }
+    case "todo_list.create": {
+      // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
+      const { todoList } = entry;
+      const res = await client
+        .from("todo_lists")
+        .upsert(
+          {
+            id: todoList.id,
+            owner_id: userId,
+            title: todoList.title,
+            created_at: todoList.createdAt,
+            updated_at: todoList.updatedAt,
+          },
+          IGNORE_EXISTING,
+        )
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "todo_list.update": {
+      const { todoList } = entry;
+      const res = await client
+        .from("todo_lists")
+        .update({ title: todoList.title, updated_at: todoList.updatedAt })
+        .eq("id", todoList.id)
+        .eq("owner_id", userId)
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "todo_list.delete": {
+      // De server verwijdert de taken van de lijst mee (cascade).
+      const res = await client
+        .from("todo_lists")
+        .delete()
+        .eq("id", entry.todoListId)
+        .eq("owner_id", userId)
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "todo_list.reorder": {
+      error = await reorderViaRpc(
+        client,
+        "tasks.sql",
+        () =>
+          client
+            .rpc("reorder_todo_lists", { p_todo_list_ids: entry.todoListIds })
+            .abortSignal(signal),
+        async () => {
+          const updates = entry.todoListIds.map((todoListId, position) =>
+            client
+              .from("todo_lists")
+              .update({ position })
+              .eq("id", todoListId)
               .eq("owner_id", userId)
               .abortSignal(signal),
           );
@@ -917,7 +985,7 @@ export async function pullListsFromServer(
 export const TASK_WINDOW_DAYS = 90;
 
 const TASK_COLUMNS =
-  "id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";
+  "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";
 
 /** Resultaat van een taak-pull; reject nooit. */
 export interface TaskPullResult {
@@ -934,6 +1002,7 @@ type TaskRowShape = Omit<TasksRow, "owner_id">;
 export function toDomainTask(row: TaskRowShape): Task {
   return {
     id: row.id,
+    todoListId: row.todo_list_id,
     name: row.name,
     description: row.description,
     plannedDate: row.planned_date,
@@ -1017,6 +1086,71 @@ export function pullTasksForDay(
       .order("created_at", { ascending: true })
       .abortSignal(signal),
   );
+}
+
+/** Resultaat van een takenlijst-pull (LST-0050); reject nooit. */
+export interface TodoListPullResult {
+  data: TodoList[];
+  /** Leesbare NL-tekst (§7.5), of `null`. */
+  error: string | null;
+  /** De `todo_lists`-tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
+  missingTable: boolean;
+}
+
+type TodoListRowShape = Omit<TodoListsRow, "owner_id">;
+
+/** Server-rij → domeinmodel (de volgorde wordt de volgorde in de array). */
+export function toDomainTodoList(row: TodoListRowShape): TodoList {
+  return {
+    id: row.id,
+    title: row.title,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * De takenlijsten van één gebruiker (LST-0050), expliciet op `owner_id`
+ * (§7.1), op `position` en dan nieuwste eerst, zoals de lijsten. Bestaat de
+ * tabel nog niet, dan stil overslaan (`missingTable`).
+ */
+export async function pullTodoListsFromServer(
+  userId: string,
+  client: SupabaseClient<Database>,
+): Promise<TodoListPullResult> {
+  try {
+    const { data, error } = await withTimeout(
+      (signal) =>
+        client
+          .from("todo_lists")
+          .select("id,title,position,created_at,updated_at")
+          .eq("owner_id", userId)
+          .order("position", { ascending: true })
+          .order("created_at", { ascending: false })
+          .abortSignal(signal),
+      REQUEST_TIMEOUT_MS,
+    ).result;
+    if (error) {
+      return isMissingTable(error.code ?? null)
+        ? { data: [], error: null, missingTable: true }
+        : { data: [], error: toUserFacingError(error), missingTable: false };
+    }
+    // Ook hier sorteren (zoals `selectTasks`): de volgorde hangt dan niet
+    // af van de server. Op `position`, dan nieuwste eerst, dan `id`.
+    const rows = [...((data ?? []) as TodoListRowShape[])].sort(
+      (a, b) =>
+        a.position - b.position ||
+        b.created_at.localeCompare(a.created_at) ||
+        a.id.localeCompare(b.id),
+    );
+    return {
+      data: rows.map(toDomainTodoList),
+      error: null,
+      missingTable: false,
+    };
+  } catch (err) {
+    return { data: [], error: toUserFacingError(err), missingTable: false };
+  }
 }
 
 /** Backoff in milliseconden bij een gefaalde operatie. */

@@ -14,6 +14,9 @@
  *  8. Taken (LST-0039): cache, wachtrij en sync-meta per gebruiker in eigen
  *     keys die een oude app-versie nooit leest; een flush en de pull van A
  *     raken B nooit; zonder `tasks`-tabel blijven de lijsten werken.
+ *  9. Takenlijsten (LST-0050): cache per gebruiker in een eigen key, hun
+ *     operaties in de taakwachtrij; een flush en de pull van A raken B nooit;
+ *     zonder `todo_lists`-tabel blijven de lijsten werken.
  *
  * Uitvoeren met: `npm run verify:data`
  * (rolldown bundelt dit bundel naar een tijdelijk bestand, node voert het uit).
@@ -35,6 +38,8 @@ import {
   saveTaskQueue,
   loadTaskSyncMeta,
   saveTaskSyncMeta,
+  loadTodoLists,
+  saveTodoLists,
   queueKey,
   syncMetaKey,
 } from "../src/lib/storage";
@@ -43,6 +48,7 @@ import {
   flushOutbox,
   pullListsFromServer,
   pullTasksFromServer,
+  pullTodoListsFromServer,
   backoffMs,
 } from "../src/lib/sync";
 import { DUPLICATE_ERROR } from "../src/lib/errorMessages";
@@ -53,7 +59,7 @@ import {
   type OutboxEntry,
   type OutboxOpPayload,
 } from "../src/types/sync";
-import type { List, ListItem, Task } from "../src/types/app";
+import type { List, ListItem, Task, TodoList } from "../src/types/app";
 
 // ---------------------------------------------------------------------------
 // Test-helpers
@@ -1216,6 +1222,7 @@ function task(id: string, name: string): Task {
   const now = new Date().toISOString();
   return {
     id,
+    todoListId: "L1",
     name,
     description: null,
     plannedDate: null,
@@ -1375,6 +1382,135 @@ async function testTasksTableMissing(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// 9. Takenlijsten: per-user isolatie van cache en operaties (LST-0050)
+// ---------------------------------------------------------------------------
+
+function todoList(id: string, title: string): TodoList {
+  const now = new Date().toISOString();
+  return { id, title, createdAt: now, updatedAt: now };
+}
+
+async function testTodoListIsolation(): Promise<void> {
+  const mem = memoryStorage();
+  saveTodoLists("userA", [todoList("LA", "A-lijst")], mem);
+  saveTodoLists("userB", [todoList("LB", "B-lijst")], mem);
+  saveTaskQueue(
+    "userA",
+    [entry({ type: "todo_list.create", todoList: todoList("LA", "A-lijst") })],
+    mem,
+  );
+  saveTaskQueue(
+    "userB",
+    [entry({ type: "todo_list.create", todoList: todoList("LB", "B-lijst") })],
+    mem,
+  );
+
+  assert(
+    mem.getItem("lijstjes:todo-lists:userA") !== null &&
+      loadTodoLists("userA", mem)?.[0]?.title === "A-lijst" &&
+      loadTodoLists("userB", mem)?.[0]?.title === "B-lijst",
+    "takenlijsten-cache: elke gebruiker ziet alleen zijn eigen lijsten",
+  );
+  // Een uitgebrachte app-versie leest alleen `lijstjes:queue:`.
+  assert(
+    loadQueue("userA", mem).length === 0 &&
+      loadTaskQueue("userA", mem)[0]?.type === "todo_list.create",
+    "oude client: takenlijst-operaties staan in de taakwachtrij, nooit in de lijstenwachtrij",
+  );
+
+  const faux = makeFauxClient();
+  const result = await flushOutbox("userA", client(faux.backend), mem, {
+    queue: "tasks",
+  });
+  assert(result.ok, "A's takenlijst-operaties zijn verstuurd");
+  assert(
+    faux.calls.length === 1 &&
+      faux.calls[0]!.table === "todo_lists" &&
+      (faux.calls[0]!.row as { owner_id?: string }).owner_id === "userA" &&
+      !JSON.stringify(faux.calls).includes("LB"),
+    "todo_list.create gaat naar `todo_lists` met owner_id van A, zonder B",
+  );
+  assert(
+    loadTaskQueue("userB", mem).length === 1,
+    "B's taakwachtrij blijft onaangetast na A's flush",
+  );
+
+  // Verwijderen: altijd op id én eigenaar, nooit een bulk-wipe.
+  saveTaskQueue(
+    "userA",
+    [entry({ type: "todo_list.delete", todoListId: "LA" })],
+    mem,
+  );
+  const del = makeFauxClient();
+  await flushOutbox("userA", client(del.backend), mem, { queue: "tasks" });
+  const deleteCall = del.calls.find((c) => c.op === "delete");
+  assert(
+    deleteCall !== undefined &&
+      deleteCall.table === "todo_lists" &&
+      deleteCall.filters.some(([k, v]) => k === "id" && v === "LA") &&
+      deleteCall.filters.some(([k, v]) => k === "owner_id" && v === "userA"),
+    "todo_list.delete: id-filter én owner_id (geen bulk-wipe)",
+  );
+
+  const pull = makeFauxClient({ selectData: [] });
+  await pullTodoListsFromServer("userA", client(pull.backend));
+  assert(
+    pull.calls[0]!.table === "todo_lists" &&
+      pull.calls[0]!.filters.some(
+        ([k, v]) => k === "owner_id" && v === "userA",
+      ),
+    "takenlijsten-pull filtert expliciet op owner_id",
+  );
+
+  clearUserData("userA", mem);
+  assert(
+    loadTodoLists("userA", mem) === null &&
+      loadTodoLists("userB", mem)?.[0]?.title === "B-lijst",
+    "clearUserData wist A's takenlijsten, B's blijven staan",
+  );
+}
+
+async function testTodoListsTableMissing(): Promise<void> {
+  const mem = memoryStorage();
+  saveQueue(
+    "userA",
+    [entry({ type: "list.create", listId: "L1", title: "x" })],
+    mem,
+  );
+  saveTaskQueue(
+    "userA",
+    [entry({ type: "todo_list.create", todoList: todoList("T", "t") })],
+    mem,
+  );
+  const faux = makeFauxClient({
+    errorFor: (call) =>
+      call.table === "todo_lists"
+        ? { code: "PGRST205", message: "Could not find the table" }
+        : null,
+  });
+
+  const lists = await flushOutbox("userA", client(faux.backend), mem);
+  const tasks = await flushOutbox("userA", client(faux.backend), mem, {
+    queue: "tasks",
+  });
+
+  assert(
+    lists.ok && loadQueue("userA", mem).length === 0,
+    "zonder todo_lists-tabel: de lijsten synchroniseren gewoon",
+  );
+  const waiting = loadTaskQueue("userA", mem)[0];
+  assert(
+    tasks.ok &&
+      tasks.missingTable &&
+      tasks.error === null &&
+      waiting !== undefined &&
+      waiting.attempts === 0 &&
+      !isParked(waiting),
+    "zonder todo_lists-tabel: takenlijst-operaties wachten ongemarkeerd",
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Runner
 // ---------------------------------------------------------------------------
 
@@ -1396,6 +1532,8 @@ async function main(): Promise<void> {
   await testParkPermanentErrors();
   await testTaskIsolation();
   await testTasksTableMissing();
+  await testTodoListIsolation();
+  await testTodoListsTableMissing();
   testExactTitleMatch();
 
   console.log(
