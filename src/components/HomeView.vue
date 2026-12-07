@@ -213,7 +213,9 @@ const ghostStyle = computed(() =>
         class="flex items-start justify-between gap-4"
         data-testid="title-row"
       >
-        <div class="flex min-w-0 items-center gap-3">
+        <!-- Op een heel smal scherm (< 360px) zakt de sectieknop onder de
+             titel, in plaats van de titel af te kappen. -->
+        <div class="flex min-w-0 flex-wrap items-center gap-x-3">
           <!-- Ruimte onder het h1 houdt de descender van de 'j' heel (§8.10). -->
           <h1
             class="min-w-0 overflow-hidden pb-[9px] text-ellipsis whitespace-nowrap"

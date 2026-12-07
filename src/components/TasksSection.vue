@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 
 import { useArmedConfirm } from "../composables/useArmedConfirm";
 import { useTaskDay } from "../composables/useTaskDay";
@@ -56,6 +63,16 @@ onMounted(() => {
 });
 
 const dayLabel = computed(() => formatDayLabel(shownDate.value, today.value));
+const dayLabelEl = ref<HTMLElement | null>(null);
+
+/**
+ * `< Vandaag` verdwijnt zodra vandaag getoond wordt: de focus gaat dan naar
+ * de dagkop, anders valt hij terug op `<body>`.
+ */
+function onToday(): void {
+  goToday();
+  void nextTick(() => dayLabelEl.value?.focus());
+}
 
 /** Welk toevoegveld open is; hooguit één tegelijk. */
 const adding = ref<"day" | "unassigned" | null>(null);
@@ -133,7 +150,7 @@ const showDayEmpty = computed(
         variant="text-muted"
         data-testid="day-today"
         aria-label="Terug naar vandaag"
-        @click="goToday"
+        @click="onToday"
       >
         <template #icon>
           <svg class="w-[21px] stroke-2" viewBox="0 0 24 24" aria-hidden="true">
@@ -153,6 +170,8 @@ const showDayEmpty = computed(
       </UiIconButton>
       <h2
         id="task-day-label"
+        ref="dayLabelEl"
+        tabindex="-1"
         class="min-w-0 flex-1 text-center text-lg font-bold"
         data-testid="day-label"
         aria-live="polite"

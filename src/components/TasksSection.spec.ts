@@ -113,6 +113,11 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     await today().trigger("click");
     expect(w.get("[data-testid=day-label]").text()).toBe("ma 7 dec");
     expect(today().exists()).toBe(false);
+    // De knop verdwijnt; de focus gaat naar de dagkop, niet naar <body>.
+    await nextTick();
+    expect(document.activeElement).toBe(
+      w.get("[data-testid=day-label]").element,
+    );
   });
 
   it("de dagkop: pijlen aan de randen, de datum ertussen", () => {
