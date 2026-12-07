@@ -237,6 +237,35 @@ describe("TasksSection — taakdetail (LST-0042)", () => {
     expect(dialog(w).exists()).toBe(false);
   });
 
+  it("een taak die weer opduikt opent het venster niet vanzelf", async () => {
+    // Een echte browser vuurt het `close`-event van de dialoog pas ná het
+    // unmounten af: dan meldt de dialoog niets meer aan de sectie.
+    const proto = HTMLDialogElement.prototype;
+    const syncClose = proto.close;
+    proto.close = function (this: HTMLDialogElement) {
+      if (!this.hasAttribute("open")) return;
+      this.removeAttribute("open");
+      setTimeout(() => this.dispatchEvent(new Event("close")), 0);
+    };
+    try {
+      const a = task({ id: "a", plannedDate: TODAY });
+      mocks.tasks.value = [a];
+      const w = mountSection();
+      await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+      expect(dialog(w).exists()).toBe(true);
+
+      mocks.tasks.value = [];
+      await nextTick();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      mocks.tasks.value = [a];
+      await nextTick();
+      expect(w.find("[data-task-id=a]").exists()).toBe(true);
+      expect(dialog(w).exists()).toBe(false);
+    } finally {
+      proto.close = syncClose;
+    }
+  });
+
   it("opslaan met een andere naam laat het venster sluiten en de rij bijwerken via updateTask", async () => {
     mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
     mocks.updateTask.mockReturnValue({ ok: true, id: "a" });

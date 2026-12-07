@@ -8,7 +8,8 @@ import UiIconButton from "./UiIconButton.vue";
 /**
  * Modale dialoog op de native `<dialog>` met `showModal()` (GitHub-issue #18):
  * de browser vangt de focus, legt de rest van de pagina inert en tekent de
- * `::backdrop`. Voor het nieuwe-lijstjedialoog en de verwijderbevestiging.
+ * `::backdrop`. Voor het nieuwe-lijstjedialoog, de verwijderbevestiging en het
+ * taakdetail (LST-0042).
  *
  * - `v-model:open` opent en sluit. ESC, de Android-terugknop (§8.13), de
  *   sluitknop (`closable`) en een klik buiten de dialoog zetten `open` op

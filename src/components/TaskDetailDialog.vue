@@ -56,7 +56,7 @@ function onCancel(): void {
 
 function onSubmit(): void {
   const patch: TaskPatch = {};
-  if (name.value !== initial.name) patch.name = name.value;
+  if (name.value.trim() !== initial.name) patch.name = name.value;
   const text = description.value.trim() || null;
   if (text !== initial.description) patch.description = text;
   if ((plannedDate.value || null) !== initial.plannedDate) {
@@ -87,16 +87,17 @@ function onSubmit(): void {
           v-model="name"
           variant="underline"
           type="text"
+          class="font-normal"
           data-testid="detail-name"
           :maxlength="TASK_NAME_MAX"
           autocomplete="off"
           autofocus
-          :aria-invalid="error ? 'true' : 'false'"
         />
       </UiField>
       <UiField label="Beschrijving" tone="muted">
         <UiTextarea
           v-model="description"
+          class="font-normal"
           data-testid="detail-description"
           rows="3"
           :maxlength="TASK_DESCRIPTION_MAX"
@@ -107,6 +108,7 @@ function onSubmit(): void {
           v-model="plannedDate"
           variant="underline"
           type="date"
+          class="font-normal"
           data-testid="detail-date"
         />
       </UiField>
@@ -114,6 +116,7 @@ function onSubmit(): void {
         <UiSelect
           v-model="todoListId"
           :options="listOptions"
+          class="font-normal"
           data-testid="detail-list"
         />
       </UiField>

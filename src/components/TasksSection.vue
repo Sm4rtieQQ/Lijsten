@@ -87,6 +87,12 @@ const openTask = computed(
     ) ?? null,
 );
 
+// Is de taak weg, dan is het venster gesloten: het id mag niet blijven staan,
+// anders opent het venster vanzelf zodra de taak terugkomt.
+watch(openTask, (task) => {
+  if (!task) openTaskId.value = null;
+});
+
 /** Welk toevoegveld open is; hooguit één tegelijk. */
 const adding = ref<"day" | "unassigned" | null>(null);
 const addOpen = (which: "day" | "unassigned") => adding.value === which;

@@ -188,6 +188,14 @@ describe("TaskDetailDialog — opslaan", () => {
     expect(wrapper!.emitted("close")).toHaveLength(1);
   });
 
+  it("een naam die alleen in spaties verschilt is geen wijziging", async () => {
+    mountDialog();
+    await name().setValue("  Tandarts bellen ");
+    await submit();
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+    expect(wrapper!.emitted("close")).toHaveLength(1);
+  });
+
   it("zonder wijziging sluit hij zonder updateTask", async () => {
     mountDialog();
     await submit();
@@ -273,7 +281,8 @@ describe("TaskDetailDialog — opslaan", () => {
     expect(alert.text()).toBe("Geef de taak een naam.");
     expect(wrapper!.emitted("close")).toBeUndefined();
     expect(wrapper!.get("dialog").attributes("open")).toBeDefined();
-    expect(name().attributes("aria-invalid")).toBe("true");
+    // De melding kan ook over de datum of lijst gaan: niet de naam aanwijzen.
+    expect(name().attributes("aria-invalid")).toBeUndefined();
   });
 
   it("de melding verdwijnt zodra de gebruiker verder typt", async () => {
