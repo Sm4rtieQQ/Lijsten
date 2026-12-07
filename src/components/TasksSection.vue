@@ -144,11 +144,13 @@ const showDayEmpty = computed(
     <!-- `< Vandaag` staat waar `< Alle lijstjes` op een lijstpagina staat:
          zelfde knop, zelfde afstand tot de kop erboven en de inhoud eronder.
          Op vandaag is hij onzichtbaar en onbereikbaar (`inert`), maar houdt
-         hij zijn plek, zodat de pijlen niet onder de vinger verspringen. -->
+         hij zijn plek, zodat de pijlen niet onder de vinger verspringen.
+         Het klikvlak (`::after`) begint pas bij de knop zelf: erboven, tot
+         de sectieknop, is het klikvlak van die knop. -->
     <div class="mb-[25px] flex items-center" data-testid="today-row">
       <UiButton
         variant="text-muted"
-        class="aria-hidden:invisible"
+        class="after:top-0 aria-hidden:invisible"
         data-testid="day-today"
         aria-label="Terug naar vandaag"
         :aria-hidden="isToday ? 'true' : undefined"
