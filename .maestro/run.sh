@@ -60,6 +60,8 @@ record() { # $1 = stap, $2 = resultaat
 
 skip() { # $1 = stap, $2 = reden
   record "$1" "overgeslagen: $2"
+  # Ook als annotatie, zodat een groene run met overgeslagen flows opvalt.
+  echo "::warning::Overgeslagen: $1 ($2)"
 }
 
 # Draai één Maestro-flow. Screenshots komen in $SHOTS/<sectie>/; het JUnit-
@@ -162,13 +164,17 @@ delete_lists() {
 
 urlencode() { jq -rn --arg v "$1" '$v | @uri'; }
 
-# Opruimen, ook na een fout: alle `E2E `-lijsten van het testaccount weg, en
-# geen enkel geheim in de uitvoer die als artifact wordt bewaard.
+# Opruimen, ook na een fout: de lijsten van déze run (een run op een andere
+# ref kan tegelijk met hetzelfde testaccount werken), plus `E2E `-lijsten ouder
+# dan een dag die een afgebroken run liet staan. En geen enkel geheim in de
+# uitvoer die als artifact wordt bewaard.
 # shellcheck disable=SC2329 # aangeroepen via de EXIT-trap
 finish() {
   local code=$?
   if [ "$HAS_LOGIN" = true ]; then
-    delete_lists "like.$(urlencode 'E2E ')*" || echo "::warning::Opruimen van de E2E-lijsten mislukte."
+    delete_lists "like.$(urlencode "E2E $RUN_ID")*" || echo "::warning::Opruimen van de E2E-lijsten van deze run mislukte."
+    delete_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
+      echo "::warning::Opruimen van oude E2E-lijsten mislukte."
   fi
   local secret
   for secret in "${SECRETS[@]}"; do

@@ -162,7 +162,7 @@ Zorg dat je ingelogd bent en minstens één lijst met een paar items hebt.
 
 **Automatisch (mappen `03-navigatie` en `03-sync-slepen`):** alle vijf terugknop-gevallen,
 terugkeren na het startscherm en na een koude start, een lijst die via de API "elders" is
-verwijderd, swipe omlaag boven en onder de drempel (overzicht en lijst), de ingeklapte pill
+verwijderd, swipe omlaag voorbij de drempel (overzicht en lijst) en onder de drempel (overzicht), de ingeklapte pill
 aantikken (beoordelen op de screenshot) en slepen aan het handvat (lijst en item). **Handmatig:**
 het gevoel van de gebaren halverwege (indicator en zwevende kopie volgen de vinger); Maestro legt
 alleen vóór en na het loslaten vast.

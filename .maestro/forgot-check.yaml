@@ -10,8 +10,9 @@ name: "§2 Wachtwoord vergeten (melding)"
     visible: "(?s)(Als dit e-mailadres bekend is|Er zijn te veel verzoeken verstuurd).*"
     timeout: 30000
 - runFlow: common/no-raw-error.yaml
-- tapOn: ".*@.*"
+# Het ingevulde adres (niet de placeholder jij@voorbeeld.nl).
+- tapOn: "(?!jij@voorbeeld\\.nl$).*@.*"
 - eraseText: 120
 - runFlow: common/close-keyboard.yaml
-- assertNotVisible: ".*@.*"
+- assertNotVisible: "(?!jij@voorbeeld\\.nl$).*@.*"
 - takeScreenshot: herstelmail-01-melding

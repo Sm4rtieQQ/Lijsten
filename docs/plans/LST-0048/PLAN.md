@@ -53,8 +53,7 @@ Scope: automate `docs/device-tests.md` §0 and §2–§4 (Android part) on an em
   and could pass a layout that breaks on a real phone. Fallback if 35 boots unreliably on the
   runner: 34.
 - Runner options: `disable-animations: true`, `emulator-options: -no-window -gpu
-swiftshader_indirect -noaudio -no-boot-anim -camera-back none`, `ram-size: 4096M`,
-  `heap-size: 576M`. KVM via the udev step (without it the emulator is unusably slow).
+swiftshader_indirect -noaudio -no-boot-anim -camera-back none`, `ram-size: 4096M`. KVM via the udev step (without it the emulator is unusably slow).
 - **Notch:** `adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall`,
   then `adb shell cmd overlay list | grep cutout` in the log and a home-screen screenshot
   `00-device/cutout.png` proving the cutout is drawn.
@@ -168,8 +167,11 @@ though the workflow has no PR trigger.
 
 ## 9. Gates and proof
 
-- actionlint 1.7.12 **with shellcheck** on a scratch copy (podman); `shellcheck .maestro/run.sh`;
-  `npm run format:check` (YAML/MD are Prettier-formatted).
+- Local: actionlint 1.7.12 **with shellcheck** on a scratch copy (podman), `shellcheck
+.maestro/run.sh`, Prettier on the new YAML/MD files, `npm run format:check`. In CI the
+  workflow shellchecks `run.sh` before the build; the PR-time actionlint job does not see
+  `.maestro/`, and `format:check`'s globs do not cover `.maestro/` or `docs/` (both unchanged
+  here: `package.json` is out of scope).
 - `/core-skills:review-branch`.
 - Real proof: a green `workflow_dispatch` run on the pushed branch, then on `development` after
   merge. Time budget: build ~6 min, emulator ~1 min (snapshot) / ~3 min (cold), flows ~8 min.
