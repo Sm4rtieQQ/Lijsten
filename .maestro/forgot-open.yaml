@@ -27,4 +27,6 @@ name: "§2 Wachtwoord vergeten (voorbereiding)"
 - extendedWaitUntil:
     visible: "Wachtwoord vergeten\\?"
     timeout: 30000
-- tapOn: "jij@voorbeeld.nl"
+- tapOn:
+    text: "E-mailadres"
+    index: 1

@@ -1,7 +1,7 @@
 # Voeg in de open lijst één item toe (nieuwe items komen bovenaan).
 appId: com.lijstjes.app.debug
 ---
-- tapOn: "Wat wil je onthouden\\?"
+- tapOn: "Nieuw item toevoegen"
 - inputText: ${ITEM}
 - pressKey: Enter
 - runFlow: close-keyboard.yaml
