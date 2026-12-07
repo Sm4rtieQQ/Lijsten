@@ -124,6 +124,27 @@ const showDayEmpty = computed(
 
 <template>
   <section aria-label="Taken">
+    <!-- `< Vandaag` staat boven de dagkop, zoals `< Alle lijstjes` boven de
+         titel van een lijst. Alleen op een andere dag; de rij houdt zijn
+         hoogte, zodat de pijlen niet onder de vinger verspringen. -->
+    <div class="flex min-h-touch items-center" data-testid="today-row">
+      <UiButton
+        v-if="!isToday"
+        variant="text-muted"
+        data-testid="day-today"
+        aria-label="Terug naar vandaag"
+        @click="goToday"
+      >
+        <template #icon>
+          <svg class="w-[21px] stroke-2" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </template>
+        Vandaag
+      </UiButton>
+    </div>
+
+    <!-- Dagkop over de volle breedte: pijlen aan de randen, datum ertussen. -->
     <div class="mb-4 flex items-center gap-2" data-testid="day-header">
       <UiIconButton label="Vorige dag" @click="goPrev">
         <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
@@ -132,7 +153,7 @@ const showDayEmpty = computed(
       </UiIconButton>
       <h2
         id="task-day-label"
-        class="min-w-[124px] text-center text-lg font-bold"
+        class="min-w-0 flex-1 text-center text-lg font-bold"
         data-testid="day-label"
         aria-live="polite"
       >
@@ -143,16 +164,6 @@ const showDayEmpty = computed(
           <path d="m9 18 6-6-6-6" />
         </svg>
       </UiIconButton>
-      <UiButton
-        variant="secondary"
-        size="sm"
-        class="ml-auto px-4"
-        data-testid="day-today"
-        :disabled="isToday"
-        @click="goToday"
-      >
-        Vandaag
-      </UiButton>
     </div>
 
     <ul

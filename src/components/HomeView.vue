@@ -10,12 +10,12 @@ import { useLists } from "../composables/useLists";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
-import SectionSwitch from "./SectionSwitch.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import TasksSection from "./TasksSection.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiInput from "./ui/UiInput.vue";
+import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import type { List } from "../types/app";
@@ -40,11 +40,14 @@ const newListOpen = ref(false);
 const deleteTarget = ref<List | null>(null);
 const tasksSection = ref<InstanceType<typeof TasksSection> | null>(null);
 
-/** De sectieschakelaar (LST-0041); wisselen sluit het accountmenu niet. */
-const section = computed({
-  get: () => activeSection.value,
-  set: (value) => setActiveSection(value),
-});
+/**
+ * Wisselen tussen Lijstjes en Taken (LST-0041): een knop naast de titel in
+ * de stijl van `< Alle lijstjes`, die naar de andere sectie wijst.
+ */
+const onTasks = computed(() => activeSection.value === "tasks");
+function toggleSection(): void {
+  setActiveSection(onTasks.value ? "lists" : "tasks");
+}
 
 function onDocumentClick(event: MouseEvent): void {
   if (accountRef.value && !accountRef.value.contains(event.target as Node)) {
@@ -203,18 +206,39 @@ const ghostStyle = computed(() =>
 <template>
   <section class="animate-fade">
     <header class="mb-9">
-      <!-- De titel deelt zijn rij alleen met de accountknop; de pill staat in
-           de rij van het kopje eronder, zodat de titel nooit smaller wordt (§7.4). -->
+      <!-- De titel deelt zijn rij met de sectieknop en de accountknop; de
+           pill staat in de rij van de streep eronder, zodat een uitklappende
+           pill de titel nooit smaller maakt (§7.4). -->
       <div
         class="flex items-start justify-between gap-4"
         data-testid="title-row"
       >
-        <!-- Ruimte onder het h1 houdt de descender van de 'j' heel (§8.10). -->
-        <h1
-          class="min-w-0 overflow-hidden pb-[9px] text-ellipsis whitespace-nowrap"
-        >
-          Mijn lijstjes
-        </h1>
+        <div class="flex min-w-0 items-center gap-3">
+          <!-- Ruimte onder het h1 houdt de descender van de 'j' heel (§8.10). -->
+          <h1
+            class="min-w-0 overflow-hidden pb-[9px] text-ellipsis whitespace-nowrap"
+          >
+            {{ onTasks ? "Mijn taken" : "Mijn lijstjes" }}
+          </h1>
+          <UiButton
+            variant="text-muted"
+            class="flex-none"
+            data-testid="section-toggle"
+            :aria-label="onTasks ? 'Naar Lijstjes' : 'Naar Taken'"
+            @click="toggleSection"
+          >
+            {{ onTasks ? "lijstjes" : "taken" }}
+            <template #trailing>
+              <svg
+                class="w-[21px] stroke-2"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </template>
+          </UiButton>
+        </div>
         <div ref="accountRef" class="relative flex items-center gap-[14px]">
           <UiIconButton
             ref="accountButtonRef"
@@ -272,35 +296,25 @@ const ghostStyle = computed(() =>
           </div>
         </div>
       </div>
-      <!-- De schakelaar staat waar het kopje OVERZICHT stond; de pill houdt
-           zijn plek rechts in deze rij (§7.4, LST-0041). -->
+      <!-- De oranje streep van de lijstpagina staat waar het kopje
+           OVERZICHT stond; de pill houdt zijn plek rechts (§7.4, LST-0041). -->
       <div
         class="flex items-center justify-between gap-4"
-        data-testid="switch-row"
+        data-testid="rule-row"
       >
-        <SectionSwitch v-model="section" />
+        <UiAccentLine data-testid="home-rule" />
         <SyncIndicator />
       </div>
     </header>
 
-    <div
-      v-show="activeSection === 'tasks'"
-      id="section-panel-tasks"
-      role="tabpanel"
-      aria-labelledby="section-tab-tasks"
-    >
+    <div v-show="activeSection === 'tasks'" id="section-panel-tasks">
       <TasksSection
         ref="tasksSection"
         :active="activeSection === 'tasks' && !activeListId"
       />
     </div>
 
-    <div
-      v-show="activeSection === 'lists'"
-      id="section-panel-lists"
-      role="tabpanel"
-      aria-labelledby="section-tab-lists"
-    >
+    <div v-show="activeSection === 'lists'" id="section-panel-lists">
       <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
         <ListCard
           v-for="list in lists"

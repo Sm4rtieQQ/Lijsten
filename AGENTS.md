@@ -94,14 +94,13 @@ Lijsten/
 │   │   ├── AuthCard.vue          # Gedeelde kaart van de auth-schermen
 │   │   ├── PasswordInput.vue     # Wachtwoordveld met oog-toggle
 │   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, prullenbak)
-│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiDialog, UiEyebrow
+│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiDialog, UiEyebrow, UiAccentLine
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
 │   │   ├── LoginView.vue         # Inloggen + knop Registreren
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
 │   │   ├── VerifyEmailView.vue   # Wacht op e-mailverificatie + nieuwe link opvragen
 │   │   ├── ResetPasswordView.vue # Nieuw wachtwoord na herstel-link
-│   │   ├── HomeView.vue          # Beginscherm: schakelaar Lijstjes | Taken, lijstoverzicht + accountmenu
-│   │   ├── SectionSwitch.vue     # Schakelaar [ Lijstjes | Taken ] (tabs, LST-0041)
+│   │   ├── HomeView.vue          # Beginscherm: titel + sectieknop (Lijstjes/Taken), lijstoverzicht + accountmenu
 │   │   ├── TasksSection.vue      # Taken: dagkop, dag, Niet ingepland, toevoegen (LST-0041)
 │   │   ├── TaskRow.vue           # Taak-rij: vinkje, naam (meldt `open`), meta, twee-staps verwijderen
 │   │   ├── TaskAddRow.vue        # `+ Taak toevoegen` met veld
@@ -233,7 +232,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.4 Sync-indicator (vereist)
 
-De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagina** en is bewust **compact**: een kleine pill, geen blok (tekst `text-xs`, 12px: de status- en tijdtekst zijn in LST-0031 van 8/7px naar 12px gegaan, besluit van Martin). Zij staat in zowel het **overzicht** (`HomeView.vue`, rechts in de rij van de schakelaar `[ Lijstjes | Taken ]`, die **onder** de titel staat; vóór LST-0041 was dat het kopje `OVERZICHT`) als de **detailweergave** (`ListDetailView.vue`, rechts in de rij van de terugknop 'Alle lijstjes', die **onder** de titel staat). Op beide schermen staat de pill bewust **niet** naast de titel: de titelrij bevat alleen de titel (en op het overzicht de accountknop), zodat een uitklappende pill de titel nooit smaller maakt of het einde ervan afdekt (#46, #50).
+De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagina** en is bewust **compact**: een kleine pill, geen blok (tekst `text-xs`, 12px: de status- en tijdtekst zijn in LST-0031 van 8/7px naar 12px gegaan, besluit van Martin). Zij staat in zowel het **overzicht** (`HomeView.vue`, rechts in de rij van de oranje streep (`UiAccentLine`), die **onder** de titel staat; vóór LST-0041 stond daar het kopje `OVERZICHT`) als de **detailweergave** (`ListDetailView.vue`, rechts in de rij van de terugknop 'Alle lijstjes', die **onder** de titel staat). Op beide schermen staat de pill bewust **niet** naast de titel: de titelrij bevat alleen de titel (en op het overzicht de sectieknop en de accountknop), zodat een uitklappende pill de titel nooit smaller maakt of het einde ervan afdekt (#46, #50).
 
 - **Bezig (`syncing`) → alleen een spinner.** Geen tekst, geen kleur, geen tijd. De pill is dan niet klikbaar.
 - **Idle (`synced`) → groen**: groene dot + `Gesynchroniseerd`, met het tijdstip van de laatste succesvolle sync er naast.
@@ -361,7 +360,7 @@ Het accountmenu (`HomeView.vue`) heeft deze **volgorde**, exact:
 
 ### 8.10 Overzichtspagina — titel
 
-- De titel `Mijn Lijstjes` mag niet worden afgeknapt: de **onderkant van de 'j' moet zichtbaar blijven**. Een regelhoogte van 1 snijt de descender weg, dus `h1` heeft in de base-laag van `main.css` `line-height: 1.12` en de titel in `HomeView.vue` een `pb-[9px]`.
+- De titel `Mijn lijstjes` (op Taken: `Mijn taken`, LST-0041) mag niet worden afgeknapt: de **onderkant van de 'j' moet zichtbaar blijven**. Een regelhoogte van 1 snijt de descender weg, dus `h1` heeft in de base-laag van `main.css` `line-height: 1.12` en de titel in `HomeView.vue` een `pb-[9px]`.
 - Geldt ook op mobiele schermen (de breakpoint verkleint de `font-size`, maar de regel blijft).
 
 ### 8.11 Deep link en wachtwoord herstellen
@@ -436,7 +435,8 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 
 ### 8.18 Taken-sectie: dag en Niet ingepland (LST-0041)
 
-- **Indeling** (research 05 §3): onder de titel de schakelaar `[ Lijstjes | Taken ]` met rechts de pill. Taken toont één dag: `<  ma 7 dec  >  [Vandaag]`, de taken van die dag, `+ Taak toevoegen`, en daaronder altijd `NIET INGEPLAND (n)` met een eigen `+ Taak toevoegen`. Taken opent op vandaag; `Vandaag` is uitgeschakeld zolang vandaag getoond wordt.
+- **Indeling** (research 05 §3, design check Martin 2026-12-07): de titel volgt de sectie (`Mijn lijstjes` / `Mijn taken`). Naast de titel staat een knop in de stijl van `< Alle lijstjes` (`UiButton` `text-muted`), met de chevron erachter, die naar de andere sectie wijst: `taken >` op Lijstjes, `lijstjes >` op Taken (`aria-label` `Naar Taken` / `Naar Lijstjes`). Het is een knop, geen link: hij wisselt state, geen URL. Onder de titel de oranje streep (`UiAccentLine`, dezelfde als op de lijstpagina) met rechts de pill.
+- **Taken** toont één dag. Bovenaan een rij met `< Vandaag` (zelfde stijl), alleen zichtbaar op een andere dag dan vandaag; de rij houdt zijn hoogte, zodat de pijlen eronder niet verspringen. Daaronder de dagkop over de volle breedte: `<` en `>` aan de randen, de datum ertussen. Dan de taken van die dag, `+ Taak toevoegen`, en altijd `NIET INGEPLAND (n)` met een eigen `+ Taak toevoegen`. Taken opent op vandaag.
 - **Toestand** in `useTaskDay` (niet gedeeld, geen DOM): de getoonde dag, `dayTasks` (`tasksForDay(…, today)` plus een geladen oudere dag), `unassigned`, en het laden van oudere dagen. Na middernacht schuift de getoonde dag mee als hij vandaag was; een andere dag blijft staan. `TasksSection` start de klok van `useToday` (§8.17).
 - **Rijen** (`TaskRow`): vinkje (`UiCheck`), naam, en een klein meta-tekstje: `was: vr 4 dec` bij een doorgerolde taak (`data-rolled-over`), het tijdstip van afronden (`14:02`) bij een afgeronde (`data-done`). De volgorde is alleen `position`: een afgeronde taak zakt niet. Tikken op de naam meldt `open` (`open-task` vanuit de sectie); het detailvenster volgt in LST-0042. Het slot `handle` is voor het sleephandvat (LST-0043).
 - **Toevoegen** gaat naar de getoonde dag of, vanuit het eigen veld, naar Niet ingepland, achteraan het blok (`addTask` zonder `position`). Een verleden dag heeft geen toevoegrij (`canAddToShownDay`): een open taak met die datum zou meteen in Niet ingepland belanden. Er is hooguit één veld open; Enter laat het open voor de volgende taak, Esc sluit. Een geweigerde naam toont de NL-melding van `addTask` (`role="alert"`).

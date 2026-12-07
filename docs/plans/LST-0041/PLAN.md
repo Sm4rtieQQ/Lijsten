@@ -92,3 +92,13 @@ All nine recommendations below were accepted. Points 1, 2, 5 and 6 are visual/pr
 ## Out of scope
 
 Detail dialog and editing (LST-0042), drag and reorder (LST-0043), AGENTS/CHANGELOG release notes beyond the §8.13 and §4 lines this branch changes (LST-0045/release issue), `CACHE_VERSION`.
+
+## Design check (Martin, 2026-12-07)
+
+The first build (segmented switch, `Vandaag` button at the right of the day header) came back with changes:
+
+1. No switch. The title follows the section (`Mijn lijstjes` / `Mijn taken`). Next to it, a button styled like `< Alle lijstjes` with the chevron after the text points to the other section: `taken >` or `lijstjes >`. Where `OVERZICHT` was, the orange line of the list page (now the `UiAccentLine` primitive, shared with the list page and the splash) with the pill at the right. The tablist semantics are gone.
+2. The day header spans the full width: arrows at the edges, the date centred. `Vandaag` becomes a `< Vandaag` link in the same style, in its own row above the day header. It is hidden while today is shown (commander), and the row keeps its height, so the arrows don't move under the finger.
+3. Approved as built: done tasks keep their place, the empty-state texts, the order, the back order and the storage shape.
+
+Open item for Martin: the `< Vandaag` placement.

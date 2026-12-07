@@ -91,21 +91,38 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     expect(mocks.stopClock).toHaveBeenCalledTimes(1);
   });
 
-  it("toont vandaag; 'Vandaag' is uitgeschakeld zolang vandaag getoond wordt", async () => {
+  it("toont vandaag; '< Vandaag' alleen op een andere dag, in een eigen rij boven de dagkop", async () => {
     const w = mountSection();
+    const today = () => w.find("[data-testid=day-today]");
     expect(w.get("[data-testid=day-label]").text()).toBe("ma 7 dec");
-    const todayButton = w.get("[data-testid=day-today]");
-    expect(todayButton.attributes("disabled")).toBeDefined();
+    expect(today().exists()).toBe(false);
+    // De rij blijft staan, zodat de dagkop niet verspringt.
+    expect(w.find("[data-testid=today-row]").exists()).toBe(true);
 
     await w.get('button[aria-label="Vorige dag"]').trigger("click");
     expect(w.get("[data-testid=day-label]").text()).toBe("zo 6 dec");
-    expect(todayButton.attributes("disabled")).toBeUndefined();
+    expect(today().text()).toBe("Vandaag");
+    expect(today().attributes("aria-label")).toBe("Terug naar vandaag");
+    expect(
+      w.get("[data-testid=today-row]").find("[data-testid=day-today]").exists(),
+    ).toBe(true);
 
     await w.get('button[aria-label="Volgende dag"]').trigger("click");
     await w.get('button[aria-label="Volgende dag"]').trigger("click");
     expect(w.get("[data-testid=day-label]").text()).toBe("di 8 dec");
-    await todayButton.trigger("click");
+    await today().trigger("click");
     expect(w.get("[data-testid=day-label]").text()).toBe("ma 7 dec");
+    expect(today().exists()).toBe(false);
+  });
+
+  it("de dagkop: pijlen aan de randen, de datum ertussen", () => {
+    const w = mountSection();
+    const header = w.get("[data-testid=day-header]");
+    const children = header.element.children;
+    expect(children[0]?.getAttribute("aria-label")).toBe("Vorige dag");
+    expect(children[1]?.getAttribute("data-testid")).toBe("day-label");
+    expect(children[2]?.getAttribute("aria-label")).toBe("Volgende dag");
+    expect(children).toHaveLength(3);
   });
 });
 
