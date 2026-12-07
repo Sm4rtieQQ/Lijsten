@@ -282,6 +282,7 @@ describe("HomeView — tijdelijke brug naar de eerste takenlijst (LST-0050 → L
   beforeEach(() => {
     AUTH.user.value = { email: "piet@voorbeeld.nl" } as unknown as User;
     L.activeSection.value = "tasks";
+    TODO.todoListsKnown.value = true;
     todoListMocks.createTodoList.mockReset().mockImplementation((title) => {
       TODO.todoLists.value = [todoList("NEW", title)];
       return { ok: true, id: "NEW" };
@@ -293,6 +294,15 @@ describe("HomeView — tijdelijke brug naar de eerste takenlijst (LST-0050 → L
     L.activeSection.value = "lists";
     AUTH.user.value = null;
     TODO.todoLists.value = [];
+    TODO.todoListsKnown.value = false;
+  });
+
+  it("zolang de lijsten niet bekend zijn (leeg apparaat, nog geen sync): geen maak-knop", () => {
+    TODO.todoListsKnown.value = false;
+    wrapper = mount(HomeView);
+    const empty = wrapper.get("[data-testid=todo-lists-empty]");
+    expect(empty.text()).toBe("Takenlijsten ophalen…");
+    expect(empty.find("button").exists()).toBe(false);
   });
 
   it("zonder takenlijst: 'Nog geen takenlijst.' en een knop die de lijst 'Taken' maakt", async () => {

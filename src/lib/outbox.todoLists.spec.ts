@@ -176,6 +176,27 @@ describe("blockKeys/readyEntries — takenlijsten", () => {
   });
 });
 
+describe("todo_list.delete wacht achter een geparkeerde verhuizing", () => {
+  it("houdt de delete vast zolang de verhuizing van een taak uit de lijst geparkeerd is", () => {
+    // T1 verhuisde van A naar B; die update is geparkeerd. Ging de delete van
+    // A nu, dan verwijdert de cascade T1, die op de server nog in A staat.
+    const move = parked(entry({ type: "task.update", task: task("T1", "B") }));
+    const del = entry({
+      type: "todo_list.delete",
+      todoListId: "A",
+      waitForTaskIds: ["T1"],
+    });
+    expect(readyEntries([del], new Set(blockKeys(move)))).toEqual([]);
+    expect(readyEntries([del], new Set())).toEqual([del]);
+  });
+
+  it("een delete zonder waitForTaskIds (oudere wachtrij) wacht alleen op zijn lijst", () => {
+    const move = parked(entry({ type: "task.update", task: task("T1", "B") }));
+    const del = entry({ type: "todo_list.delete", todoListId: "A" });
+    expect(readyEntries([del], new Set(blockKeys(move)))).toEqual([del]);
+  });
+});
+
 describe("pruneQueueForTodoList", () => {
   it("haalt de operaties van de lijst en van zijn taken weg, ook geparkeerde", () => {
     const keep = entry({ type: "task.create", task: task("T2", "B") });

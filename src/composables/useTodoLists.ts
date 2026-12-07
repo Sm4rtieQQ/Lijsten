@@ -1,5 +1,3 @@
-import { ref, type Ref } from "vue";
-
 import { createOutboxEntry, pruneQueueForTodoList } from "../lib/outbox";
 import {
   browserStorage,
@@ -14,6 +12,7 @@ import { normalizeTodoListTitle } from "../lib/taskValidation";
 import { createId, reorderedBy } from "../lib/utils";
 import type { TodoList } from "../types/app";
 import type { TaskOpPayload } from "../types/sync";
+import { todoLists, todoListsKnown } from "./todoListState";
 import { useTasks, type TaskResult } from "./useTasks";
 import {
   getSyncUser,
@@ -35,7 +34,6 @@ import {
  * - Verwijderen haalt ook de taken van de lijst lokaal weg en schrapt hun
  *   wachtende operaties; de server verwijdert ze mee (cascade).
  */
-const todoLists: Ref<TodoList[]> = ref([]);
 let boundUser: string | null = null;
 /** Verhoogd bij elk wisselen van gebruiker: een lopende pull van de vorige telt niet. */
 let bindToken = 0;
@@ -47,7 +45,9 @@ const tasks = useTasks();
 function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
-  todoLists.value = userId ? (loadTodoLists(userId, browserStorage) ?? []) : [];
+  const cached = userId ? loadTodoLists(userId, browserStorage) : null;
+  todoLists.value = cached ?? [];
+  todoListsKnown.value = cached !== null;
 }
 onSyncUserChange(bind);
 // Laadt deze module pas na het binden (lazy import), dan meteen meedoen.
@@ -64,7 +64,9 @@ function enqueue(op: TaskOpPayload): void {
 }
 
 function persist(): void {
-  if (boundUser) saveTodoLists(boundUser, todoLists.value, browserStorage);
+  if (!boundUser) return;
+  saveTodoLists(boundUser, todoLists.value, browserStorage);
+  todoListsKnown.value = true;
 }
 
 // --- Acties ---
@@ -114,14 +116,30 @@ function deleteTodoList(id: string): void {
   const user = boundUser;
   if (!user || !todoLists.value.some((l) => l.id === id)) return;
   const taskIds = tasks.removeTasksOfList(id);
-  saveTaskQueue(
-    user,
-    pruneQueueForTodoList(loadTaskQueue(user, browserStorage), id, taskIds),
-    browserStorage,
+  const queue = pruneQueueForTodoList(
+    loadTaskQueue(user, browserStorage),
+    id,
+    taskIds,
   );
+  saveTaskQueue(user, queue, browserStorage);
   todoLists.value = todoLists.value.filter((l) => l.id !== id);
   persist();
-  enqueue({ type: "todo_list.delete", todoListId: id });
+  // Een wachtende verhuizing uit deze lijst moet eerst aankomen; is hij
+  // geparkeerd, dan wacht de delete (anders neemt de cascade de taak mee).
+  const waitForTaskIds = [
+    ...new Set(
+      queue.flatMap((entry) =>
+        entry.type === "task.create" || entry.type === "task.update"
+          ? [entry.task.id]
+          : [],
+      ),
+    ),
+  ];
+  enqueue({
+    type: "todo_list.delete",
+    todoListId: id,
+    ...(waitForTaskIds.length > 0 ? { waitForTaskIds } : {}),
+  });
 }
 
 /** Nieuwe volgorde van alle takenlijsten (alleen een echte herschikking). */
@@ -149,7 +167,10 @@ async function pullFromServer(): Promise<string | null> {
 
   const result = await pullTodoListsFromServer(user, supabase);
   if (token !== bindToken) return null; // gebruiker gewisseld
-  if (result.missingTable) return null;
+  if (result.missingTable) {
+    todoListsKnown.value = true; // zonder tabel zijn er nog geen lijsten
+    return null;
+  }
   if (result.error) return result.error;
   if (
     mutationCount !== mutationsBefore ||
@@ -159,6 +180,7 @@ async function pullFromServer(): Promise<string | null> {
   }
   todoLists.value = result.data;
   saveTodoLists(user, result.data, browserStorage);
+  todoListsKnown.value = true;
   return null;
 }
 registerPuller(pullFromServer, "tasks");
@@ -166,6 +188,8 @@ registerPuller(pullFromServer, "tasks");
 export function useTodoLists() {
   return {
     todoLists,
+    /** Zijn de lijsten bekend (cache of gelukte pull)? Zie `todoListState`. */
+    todoListsKnown,
     createTodoList,
     renameTodoList,
     deleteTodoList,

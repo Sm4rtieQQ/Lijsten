@@ -51,6 +51,7 @@ import {
   TASK_POSITION_INVALID,
 } from "../lib/taskValidation";
 import { tasksForDay, unassignedTasks } from "../lib/taskSelectors";
+import { todoLists } from "./todoListState";
 import { useTasks } from "./useTasks";
 import { useToday } from "./useToday";
 
@@ -85,8 +86,19 @@ const stored = (id: string, patch: Partial<Task> = {}): Task => ({
 /** Lokaal 7 december 2026, 23:30 (in UTC soms al de 8e). */
 const LATE = new Date(2026, 11, 7, 23, 30);
 
+/** De takenlijsten die `useTodoLists` zou laden (een taak mag alleen daarin). */
+const knownLists = (...ids: string[]): void => {
+  todoLists.value = ids.map((id) => ({
+    id,
+    title: id,
+    createdAt: "2026-12-01T09:00:00.000Z",
+    updatedAt: "2026-12-01T09:00:00.000Z",
+  }));
+};
+
 beforeEach(() => {
   localStorage.clear();
+  knownLists("L1", "L2", "L3");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(LATE);
   mocks.markDirty.mockClear();
@@ -299,8 +311,9 @@ describe("useTasks — volgorde (LST-0039)", () => {
 });
 
 describe("useTasks — takenlijsten (LST-0050)", () => {
-  it("een taak zonder takenlijst wordt geweigerd, zonder iets te versturen", () => {
-    for (const todoListId of ["", "  ", undefined]) {
+  it("een taak zonder (bekende) takenlijst wordt geweigerd, zonder iets te versturen", () => {
+    // "elders-verwijderd": een lijst die dit apparaat niet (meer) kent.
+    for (const todoListId of ["", "  ", undefined, "elders-verwijderd"]) {
       expect(
         T.addTask({ todoListId: todoListId as string, name: "x" }),
       ).toEqual({ ok: false, error: TASK_LIST_REQUIRED });
@@ -363,13 +376,15 @@ describe("useTasks — takenlijsten (LST-0050)", () => {
     expect(T.tasks.value.find((t) => t.id === "A")!.position).toBe(2);
   });
 
-  it("verhuizen zonder geldige lijst wordt geweigerd", () => {
+  it("verhuizen naar een lege of onbekende lijst wordt geweigerd", () => {
     saveTasks(USER, [stored("A")]);
     bind(USER);
-    expect(T.updateTask("A", { todoListId: " " })).toEqual({
-      ok: false,
-      error: TASK_LIST_REQUIRED,
-    });
+    for (const todoListId of [" ", "elders-verwijderd"]) {
+      expect(T.updateTask("A", { todoListId })).toEqual({
+        ok: false,
+        error: TASK_LIST_REQUIRED,
+      });
+    }
     expect(opTypes()).toEqual([]);
   });
 

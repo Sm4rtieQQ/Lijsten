@@ -98,8 +98,8 @@ I won't add migration code for this.
   - to-do list ops block `todo:<id>`, and the reorder blocks `order:todo_lists`;
   - `task.create` and `task.update` also depend on `todo:<task.todoListId>`;
   - `task.reorder` blocks `order:tasks:<todoListId>` and depends on `todo:<todoListId>`.
-- **`pruneQueueForTodoList(queue, listId, taskIds)`** is called when deleting a list. It removes that list's own ops, task ops on the given task ids (the tasks that are **currently** in that list locally), and `task.reorder` for that list. A task that moved out of the list keeps its ops: FIFO already sends its move before the list delete.
-- **Pull:** `pullTodoListsFromServer(userId, client)` selects `id,title,created_at,updated_at` with `eq("owner_id")`, ordered by `position` ascending and then `created_at` descending, like lists. A missing table counts as `missingTable` and is skipped quietly. `TASK_COLUMNS` and `toDomainTask` gain `todo_list_id`.
+- **`pruneQueueForTodoList(queue, listId, taskIds)`** is called when deleting a list. It removes that list's own ops, task ops on the given task ids (the tasks that are **currently** in that list locally), and `task.reorder` for that list. A task that moved out of the list keeps its ops. FIFO sends its move before the list delete, but only while the move isn't parked: a parked op lets the run continue past it. So `todo_list.delete` carries `waitForTaskIds` (tasks with a pending create/update at delete time) and depends on their `task:<id>` keys, which holds it back behind a parked move (branch review).
+- **Pull:** `pullTodoListsFromServer(userId, client)` selects `id,title,position,created_at,updated_at` with `eq("owner_id")`, ordered by `position` ascending and then `created_at` descending, like lists, and sorts the same way on the client (like `selectTasks`). A missing table counts as `missingTable` and is skipped quietly. `TASK_COLUMNS` and `toDomainTask` gain `todo_list_id`.
 
 ### Storage
 
@@ -116,7 +116,7 @@ I won't add migration code for this.
   - Its pull is registered for the `tasks` queue kind.
 - **`useSync.registerPuller`:** a queue kind can now have several pullers, run in registration order. `registerPuller(null, kind)` still clears that kind, so the existing specs keep working. Each puller keeps its own "only with an empty task queue, before and after" guard. Order: tasks, then to-do lists, because `useTodoLists` imports `useTasks`. This is safe either way, since the server cascades.
 - **`useTasks`:**
-  - `NewTask.todoListId` is required. An empty or missing value is rejected with no op, and gives a Dutch message `TASK_LIST_REQUIRED`.
+  - `NewTask.todoListId` is required. A list this device doesn't know (empty, missing, or deleted elsewhere) is rejected with no op, and gives a Dutch message `TASK_LIST_REQUIRED`. The known lists live in a small shared module, `todoListState.ts`, so `useTasks` can read them without a circular import (branch review).
   - The default position is `max(position in that list) + 1`.
   - `TaskPatch.todoListId` moves a task: it goes to the end of the target list (`max + 1` there) and enqueues a `task.update`.
   - `reorderTasks(taskIds)` requires every id to be in one list, and puts that `todoListId` on the op.
@@ -138,6 +138,7 @@ Both filter on `task.todoListId === todoListId` first, and the rest of each rule
 - `HomeView` (Taken section):
   - With at least one to-do list, it renders `<TasksSection :todo-list-id="todoLists[0].id">`.
   - With none, it shows a plain state: `Nog geen takenlijst.` plus a `UiButton` `Takenlijst maken` that calls `createTodoList("Taken")` and so shows that list's day view.
+  - The create button only shows once the lists are known on this device (a cache, or a successful pull); before that it reads `Takenlijsten ophalen…`. Otherwise a fresh device before its first sync would create a second `Taken` (branch review).
   - Both carry a `// Tijdelijk (LST-0051): …` comment. LST-0051 replaces this with the overview and show page.
 - The specs for `TasksSection`, `useTaskDay`, `HomeView` and `TaskRow` are updated to the new signatures. No other visible change; the Maestro flows don't touch Taken.
 

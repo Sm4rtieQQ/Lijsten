@@ -35,10 +35,12 @@ const {
 
 /**
  * Tijdelijk (LST-0051): Taken toont de dagweergave van de eerste takenlijst,
- * of zonder takenlijst een knop die er een maakt. LST-0051 vervangt dit door
- * het takenoverzicht en een eigen pagina per takenlijst.
+ * of zonder takenlijst een knop die er een maakt. Die knop pas als de lijsten
+ * bekend zijn (cache of gelukte pull): op een leeg apparaat vóór de eerste
+ * sync zou hij een tweede `Taken` naast die op de server maken. LST-0051
+ * vervangt dit door het takenoverzicht en een eigen pagina per takenlijst.
  */
-const { todoLists, createTodoList } = useTodoLists();
+const { todoLists, todoListsKnown, createTodoList } = useTodoLists();
 const bridgeTodoListId = computed(() => todoLists.value[0]?.id ?? null);
 
 const accountOpen = ref(false);
@@ -342,10 +344,13 @@ const ghostStyle = computed(() =>
         class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[40px] text-center"
         data-testid="todo-lists-empty"
       >
-        <p class="mb-[14px] text-muted">Nog geen takenlijst.</p>
-        <UiButton variant="text" @click="createTodoList('Taken')">
-          Takenlijst maken
-        </UiButton>
+        <template v-if="todoListsKnown">
+          <p class="mb-[14px] text-muted">Nog geen takenlijst.</p>
+          <UiButton variant="text" @click="createTodoList('Taken')">
+            Takenlijst maken
+          </UiButton>
+        </template>
+        <p v-else class="text-muted">Takenlijsten ophalen…</p>
       </div>
     </div>
 

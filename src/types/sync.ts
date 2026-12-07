@@ -157,6 +157,13 @@ export interface UpdateTodoListOp extends OutboxEntryBase {
 export interface DeleteTodoListOp extends OutboxEntryBase {
   type: "todo_list.delete";
   todoListId: string;
+  /**
+   * Taken met een wachtende create/update op het moment van verwijderen (bv.
+   * een verhuizing uit deze lijst). Is er daarvan een geparkeerd, dan wacht
+   * de delete erachter: anders verwijdert de cascade een taak die op de
+   * server nog in deze lijst staat. Ontbreekt = nergens op wachten.
+   */
+  waitForTaskIds?: string[];
 }
 
 /** Zet `position` van de takenlijsten op hun index (`reorder_todo_lists`). */

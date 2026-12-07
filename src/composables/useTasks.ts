@@ -25,6 +25,7 @@ import {
 } from "../lib/taskValidation";
 import type { Task } from "../types/app";
 import type { OutboxEntry, TaskOpPayload } from "../types/sync";
+import { todoLists } from "./todoListState";
 import { createId } from "../lib/utils";
 import {
   getSyncUser,
@@ -178,9 +179,15 @@ function validDate(value: string | null | undefined): boolean {
   return value === null || value === undefined || isLocalDate(value);
 }
 
-/** Een takenlijst-id: een niet-lege string (de server controleert de rest). */
+/**
+ * Een bestaande takenlijst van deze gebruiker (`todoListState`). Een taak in
+ * een onbekende (bv. elders verwijderde) lijst zou de server blijvend
+ * weigeren (FK/RLS) en geparkeerd worden; dan bestaat hij alleen hier.
+ */
 function validListId(value: unknown): value is string {
-  return typeof value === "string" && value.trim() !== "";
+  return (
+    typeof value === "string" && todoLists.value.some((l) => l.id === value)
+  );
 }
 
 /** Achteraan in lijst `todoListId`: één hoger dan de hoogste positie daar. */

@@ -102,6 +102,26 @@ afterEach(() => {
 });
 
 describe("useTodoLists — per gebruiker (LST-0050)", () => {
+  it("todoListsKnown: alleen met een cache of na een gelukte pull", async () => {
+    bind(USER);
+    expect(L.todoListsKnown.value).toBe(false); // leeg apparaat, nog geen sync
+
+    saveTodoLists(USER, []);
+    bind(USER);
+    expect(L.todoListsKnown.value).toBe(true); // de server had geen lijsten
+
+    localStorage.clear();
+    bind(USER);
+    mocks.supabase = {};
+    mocks.pullTodoListsFromServer.mockResolvedValue({
+      data: [],
+      error: null,
+      missingTable: true,
+    });
+    await todoListPull()();
+    expect(L.todoListsKnown.value).toBe(true);
+  });
+
   it("registreert zijn pull bij de taakwachtrij, ná die van useTasks", () => {
     expect(taskQueuePulls).toHaveLength(2);
   });
@@ -202,6 +222,23 @@ describe("useTodoLists — verwijderen", () => {
       { type: "todo_list.delete", todoListId: "A" },
     ]);
     expect(mocks.markDirty).toHaveBeenCalled();
+  });
+
+  it("de delete wacht op taken met een wachtende create of update (bv. een verhuizing uit de lijst)", () => {
+    saveTodoLists(USER, [list("A"), list("B")]);
+    saveTasks(USER, [task("T2", "B")]);
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.update", task: task("T2", "B") }),
+    ]);
+    bind(USER);
+
+    L.deleteTodoList("A");
+
+    expect(loadTaskQueue(USER).at(-1)).toMatchObject({
+      type: "todo_list.delete",
+      todoListId: "A",
+      waitForTaskIds: ["T2"],
+    });
   });
 
   it("een onbekende lijst verwijderen doet niets", () => {

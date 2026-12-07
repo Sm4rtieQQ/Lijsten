@@ -301,7 +301,9 @@ export function pruneQueueForList(
  * operaties op `taskIds` (de taken die **nu** in die lijst staan), ook
  * geparkeerde. De verwijdering door de gebruiker vervangt ze; de server
  * verwijdert de taken mee (cascade). Een taak die eerder naar een andere lijst
- * verhuisde, houdt zijn operaties: die gaan vóór de delete de deur uit (FIFO).
+ * verhuisde, houdt zijn operaties: die gaan vóór de delete de deur uit (FIFO),
+ * en is zo'n verhuizing geparkeerd, dan wacht de delete erachter
+ * (`waitForTaskIds`, zie `dependsOn`).
  */
 export function pruneQueueForTodoList(
   queue: readonly OutboxEntry[],
@@ -436,7 +438,11 @@ function dependsOn(entry: OutboxEntry): string[] {
     case "todo_list.update":
       return [`todo:${entry.todoList.id}`];
     case "todo_list.delete":
-      return [`todo:${entry.todoListId}`];
+      // Ook achter een geparkeerde verhuizing van een taak uit deze lijst.
+      return [
+        `todo:${entry.todoListId}`,
+        ...(entry.waitForTaskIds ?? []).map((id) => `task:${id}`),
+      ];
     case "todo_list.reorder":
       return [
         "order:todo_lists",
