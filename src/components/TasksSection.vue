@@ -55,8 +55,14 @@ const props = defineProps<{
   todoListId: string;
 }>();
 
-const { toggleTask, deleteTask, reorderTasks, moveTask, moveTaskToDate } =
-  useTasks();
+const {
+  tasks,
+  toggleTask,
+  deleteTask,
+  reorderTasks,
+  moveTask,
+  moveTaskToDate,
+} = useTasks();
 const { startClock } = useToday();
 const {
   shownDate,
@@ -173,10 +179,12 @@ const findShown = (id: string): Task | undefined =>
   dayTasks.value.find((t) => t.id === id) ??
   unassigned.value.find((t) => t.id === id);
 
+const inCache = (id: string): boolean => tasks.value.some((t) => t.id === id);
+
 function dropAction(fromId: string, target: DropTarget) {
   const task = findShown(fromId);
   if (!task) return null;
-  return planTaskDrop({
+  const action = planTaskDrop({
     taskId: task.id,
     completed: task.completedAt !== null,
     plannedDate: task.plannedDate,
@@ -187,6 +195,13 @@ function dropAction(fromId: string, target: DropTarget) {
     shownDate: shownDate.value,
     today: today.value,
   });
+  // Een dag van vóór het 90-dagenvenster staat alleen in `olderDays`, niet
+  // in de cache: `reorderTasks` kan die volgorde niet bewaren, dus daar licht
+  // ook niets op.
+  if (action?.kind === "reorder" && !action.ids.every((id) => inCache(id))) {
+    return null;
+  }
+  return action;
 }
 
 /** Na een drop op een pijl: die pijl licht even op. */
@@ -241,6 +256,12 @@ watch(
   },
 );
 
+// Elke sleep begint met een lege melding: een tweede drop naar dezelfde dag
+// verandert de tekst dan wel, en de live region meldt hem opnieuw.
+watch(draggingId, (id) => {
+  if (id) dropStatus.value = "";
+});
+
 const draggedTask = computed(() =>
   draggingId.value ? (findShown(draggingId.value) ?? null) : null,
 );
@@ -251,7 +272,8 @@ function zoneAccepts(zone: TaskDropZone): boolean {
   if (!from) return false;
   const ids = zone === "day" ? dayIds.value : unassignedIds.value;
   if ((zone === "day" || zone === "unassigned") && ids.includes(from)) {
-    return ids.length > 1; // herschikken binnen het eigen blok
+    // Herschikken binnen het eigen blok (niet op een dag buiten de cache).
+    return ids.length > 1 && ids.every(inCache);
   }
   return dropAction(from, { zone, overId: null }) !== null;
 }

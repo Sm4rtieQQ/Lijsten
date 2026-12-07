@@ -112,3 +112,35 @@ describe("TaskRow (LST-0041)", () => {
     expect(mountRow(task()).attributes("data-task-id")).toBe("t1");
   });
 });
+
+describe("TaskRow — slepen (LST-0043)", () => {
+  it("heeft een sleephandvat dat pointerdown met de rij meldt; data-drag-id voor het doel", async () => {
+    const wrapper = mountRow(task());
+    expect(wrapper.attributes("data-drag-id")).toBe("t1");
+    const handle = wrapper.get("[data-drag-handle]");
+    expect(handle.attributes("aria-label")).toBe(
+      "Sleep taak om te verplaatsen",
+    );
+    await handle.trigger("pointerdown");
+    const [[, row]] = wrapper.emitted("handle-pointerdown")! as [
+      [PointerEvent, HTMLElement | null],
+    ];
+    expect(row).toBe(wrapper.element);
+  });
+
+  it("toont slepen en de landingsplek in data-attributen", () => {
+    const wrapper = mount(TaskRow, {
+      props: { task: task(), today: TODAY, dragging: true, dropSide: "after" },
+    });
+    expect(wrapper.attributes("data-dragging")).toBe("true");
+    expect(wrapper.attributes("data-drop")).toBe("after");
+  });
+
+  it("als zwevende kopie (ghost): geen data-drag-id en geen data-task-id, dus nooit een doel", () => {
+    const wrapper = mount(TaskRow, {
+      props: { task: task(), today: TODAY, ghost: true },
+    });
+    expect(wrapper.attributes("data-drag-id")).toBeUndefined();
+    expect(wrapper.attributes("data-task-id")).toBeUndefined();
+  });
+});

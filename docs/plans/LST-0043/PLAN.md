@@ -37,7 +37,7 @@ Lean plan (handoff flow "short plan, then implement"). Sources: the issue's Done
 
 ## 2. Files
 
-`src/composables/useDragMove.ts` (+ spec, new), `src/composables/useDragReorder.ts`, `src/composables/useTasks.ts` (+ spec), `src/components/TaskRow.vue` (+ spec), `src/components/TasksSection.vue` (+ new `TasksSection.drag.spec.ts`), `AGENTS.md`, `CHANGELOG.md`.
+`src/composables/useDragMove.ts` (+ spec, new), `src/composables/useDragReorder.ts`, `src/composables/useTasks.ts` (+ spec), `src/lib/taskDrop.ts` (+ spec, new: `planTaskDrop` and the B/C switches), `src/components/TaskRow.vue` (+ spec), `src/components/TasksSection.vue` (+ new `TasksSection.drag.spec.ts`), `AGENTS.md`. No CHANGELOG entry here (LST-0044 writes the Taken entry).
 
 No SQL, no new outbox operation type, no storage change.
 

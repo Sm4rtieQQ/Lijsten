@@ -6,6 +6,7 @@ import type { Task } from "../types/app";
 
 const mocks = vi.hoisted(() => ({
   tasks: null as unknown as Ref<Task[]>,
+  olderDays: null as unknown as Ref<Record<string, Task[]>>,
   today: null as unknown as Ref<string>,
   reorderTasks: vi.fn(),
   moveTask: vi.fn(),
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../composables/useTasks", () => ({
   useTasks: () => ({
     tasks: mocks.tasks,
-    olderDays: ref({}),
+    olderDays: mocks.olderDays,
     addTask: vi.fn(),
     toggleTask: vi.fn(),
     deleteTask: vi.fn(),
@@ -75,6 +76,7 @@ const realElementFromPoint = document.elementFromPoint;
 beforeEach(() => {
   restoreDialog = stubDialog();
   mocks.today = ref(TODAY);
+  mocks.olderDays = ref({});
   mocks.tasks = ref([
     task("d1", { plannedDate: TODAY, position: 0 }),
     task("d2", { plannedDate: TODAY, position: 1 }),
@@ -182,6 +184,17 @@ describe("TasksSection — slepen (LST-0043)", () => {
     vi.useRealTimers();
   });
 
+  it("een tweede drop naar dezelfde dag wordt opnieuw gemeld (de melding is leeg zodra een sleep begint)", async () => {
+    await dragOver("d1", zone("unassigned").element);
+    await drop();
+    const status = () => w().get("[data-testid=drag-status]").text();
+    expect(status()).toBe("Verplaatst naar Niet ingepland");
+    await dragOver("d2", zone("unassigned").element);
+    expect(status()).toBe("");
+    await drop();
+    expect(status()).toBe("Verplaatst naar Niet ingepland");
+  });
+
   it("op de pijl Vorige dag (vanaf morgen): moveTaskToDate(−1)", async () => {
     await w().get("[aria-label='Volgende dag']").trigger("click");
     mocks.tasks.value = [
@@ -212,6 +225,27 @@ describe("TasksSection — slepen (LST-0043)", () => {
     expect(zone("next").attributes("data-drop-active")).toBeUndefined();
     await drop();
     expect(mocks.moveTaskToDate).not.toHaveBeenCalled();
+  });
+
+  it("een oudere dag (buiten het venster, alleen in olderDays) biedt geen herschikking aan", async () => {
+    const old = "2026-08-01";
+    const done = (id: string) =>
+      task(id, {
+        plannedDate: old,
+        completedAt: "2026-08-01T09:00:00.000Z",
+        completedOn: old,
+      });
+    mocks.olderDays.value = { [old]: [done("o1"), done("o2")] };
+    for (let i = 0; i < 128; i++) {
+      await w().get("[aria-label='Vorige dag']").trigger("click");
+    }
+    await nextTick();
+    expect(w().get("[data-testid=day-date]").text()).toBe("01-08");
+    await dragOver("o1", row("o2").element);
+    expect(row("o2").attributes("data-drop")).toBeUndefined();
+    expect(zone("day").attributes("data-drop-target")).toBeUndefined();
+    await drop();
+    expect(mocks.reorderTasks).not.toHaveBeenCalled();
   });
 
   it("een afgebroken sleep (ESC) verandert niets en ruimt op", async () => {
