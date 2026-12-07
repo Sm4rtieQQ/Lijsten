@@ -280,3 +280,25 @@ every artifact, without saying which file or which secret. Fixes:
   the leak is. It still wipes the whole report and all screenshots: grep can't see a secret in a
   PNG, so a screenshot from the same moment as a text hit must not survive (branch review). The
   test e-mail address is now in the list too (public repo).
+
+## Round 3 (run 47834080945 on `development`, 2026-12-07)
+
+16 of 17 flows passed, including both new drag checks. The scrub then hit and wiped everything
+(nothing was published):
+
+- **Tokens in Maestro's logcat:** `report/deeplink-verified/…/logs/device-logcat.txt` held the
+  access and refresh token. That flow is the only one running while `run.sh` opens the real
+  signup link. Likely source: a debug build of Capacitor logs every plugin result to logcat
+  (`loggingBehavior` defaults to `"debug"`, so `CapConfig` enables it only when the app is
+  debuggable; release builds don't log). Maestro now writes to a folder outside `$OUT` (so a job killed
+  mid-flow leaves nothing in the upload folders); afterwards `run_flow` moves every
+  `device-logcat*` aside and copies the rest into the report. `finish()` reports only the log tags of lines that held a secret, then deletes
+  the logcat. The scrub stays as the backstop.
+- **Landscape `layout-logged-in`** failed waiting for "Mijn lijstjes" after "Alle lijstjes" (it
+  passed in run 2, before LST-0041). The screenshot was wiped, so the cause is open. A guard is
+  added: if the app is on Taken (kept per user in `lijstjes:view`), `common/to-lists.yaml` taps
+  "Naar Mijn lijstjes" at flow start. It probably doesn't fix this failure, though: no flow
+  toggles the section, and the portrait run just before passes on the same stored state, so the
+  cause is likely orientation-specific (title out of view, or the tap landing elsewhere). The
+  marker is unchanged. With the logcat out of the artifacts, run 4's failure screenshot should
+  survive and show the state.

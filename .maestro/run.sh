@@ -59,7 +59,17 @@ USER_ID=""
 if [ -n "${E2E_PASSWORD:-}" ]; then add_secret wachtwoord "$E2E_PASSWORD"; fi
 if [ -n "${E2E_EMAIL:-}" ]; then add_secret e-mailadres "$E2E_EMAIL"; fi
 
-mkdir -p "$SHOTS" "$REPORT"
+# Maestro bewaart per flow de logcat van het toestel, en daarin stonden in run 3
+# de tokens van de bevestigingslink. Een debug-build van Capacitor logt elk
+# plugin-resultaat, dus waarschijnlijk ook de deep-link-URL (loggingBehavior
+# "debug"; een release-build logt niets). De logcat gaat dus
+# nooit mee als artifact. Maestro schrijft daarom in $RAW, buiten $OUT (ook als
+# de job halverwege een flow wordt afgebroken, staat er dan niets in de
+# uploadmappen). Na de flow zet run_flow de logcat in $LOGCAT en de rest in
+# $REPORT; finish() meldt alleen in welke logtags een geheim stond en wist beide.
+RAW="${OUT}-maestro"
+LOGCAT="${OUT}-logcat"
+mkdir -p "$SHOTS" "$REPORT" "$RAW" "$LOGCAT"
 # Een flow die op de achtergrond draait (zie deeplink-verified) kan FAILED niet
 # zetten; hij laat dit bestand achter.
 FAILED_MARK="$OUT/.mislukt"
@@ -81,24 +91,33 @@ skip() { # $1 = stap, $2 = reden
 }
 
 # Draai één Maestro-flow. Screenshots komen in $SHOTS/<sectie>/; het JUnit-
-# rapport en de debug-uitvoer in $REPORT/<flow>/. Een mislukte flow stopt het
-# script niet: de rest draait door en het script faalt aan het eind.
+# rapport en de debug-uitvoer (zonder logcat) in $REPORT/<flow>/. Een mislukte
+# flow stopt het script niet: de rest draait door en het script faalt aan het
+# eind.
 run_flow() { # $1 = sectie, $2 = flow (zonder .yaml), rest = -e KEY=VALUE
   local section="$1" flow="$2"
   shift 2
   local shot_dir="$SHOTS/$section" out_dir="$REPORT/$flow"
   local n=1
   while [ -e "$out_dir" ]; do n=$((n + 1)); out_dir="$REPORT/$flow-$n"; done
-  mkdir -p "$shot_dir" "$out_dir"
+  local raw_dir
+  raw_dir="$RAW/$(basename "$out_dir")"
+  mkdir -p "$shot_dir" "$out_dir" "$raw_dir"
   local status=0
   (
     cd "$shot_dir"
     maestro test --format junit --output "$out_dir/junit.xml" \
-      --test-output-dir "$out_dir" "$@" "$FLOWS/$flow.yaml"
+      --test-output-dir "$raw_dir" "$@" "$FLOWS/$flow.yaml"
   ) || status=$?
   # takeScreenshot schrijft in de werkmap of in de test-output-dir (verschilt
   # per Maestro-versie); verzamel ze allebei in de sectiemap.
-  find "$out_dir" -type f -name '*.png' -exec mv -n {} "$shot_dir/" \;
+  find "$raw_dir" -type f -name '*.png' -exec mv -n {} "$shot_dir/" \;
+  local log
+  while IFS= read -r -d '' log; do
+    mv -f "$log" "$(mktemp "$LOGCAT/$flow.XXXXXX")"
+  done < <(find "$raw_dir" -type f -name 'device-logcat*' -print0)
+  cp -R "$raw_dir/." "$out_dir/"
+  rm -rf "$raw_dir"
   if [ "$status" -eq 0 ]; then
     record "$section / $flow" "geslaagd"
   else
@@ -291,7 +310,17 @@ finish() {
     delete_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
       echo "::warning::Opruimen van oude E2E-lijsten mislukte."
   fi
-  local i file leaked=false
+  local i file tags leaked=false
+  for i in "${!SECRETS[@]}"; do
+    [ -n "${SECRETS[$i]}" ] || continue
+    # Alleen de logtag ("D Capacitor/Console:"), nooit de regel zelf.
+    tags="$(cat "$LOGCAT"/* 2> /dev/null | grep -F -- "${SECRETS[$i]}" |
+      grep -oE ' [VDIWEF] [^: ]{1,60}: ' | sort -u | tr -s ' \n' ' ')" || true
+    if [ -n "$tags" ]; then
+      echo "::notice::${SECRET_KINDS[$i]} stond in de logcat (niet bewaard) onder:$tags"
+    fi
+  done
+  rm -rf "$LOGCAT" "$RAW"
   for i in "${!SECRETS[@]}"; do
     [ -n "${SECRETS[$i]}" ] || continue
     while IFS= read -r -d '' file; do

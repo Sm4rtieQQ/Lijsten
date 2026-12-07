@@ -8,8 +8,9 @@ name: "§4 Notch ingelogd"
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: "Alle lijstjes|Mijn lijstjes"
+    visible: "Alle lijstjes|Mijn lijstjes|Mijn taken"
     timeout: 30000
+- runFlow: common/to-lists.yaml
 - runFlow:
     when:
       visible: "Mijn lijstjes"
