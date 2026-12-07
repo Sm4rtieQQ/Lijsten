@@ -20,12 +20,12 @@
   "dependencies": {
     "@capacitor/android": "latest",
     "@capacitor/app": "^8.1.2",
-    "@capacitor/cli": "latest",
     "@capacitor/core": "latest",
     "@supabase/supabase-js": "^2.120.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.5.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.1.1",
