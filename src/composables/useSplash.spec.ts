@@ -54,12 +54,29 @@ describe("useSplash (laadscherm-timers, AGENTS.md §8.7)", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("wist de timer ook als hydrate faalt", async () => {
-    const { hydrating, beginHydrate } = useSplash();
-    beginHydrate(Promise.reject(new Error("boem")).catch(() => {}));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(hydrating.value).toBe(false);
-    expect(vi.getTimerCount()).toBe(0);
+  it("wist de timer ook als hydrate echt faalt", async () => {
+    // `beginHydrate` laat de afgeleide `.finally()`-promise los (zoals in
+    // App.vue vóór de refactor); hier vangen we die op zodat alleen het gedrag
+    // van de vlag en de timer getoetst wordt.
+    const originalFinally = Promise.prototype.finally;
+    const finallySpy = vi
+      .spyOn(Promise.prototype, "finally")
+      .mockImplementation(function (this: Promise<unknown>, cb) {
+        const derived = originalFinally.call(this, cb);
+        derived.catch(() => {});
+        return derived;
+      });
+    try {
+      const { hydrating, beginHydrate } = useSplash();
+      const failing = Promise.reject(new Error("boem"));
+      beginHydrate(failing);
+      expect(hydrating.value).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(hydrating.value).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      finallySpy.mockRestore();
+    }
   });
 
   it("start het vangnet opnieuw bij een gebruikerswissel", () => {
