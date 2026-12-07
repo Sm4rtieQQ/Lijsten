@@ -54,6 +54,7 @@ const taskPuller = vi.fn(() => Promise.resolve<string | null>(null));
 
 const task = (id: string): Task => ({
   id,
+  todoListId: "L1",
   name: id,
   description: null,
   plannedDate: null,
@@ -258,6 +259,39 @@ describe("useSync — uitloggen met niet-verstuurde taken (LST-0039, §7.3)", ()
 });
 
 describe("useSync — wisselen van gebruiker en andere tabbladen (LST-0039)", () => {
+  it("een wachtrij kan meerdere pulls hebben (taken en takenlijsten, LST-0050), in volgorde", async () => {
+    useServer();
+    const order: string[] = [];
+    const todoListPuller = vi.fn(async () => {
+      order.push("todo-lists");
+      return null;
+    });
+    taskPuller.mockImplementationOnce(async () => {
+      order.push("tasks");
+      return null;
+    });
+    registerPuller(todoListPuller, "tasks");
+    // Dezelfde functie twee keer registreren telt één keer.
+    registerPuller(todoListPuller, "tasks");
+    bindSyncUser(USER);
+
+    await syncWithServer();
+
+    expect(order).toEqual(["tasks", "todo-lists"]);
+    expect(todoListPuller).toHaveBeenCalledTimes(1);
+  });
+
+  it("een fout uit de tweede pull van de taakwachtrij maakt de pill rood", async () => {
+    useServer();
+    registerPuller(async () => "Synchronisatie mislukt.", "tasks");
+    bindSyncUser(USER);
+
+    await syncWithServer();
+
+    expect(taskPuller).toHaveBeenCalledTimes(1);
+    expect(status.value).toBe("error");
+  });
+
   it("onSyncUserChange meldt elke binding; getSyncUser geeft de huidige", () => {
     const seen: Array<string | null> = [];
     const stop = onSyncUserChange((id) => seen.push(id));

@@ -45,6 +45,7 @@ import {
 } from "../lib/storage";
 import {
   TASK_DESCRIPTION_TOO_LONG,
+  TASK_LIST_REQUIRED,
   TASK_NAME_REQUIRED,
   TASK_NAME_TOO_LONG,
   TASK_POSITION_INVALID,
@@ -69,6 +70,7 @@ const taskPull = (): (() => Promise<string | null>) => registeredPull;
 
 const stored = (id: string, patch: Partial<Task> = {}): Task => ({
   id,
+  todoListId: "L1",
   name: id,
   description: null,
   plannedDate: null,
@@ -106,7 +108,7 @@ describe("useTasks — per gebruiker (LST-0039, §7.1)", () => {
 
   it("laadt bij het binden alleen de cache van die gebruiker; null leegt alleen het geheugen", () => {
     saveTasks("user-b", [stored("B1")]);
-    T.addTask({ name: "van A" });
+    T.addTask({ todoListId: "L1", name: "van A" });
 
     bind("user-b");
     expect(T.tasks.value.map((t) => t.id)).toEqual(["B1"]);
@@ -118,15 +120,19 @@ describe("useTasks — per gebruiker (LST-0039, §7.1)", () => {
 
   it("zonder gebonden gebruiker gebeurt er niets", () => {
     bind(null);
-    expect(T.addTask({ name: "x" })).toEqual({ ok: false, error: null });
+    expect(T.addTask({ todoListId: "L1", name: "x" })).toEqual({
+      ok: false,
+      error: null,
+    });
     expect(opTypes()).toEqual([]);
   });
 });
 
 describe("useTasks — toevoegen (LST-0039)", () => {
   it("trimt, zet beide tijden op nu en de positie achteraan; task.create in de outbox", () => {
-    T.addTask({ name: "eerste" });
+    T.addTask({ todoListId: "L1", name: "eerste" });
     const result = T.addTask({
+      todoListId: "L1",
       name: "  Tandarts bellen ",
       description: "  ",
       plannedDate: "2026-12-08",
@@ -151,22 +157,26 @@ describe("useTasks — toevoegen (LST-0039)", () => {
   });
 
   it("weigert een ongeldige naam, beschrijving of datum zonder iets te versturen", () => {
-    expect(T.addTask({ name: " " })).toEqual({
+    expect(T.addTask({ todoListId: "L1", name: " " })).toEqual({
       ok: false,
       error: TASK_NAME_REQUIRED,
     });
-    expect(T.addTask({ name: "x".repeat(161) })).toEqual({
+    expect(T.addTask({ todoListId: "L1", name: "x".repeat(161) })).toEqual({
       ok: false,
       error: TASK_NAME_TOO_LONG,
     });
-    expect(T.addTask({ name: "x", description: "y".repeat(2001) })).toEqual({
+    expect(
+      T.addTask({ todoListId: "L1", name: "x", description: "y".repeat(2001) }),
+    ).toEqual({
       ok: false,
       error: TASK_DESCRIPTION_TOO_LONG,
     });
-    expect(T.addTask({ name: "x", plannedDate: "8-12-2026" }).ok).toBe(false);
+    expect(
+      T.addTask({ todoListId: "L1", name: "x", plannedDate: "8-12-2026" }).ok,
+    ).toBe(false);
     // `position` is een Postgres `integer`.
     for (const position of [1.5, Number.NaN, 2 ** 31]) {
-      expect(T.addTask({ name: "x", position })).toEqual({
+      expect(T.addTask({ todoListId: "L1", name: "x", position })).toEqual({
         ok: false,
         error: TASK_POSITION_INVALID,
       });
@@ -180,7 +190,7 @@ describe("useTasks — wijzigen, afvinken, verwijderen (LST-0039)", () => {
   let id: string;
   beforeEach(() => {
     vi.setSystemTime(new Date(2026, 11, 7, 9, 0));
-    const result = T.addTask({ name: "taak" });
+    const result = T.addTask({ todoListId: "L1", name: "taak" });
     id = result.ok ? result.id : "";
     vi.setSystemTime(LATE);
   });
@@ -272,7 +282,7 @@ describe("useTasks — volgorde (LST-0039)", () => {
     );
     expect(pos).toEqual({ A: 1, B: 0, U: 0 });
     expect(loadTaskQueue(USER)).toMatchObject([
-      { type: "task.reorder", taskIds: ["B", "A"] },
+      { type: "task.reorder", todoListId: "L1", taskIds: ["B", "A"] },
     ]);
     // De volgorde is geen inhoudelijke wijziging: updated_at blijft.
     expect(
@@ -284,6 +294,114 @@ describe("useTasks — volgorde (LST-0039)", () => {
     T.reorderTasks(["A", "X"]);
     T.reorderTasks(["A", "A"]);
     T.reorderTasks(["A", "B"]);
+    expect(opTypes()).toEqual([]);
+  });
+});
+
+describe("useTasks — takenlijsten (LST-0050)", () => {
+  it("een taak zonder takenlijst wordt geweigerd, zonder iets te versturen", () => {
+    for (const todoListId of ["", "  ", undefined]) {
+      expect(
+        T.addTask({ todoListId: todoListId as string, name: "x" }),
+      ).toEqual({ ok: false, error: TASK_LIST_REQUIRED });
+    }
+    expect(T.tasks.value).toEqual([]);
+    expect(opTypes()).toEqual([]);
+  });
+
+  it("de positie is per lijst: achteraan in de eigen lijst", () => {
+    saveTasks(USER, [
+      stored("A", { position: 5 }),
+      stored("B", { todoListId: "L2", position: 0 }),
+    ]);
+    bind(USER);
+
+    T.addTask({ todoListId: "L2", name: "in L2" });
+    T.addTask({ todoListId: "L3", name: "in L3" });
+
+    const byName = Object.fromEntries(
+      T.tasks.value.map((t) => [t.name, [t.todoListId, t.position]]),
+    );
+    expect(byName["in L2"]).toEqual(["L2", 1]);
+    expect(byName["in L3"]).toEqual(["L3", 0]);
+    expect(loadTaskQueue(USER)[0]).toMatchObject({
+      type: "task.create",
+      task: { todoListId: "L2" },
+    });
+  });
+
+  it("verhuizen naar een andere lijst: achteraan daar, met behoud van de datum, als task.update", () => {
+    saveTasks(USER, [
+      stored("A", { position: 0, plannedDate: "2026-12-09" }),
+      stored("B", { todoListId: "L2", position: 3 }),
+    ]);
+    bind(USER);
+
+    expect(T.updateTask("A", { todoListId: "L2" })).toEqual({
+      ok: true,
+      id: "A",
+    });
+
+    expect(T.tasks.value.find((t) => t.id === "A")).toMatchObject({
+      todoListId: "L2",
+      position: 4,
+      plannedDate: "2026-12-09",
+      updatedAt: LATE.toISOString(),
+    });
+    expect(loadTaskQueue(USER)).toMatchObject([
+      { type: "task.update", task: { id: "A", todoListId: "L2", position: 4 } },
+    ]);
+  });
+
+  it("verhuizen naar dezelfde lijst verandert de positie niet", () => {
+    saveTasks(USER, [
+      stored("A", { position: 2 }),
+      stored("B", { position: 7 }),
+    ]);
+    bind(USER);
+    T.updateTask("A", { todoListId: "L1" });
+    expect(T.tasks.value.find((t) => t.id === "A")!.position).toBe(2);
+  });
+
+  it("verhuizen zonder geldige lijst wordt geweigerd", () => {
+    saveTasks(USER, [stored("A")]);
+    bind(USER);
+    expect(T.updateTask("A", { todoListId: " " })).toEqual({
+      ok: false,
+      error: TASK_LIST_REQUIRED,
+    });
+    expect(opTypes()).toEqual([]);
+  });
+
+  it("een herschikking over twee lijsten heen wordt geweigerd", () => {
+    saveTasks(USER, [stored("A"), stored("B", { todoListId: "L2" })]);
+    bind(USER);
+    T.reorderTasks(["B", "A"]);
+    expect(opTypes()).toEqual([]);
+  });
+
+  it("removeTasksOfList haalt de taken van één lijst overal weg en geeft hun ids", async () => {
+    saveTasks(USER, [stored("A"), stored("B", { todoListId: "L2" })]);
+    bind(USER);
+    mocks.supabase = {};
+    mocks.pullTasksForDay.mockResolvedValue({
+      data: [
+        stored("OLD", {
+          completedAt: "2026-01-05T10:00:00.000Z",
+          completedOn: "2026-01-05",
+        }),
+      ],
+      error: null,
+      missingTable: false,
+    });
+    await T.loadTasksForDay("2026-01-05");
+
+    expect(T.removeTasksOfList("L1").sort()).toEqual(["A", "OLD"]);
+
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["B"]);
+    expect(loadTasks(USER)!.map((t) => t.id)).toEqual(["B"]);
+    expect(T.olderDays.value["2026-01-05"]).toEqual([]);
+    // Geen operaties: de server verwijdert de taken met de lijst mee.
     expect(opTypes()).toEqual([]);
   });
 });
@@ -315,7 +433,7 @@ describe("useTasks — pull (LST-0039, §7.4)", () => {
   });
 
   it("niet pullen zolang de taakwachtrij niet leeg is", async () => {
-    T.addTask({ name: "lokaal" });
+    T.addTask({ todoListId: "L1", name: "lokaal" });
 
     await taskPull()();
 
@@ -328,7 +446,7 @@ describe("useTasks — pull (LST-0039, §7.4)", () => {
       new Promise<Result>((resolve) => (respond = resolve)),
     );
     const pending = taskPull()();
-    T.addTask({ name: "tijdens de pull" });
+    T.addTask({ todoListId: "L1", name: "tijdens de pull" });
     saveTaskQueue(USER, []); // al verstuurd vóór het antwoord
 
     respond(server([]));
@@ -495,7 +613,7 @@ describe("useTasks — een al opgeslagen wachtrij blijft intact", () => {
     saveTaskQueue(USER, [
       createOutboxEntry({ type: "task.delete", taskId: "Z" }),
     ]);
-    T.addTask({ name: "nieuw" });
+    T.addTask({ todoListId: "L1", name: "nieuw" });
     expect(opTypes()).toEqual(["task.delete", "task.create"]);
   });
 });
@@ -508,22 +626,22 @@ describe("useTasks + selectors — de afgeleide rollover (LST-0040)", () => {
   it("een rollover schrijft niets: de echte middernachtklok draait, de outbox en cache blijven gelijk", () => {
     vi.useFakeTimers(); // ook de timers: de klok moet echt aflopen
     vi.setSystemTime(DAY(7, 23));
-    T.addTask({ name: "te laat", plannedDate: "2026-12-07" });
+    T.addTask({ todoListId: "L1", name: "te laat", plannedDate: "2026-12-07" });
     const { today: clock, startClock } = useToday();
     const stop = startClock();
-    expect(unassignedTasks(T.tasks.value, clock.value)).toEqual([]);
+    expect(unassignedTasks(T.tasks.value, "L1", clock.value)).toEqual([]);
     const queueBefore = JSON.stringify(loadTaskQueue(USER));
     const cacheBefore = JSON.stringify(loadTasks(USER));
     mocks.markDirty.mockClear();
 
     vi.advanceTimersByTime(60 * 60 * 1000); // over de middernacht heen
     expect(clock.value).toBe("2026-12-08");
-    expect(unassignedTasks(T.tasks.value, clock.value)).toHaveLength(1);
+    expect(unassignedTasks(T.tasks.value, "L1", clock.value)).toHaveLength(1);
     vi.advanceTimersByTime(12 * 24 * 60 * 60 * 1000); // en nog twaalf dagen
     stop();
 
     expect(clock.value).toBe("2026-12-20");
-    expect(unassignedTasks(T.tasks.value, clock.value)).toHaveLength(1);
+    expect(unassignedTasks(T.tasks.value, "L1", clock.value)).toHaveLength(1);
     expect(JSON.stringify(loadTaskQueue(USER))).toBe(queueBefore);
     expect(JSON.stringify(loadTasks(USER))).toBe(cacheBefore);
     expect(mocks.markDirty).not.toHaveBeenCalled();
@@ -532,36 +650,44 @@ describe("useTasks + selectors — de afgeleide rollover (LST-0040)", () => {
 
   it("afgevinkt op een andere dag dan gepland: de taak staat op de afrondingsdag", () => {
     vi.setSystemTime(DAY(7));
-    const added = T.addTask({ name: "maandag", plannedDate: "2026-12-07" });
+    const added = T.addTask({
+      todoListId: "L1",
+      name: "maandag",
+      plannedDate: "2026-12-07",
+    });
     const id = added.ok ? added.id : "";
     vi.setSystemTime(DAY(9));
     T.setTaskCompleted(id, true);
 
-    expect(tasksForDay(T.tasks.value, "2026-12-09").map((t) => t.id)).toEqual([
-      id,
-    ]);
-    expect(tasksForDay(T.tasks.value, "2026-12-07")).toEqual([]);
-    expect(unassignedTasks(T.tasks.value, today())).toEqual([]);
+    expect(
+      tasksForDay(T.tasks.value, "L1", "2026-12-09").map((t) => t.id),
+    ).toEqual([id]);
+    expect(tasksForDay(T.tasks.value, "L1", "2026-12-07")).toEqual([]);
+    expect(unassignedTasks(T.tasks.value, "L1", today())).toEqual([]);
   });
 
   it("uitvinken van een taak van een verleden dag: hij landt in Niet ingepland, zonder extra bewerking", () => {
     vi.setSystemTime(DAY(3));
-    const added = T.addTask({ name: "klaar", plannedDate: "2026-12-03" });
+    const added = T.addTask({
+      todoListId: "L1",
+      name: "klaar",
+      plannedDate: "2026-12-03",
+    });
     const id = added.ok ? added.id : "";
     T.setTaskCompleted(id, true);
     vi.setSystemTime(DAY(7));
-    expect(unassignedTasks(T.tasks.value, today())).toEqual([]);
+    expect(unassignedTasks(T.tasks.value, "L1", today())).toEqual([]);
     expect(
-      tasksForDay(T.tasks.value, "2026-12-03", today()).map((t) => t.id),
+      tasksForDay(T.tasks.value, "L1", "2026-12-03", today()).map((t) => t.id),
     ).toEqual([id]);
 
     T.setTaskCompleted(id, false);
 
-    expect(unassignedTasks(T.tasks.value, today()).map((t) => t.id)).toEqual([
-      id,
-    ]);
+    expect(
+      unassignedTasks(T.tasks.value, "L1", today()).map((t) => t.id),
+    ).toEqual([id]);
     // Een verleden dag toont alleen wat toen is afgerond: geen dubbele weergave.
-    expect(tasksForDay(T.tasks.value, "2026-12-03", today())).toEqual([]);
+    expect(tasksForDay(T.tasks.value, "L1", "2026-12-03", today())).toEqual([]);
     // Alleen de uitvink-bewerking zelf (create, afvinken, uitvinken):
     expect(opCount()).toBe(3);
     expect(T.tasks.value[0]).toMatchObject({

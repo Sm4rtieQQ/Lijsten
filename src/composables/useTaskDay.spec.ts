@@ -34,6 +34,7 @@ function task(overrides: Partial<Task> = {}): Task {
   counter += 1;
   return {
     id: `t${counter}`,
+    todoListId: "L",
     name: `Taak ${counter}`,
     description: null,
     plannedDate: null,
@@ -54,9 +55,11 @@ const done = (completedOn: string, overrides: Partial<Task> = {}): Task =>
 const ids = (list: readonly Task[]): string[] => list.map((t) => t.id);
 
 let scope: EffectScope;
+/** De getoonde takenlijst; een spec kan hem wisselen. */
+const listId = ref("L");
 function setup() {
   scope = effectScope();
-  return scope.run(() => useTaskDay())!;
+  return scope.run(() => useTaskDay(() => listId.value))!;
 }
 
 beforeEach(() => {
@@ -65,6 +68,7 @@ beforeEach(() => {
     olderDays: ref({}),
     today: ref("2026-12-07"),
   };
+  listId.value = "L";
   mocks.addTask.mockReset().mockReturnValue({ ok: true, id: "new" });
   mocks.loadTasksForDay.mockReset().mockResolvedValue({ ok: true });
 });
@@ -140,6 +144,39 @@ describe("useTaskDay — inhoud van de dag en Niet ingepland", () => {
     const day = setup();
     day.shownDate.value = old;
     expect(ids(day.dayTasks.value)).toEqual(["old"]);
+  });
+});
+
+describe("useTaskDay — per takenlijst (LST-0050)", () => {
+  it("toont alleen de taken van de getoonde lijst, en volgt een wissel", async () => {
+    const mine = task({ id: "mine", plannedDate: "2026-12-07" });
+    const other = task({
+      id: "other",
+      todoListId: "B",
+      plannedDate: "2026-12-07",
+    });
+    const otherUnassigned = task({ id: "otherU", todoListId: "B" });
+    mocks.state!.tasks.value = [mine, other, otherUnassigned];
+    const day = setup();
+
+    expect(ids(day.dayTasks.value)).toEqual(["mine"]);
+    expect(day.unassigned.value).toEqual([]);
+
+    listId.value = "B";
+    await nextTick();
+    expect(ids(day.dayTasks.value)).toEqual(["other"]);
+    expect(ids(day.unassigned.value)).toEqual(["otherU"]);
+  });
+
+  it("toevoegen gaat naar de getoonde lijst", () => {
+    listId.value = "B";
+    const day = setup();
+    day.addUnassigned("x");
+    expect(mocks.addTask).toHaveBeenCalledWith({
+      todoListId: "B",
+      name: "x",
+      plannedDate: null,
+    });
   });
 });
 
@@ -227,6 +264,7 @@ describe("useTaskDay — toevoegen", () => {
       id: "new",
     });
     expect(mocks.addTask).toHaveBeenCalledWith({
+      todoListId: "L",
       name: "Pakket ophalen",
       plannedDate: "2026-12-08",
     });
@@ -248,6 +286,7 @@ describe("useTaskDay — toevoegen", () => {
     const day = setup();
     day.addUnassigned("Cadeau Sanne");
     expect(mocks.addTask).toHaveBeenCalledWith({
+      todoListId: "L",
       name: "Cadeau Sanne",
       plannedDate: null,
     });

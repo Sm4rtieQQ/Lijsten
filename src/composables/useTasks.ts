@@ -18,6 +18,7 @@ import {
 } from "../lib/sync";
 import {
   TASK_DATE_INVALID,
+  TASK_LIST_REQUIRED,
   TASK_POSITION_INVALID,
   normalizeTaskDescription,
   normalizeTaskName,
@@ -49,6 +50,10 @@ import {
  *   kwijtraakt.
  * - Naam en beschrijving worden gevalideerd vóór de outbox (zelfde grenzen als
  *   `supabase/tasks.sql`).
+ * - Elke taak hoort bij een takenlijst (LST-0050). Posities zijn per lijst:
+ *   een nieuwe of verhuisde taak komt achteraan in zijn lijst. De lijsten zelf
+ *   staan in `useTodoLists`, dat bij het verwijderen van een lijst
+ *   `removeTasksOfList` aanroept.
  */
 const tasks: Ref<Task[]> = ref([]);
 /** Afgeronde taken van dagen buiten het venster, per `completedOn`. */
@@ -65,15 +70,19 @@ export type TaskResult =
   | { ok: false; error: string | null };
 
 export interface NewTask {
+  /** De takenlijst van de taak (verplicht, LST-0050). */
+  todoListId: string;
   name: string;
   description?: string | null;
   /** `YYYY-MM-DD`, of `null`/weglaten voor Niet ingepland. */
   plannedDate?: string | null;
-  /** Standaard achteraan: één hoger dan de hoogste positie. */
+  /** Standaard achteraan in de lijst: één hoger dan de hoogste positie daar. */
   position?: number;
 }
 
 export interface TaskPatch {
+  /** Verhuizen naar een andere takenlijst (LST-0042): achteraan daar. */
+  todoListId?: string;
   name?: string;
   description?: string | null;
   plannedDate?: string | null;
@@ -169,10 +178,30 @@ function validDate(value: string | null | undefined): boolean {
   return value === null || value === undefined || isLocalDate(value);
 }
 
+/** Een takenlijst-id: een niet-lege string (de server controleert de rest). */
+function validListId(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+/** Achteraan in lijst `todoListId`: één hoger dan de hoogste positie daar. */
+function nextPosition(todoListId: string): number {
+  return (
+    Math.max(
+      -1,
+      ...tasks.value
+        .filter((t) => t.todoListId === todoListId)
+        .map((t) => t.position),
+    ) + 1
+  );
+}
+
 // --- Acties ---
 
 function addTask(input: NewTask): TaskResult {
   if (!boundUser) return { ok: false, error: null };
+  if (!validListId(input.todoListId)) {
+    return { ok: false, error: TASK_LIST_REQUIRED };
+  }
   const name = normalizeTaskName(input.name);
   if (!name.ok) return name;
   const description = normalizeTaskDescription(input.description);
@@ -187,10 +216,10 @@ function addTask(input: NewTask): TaskResult {
   if (input.position !== undefined && !isInt4(input.position)) {
     return { ok: false, error: TASK_POSITION_INVALID };
   }
-  const position =
-    input.position ?? Math.max(-1, ...tasks.value.map((t) => t.position)) + 1;
+  const position = input.position ?? nextPosition(input.todoListId);
   const task: Task = {
     id: createId(),
+    todoListId: input.todoListId,
     name: name.value,
     description: description.value,
     plannedDate: input.plannedDate ?? null,
@@ -206,11 +235,24 @@ function addTask(input: NewTask): TaskResult {
   return { ok: true, id: task.id };
 }
 
-/** Werkt naam, beschrijving en/of datum bij; `updatedAt` wordt nu. */
+/**
+ * Werkt naam, beschrijving, datum en/of lijst bij; `updatedAt` wordt nu. Een
+ * taak die naar een andere lijst verhuist komt daar achteraan en houdt zijn
+ * datum.
+ */
 function updateTask(id: string, patch: TaskPatch): TaskResult {
   const current = findTask(id);
   if (!boundUser || !current) return { ok: false, error: null };
   const next: Task = { ...current };
+  if (patch.todoListId !== undefined) {
+    if (!validListId(patch.todoListId)) {
+      return { ok: false, error: TASK_LIST_REQUIRED };
+    }
+    if (patch.todoListId !== current.todoListId) {
+      next.todoListId = patch.todoListId;
+      next.position = nextPosition(patch.todoListId);
+    }
+  }
   if (patch.name !== undefined) {
     const name = normalizeTaskName(patch.name);
     if (!name.ok) return name;
@@ -268,14 +310,18 @@ function deleteTask(id: string): void {
 }
 
 /**
- * Nieuwe volgorde van een groep taken (bv. één dag of Niet ingepland): hun
- * `position` wordt hun index. Alleen bij bestaande, unieke ids en een echte
- * wijziging. `updatedAt` blijft: `reorder_tasks` zet alleen `position`.
+ * Nieuwe volgorde van een groep taken van één lijst (bv. één dag of Niet
+ * ingepland): hun `position` wordt hun index. Alleen bij bestaande, unieke ids
+ * uit één lijst en een echte wijziging. `updatedAt` blijft: `reorder_tasks`
+ * zet alleen `position`.
  */
 function reorderTasks(taskIds: string[]): void {
   if (!boundUser || new Set(taskIds).size !== taskIds.length) return;
   const byId = new Map(tasks.value.map((t) => [t.id, t]));
   if (!taskIds.every((id) => byId.has(id))) return;
+  const todoListId = byId.get(taskIds[0] ?? "")?.todoListId;
+  if (!todoListId) return;
+  if (!taskIds.every((id) => byId.get(id)!.todoListId === todoListId)) return;
   if (taskIds.every((id, index) => byId.get(id)!.position === index)) return;
 
   const position = new Map(taskIds.map((id, index) => [id, index]));
@@ -283,7 +329,24 @@ function reorderTasks(taskIds: string[]): void {
     position.has(t.id) ? { ...t, position: position.get(t.id)! } : t,
   );
   persist();
-  enqueue({ type: "task.reorder", taskIds });
+  enqueue({ type: "task.reorder", todoListId, taskIds });
+}
+
+/**
+ * Haalt alle taken van takenlijst `todoListId` lokaal weg (cache en oudere
+ * dagen), zonder operaties: de server verwijdert ze met de lijst mee
+ * (cascade). Geeft hun ids, zodat `useTodoLists` hun wachtende operaties kan
+ * schrappen.
+ */
+function removeTasksOfList(todoListId: string): string[] {
+  const ids = [...tasks.value, ...Object.values(olderDays.value).flat()]
+    .filter((t) => t.todoListId === todoListId)
+    .map((t) => t.id);
+  if (ids.length === 0) return [];
+  mutationCount += 1;
+  for (const id of new Set(ids)) removeEverywhere(id);
+  persist();
+  return [...new Set(ids)];
 }
 
 /**
@@ -381,5 +444,6 @@ export function useTasks() {
     deleteTask,
     reorderTasks,
     loadTasksForDay,
+    removeTasksOfList,
   };
 }

@@ -21,6 +21,7 @@ import {
   type List,
   type ListItem,
 } from "../types/app";
+import { reorderedBy } from "../lib/utils";
 import { markDirty, registerPuller, syncWithServer } from "./useSync";
 
 /**
@@ -268,25 +269,6 @@ function clearCompleted(listId: string): void {
     list.items.filter((i) => !i.done),
   );
   persistLists();
-}
-
-/**
- * Zet `ids` om naar de entiteiten in die volgorde — alleen als het een
- * volledige permutatie is die ook echt iets verandert; anders `null`.
- */
-function reorderedBy<T extends { id: string }>(
-  current: readonly T[],
-  ids: readonly string[],
-): T[] | null {
-  const byId = new Map(current.map((entity) => [entity.id, entity]));
-  const next = ids
-    .map((id) => byId.get(id))
-    .filter((entity): entity is T => entity !== undefined);
-  if (next.length !== current.length) return null;
-  if (next.every((entity, index) => entity.id === current[index]?.id)) {
-    return null;
-  }
-  return next;
 }
 
 /** Past de item-volgorde aan (drag & drop) en enqueued een reorder-operatie. */

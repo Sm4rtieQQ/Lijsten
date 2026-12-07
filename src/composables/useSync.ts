@@ -90,7 +90,8 @@ let flushInFlight: Promise<FlushOutcome> | null = null;
 /** Probeert de lopende flush ook de geparkeerde operaties opnieuw (#10)? */
 let flushInFlightRetriesParked = false;
 let syncInFlight: Promise<void> | null = null;
-const pullers: Record<QueueKind, Puller | null> = { lists: null, tasks: null };
+/** De pulls per wachtrij, in volgorde van registreren (taken: `useTasks`, dan `useTodoLists`). */
+const pullers: Record<QueueKind, Puller[]> = { lists: [], tasks: [] };
 /** Luisteraars op het wisselen van gebruiker (`useTasks`, LST-0039). */
 const userListeners = new Set<(userId: string | null) => void>();
 /** Navigatie is als offline bekend (`navigator.onLine === false`): status forceren
@@ -154,14 +155,18 @@ function registerStorageListener(): void {
 registerStorageListener();
 
 /**
- * Registreert de pull van een wachtrij (eenmalig, bij het laden van de
- * module): `useLists` voor de lijsten, `useTasks` voor de taken.
+ * Registreert een pull van een wachtrij (eenmalig, bij het laden van de
+ * module): `useLists` voor de lijsten; `useTasks` en `useTodoLists` voor de
+ * taakwachtrij (LST-0050). Een wachtrij kan meerdere pulls hebben; ze lopen in
+ * volgorde van registreren. Dezelfde functie telt één keer; `null` wist de
+ * pulls van die wachtrij (voor de specs).
  */
 export function registerPuller(
   fn: Puller | null,
   kind: QueueKind = "lists",
 ): void {
-  pullers[kind] = fn;
+  if (fn === null) pullers[kind] = [];
+  else if (!pullers[kind].includes(fn)) pullers[kind].push(fn);
 }
 
 /** De gebruiker voor wie nu gesynchroniseerd wordt (of `null`). */
@@ -478,10 +483,9 @@ async function doSync(): Promise<void> {
   // Een volledige sync probeert ook de geparkeerde operaties opnieuw (#10).
   const flushed = await runFlush(true);
   // Elke wachtrij laat alleen zijn eigen pull wachten (LST-0039).
-  const due = (["lists", "tasks"] as const).flatMap((kind) => {
-    const pull = pullers[kind];
-    return flushed[kind] && pull ? [pull] : [];
-  });
+  const due = (["lists", "tasks"] as const).flatMap((kind) =>
+    flushed[kind] ? pullers[kind] : [],
+  );
   if (due.length === 0 || boundUser !== userId) {
     refreshStatus();
     return;
