@@ -13,15 +13,33 @@
 
 De debug-app (`com.lijstjes.app.debug`) installeert naast de release-app, als "Lijstjes (debug)"; je hoeft de release-app dus niet te verwijderen. Beide apps registreren de scheme `com.lijstjes.app`: kies bij het openen van een link de debug-app in het keuzemenu.
 
-### Let op: de CI-APK kan niet inloggen
+### Welke APK kan inloggen?
 
-De debug-APK uit de workflow `android-debug.yml` wordt gebouwd **zonder** `VITE_SUPABASE_URL` en
-`VITE_SUPABASE_ANON_KEY` (geen secrets in die workflow). Die APK toont de melding "niet
-geconfigureerd" en is dus **alleen bruikbaar voor de lay-outtests** (notch, home-indicator,
-splash), **niet** voor de deep link, het herstellen van het wachtwoord of de terugknop op de
-ingelogde schermen. Voor die tests bouw je de APK lokaal mét `.env`.
+De workflow `android-debug.yml` bouwt de debug-APK met `VITE_SUPABASE_URL` en
+`VITE_SUPABASE_ANON_KEY` uit de repo-secrets, **maar alleen buiten pull requests**:
 
-### Optie A — lokale debug-APK met Supabase (nodig voor sectie 2 en 3)
+- **Handmatige run (`workflow_dispatch`) of run na een push naar `development`:** de APK bevat
+  Supabase (artifact `lijstjes-debug-apk`, alleen als de secrets er zijn; de stap-samenvatting van de run zegt "Supabase:
+  geconfigureerd"). Bruikbaar voor sectie 2–4: deep link, wachtwoord herstellen en navigatie.
+- **PR-run, of een run zonder secrets:** de APK heeft geen Supabase (artifact `lijstjes-debug-apk-no-supabase`, "niet
+  geconfigureerd") en is alleen bruikbaar voor de lay-outtests (notch, home-indicator, splash).
+
+Gebruik voor de device-tests dus Optie A hieronder (CI-APK, aanbevolen) en val terug op Optie B
+(lokale build) als de secrets ontbreken of je een eigen branch test.
+
+### Optie A: debug-APK uit CI, mét Supabase (sectie 2–4)
+
+```bash
+gh workflow run android-debug.yml -R Sm4rtieQQ/Lijsten --ref development
+gh run list -R Sm4rtieQQ/Lijsten --workflow android-debug.yml --limit 1   # run-id opzoeken
+gh run download <run-id> -R Sm4rtieQQ/Lijsten -n lijstjes-debug-apk
+```
+
+Het artifact `lijstjes-debug-apk` bevat `app-debug.apk` en blijft 14 dagen bewaard. Een run na
+een push naar `development` (die `android/**`, `capacitor.config.json` of de workflow raakt)
+levert hetzelfde artifact; zoek dan gewoon de laatste run op.
+
+### Optie B: lokale debug-APK met Supabase (terugvalroute)
 
 1. Zorg dat `.env` in de werkmap staat met `VITE_SUPABASE_URL` en `VITE_SUPABASE_ANON_KEY`
    (`.env.example` is de sjabloon; `.env` staat niet in git).
@@ -36,16 +54,6 @@ ingelogde schermen. Voor die tests bouw je de APK lokaal mét `.env`.
 
 3. De APK staat in `android/app/build/outputs/apk/debug/app-debug.apk`. Installeer hem op de
    telefoon (`adb install -r …` of via bestandsoverdracht; sideloaden moet aan staan).
-
-### Optie B — debug-APK uit CI (alleen lay-out)
-
-```bash
-gh workflow run android-debug.yml -R Sm4rtieQQ/Lijsten --ref development
-gh run list -R Sm4rtieQQ/Lijsten --workflow android-debug.yml --limit 1   # run-id opzoeken
-gh run download <run-id> -R Sm4rtieQQ/Lijsten -n lijstjes-debug-apk
-```
-
-Het artifact `lijstjes-debug-apk` bevat `app-debug.apk` en blijft 14 dagen bewaard.
 
 ### De PWA voor iOS
 
@@ -194,7 +202,7 @@ het cameragat, de statusbalk of de home-indicator verdwijnen.
 
 Datum: …………………… Toestel(len) en Android/iOS-versie: ……………………………………………
 
-Geteste build: ☐ lokale APK met Supabase ☐ CI-APK (alleen lay-out) ☐ PWA (versie/release: ………)
+Geteste build: ☐ CI-APK met Supabase (dispatch/development) ☐ lokale APK met Supabase ☐ PR-APK (alleen lay-out) ☐ PWA (versie/release: ………)
 
 | Onderdeel                             | Geslaagd | Mislukt | Opmerking |
 | ------------------------------------- | -------- | ------- | --------- |
