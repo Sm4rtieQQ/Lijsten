@@ -11,6 +11,9 @@
  *  6. `pullListsFromServer` filtert expliciet op `owner_id` en mapt naar domeintypes.
  *  7. Een blijvend geweigerde operatie wordt geparkeerd (bewaard, nooit
  *     verwijderd) en houdt de rest niet op; wat ervan afhangt wacht (#10).
+ *  8. Taken (LST-0039): cache, wachtrij en sync-meta per gebruiker in eigen
+ *     keys die een oude app-versie nooit leest; een flush en de pull van A
+ *     raken B nooit; zonder `tasks`-tabel blijven de lijsten werken.
  *
  * Uitvoeren met: `npm run verify:data`
  * (rolldown bundelt dit bundel naar een tijdelijk bestand, node voert het uit).
@@ -26,9 +29,22 @@ import {
   saveQueue,
   clearUserData,
   loadSyncMeta,
+  loadTasks,
+  saveTasks,
+  loadTaskQueue,
+  saveTaskQueue,
+  loadTaskSyncMeta,
+  saveTaskSyncMeta,
+  queueKey,
+  syncMetaKey,
 } from "../src/lib/storage";
 import type { StorageBackend } from "../src/lib/storage";
-import { flushOutbox, pullListsFromServer, backoffMs } from "../src/lib/sync";
+import {
+  flushOutbox,
+  pullListsFromServer,
+  pullTasksFromServer,
+  backoffMs,
+} from "../src/lib/sync";
 import { DUPLICATE_ERROR } from "../src/lib/errorMessages";
 import { isExactTitleMatch } from "../src/lib/utils";
 import { PARK_AFTER_ATTEMPTS } from "../src/lib/outbox";
@@ -37,7 +53,7 @@ import {
   type OutboxEntry,
   type OutboxOpPayload,
 } from "../src/types/sync";
-import type { List, ListItem } from "../src/types/app";
+import type { List, ListItem, Task } from "../src/types/app";
 
 // ---------------------------------------------------------------------------
 // Test-helpers
@@ -133,6 +149,7 @@ function makeFauxClient(options: FauxClientOptions = {}): {
       select: (cols: unknown) => typeof chain;
       eq: (key: string, value: unknown) => typeof chain;
       in: (key: string, values: unknown) => typeof chain;
+      or: (expression: string) => typeof chain;
       order: (column: string, opts?: { ascending?: boolean }) => typeof chain;
       abortSignal: (s: AbortSignal) => typeof chain;
       then: (
@@ -168,6 +185,10 @@ function makeFauxClient(options: FauxClientOptions = {}): {
       },
       in: (key: string, values: unknown) => {
         filters.push([`${key}:in`, values]);
+        return chain;
+      },
+      or: (expression: string) => {
+        filters.push(["or", expression]);
         return chain;
       },
       eq: (key: string, value: unknown) => {
@@ -1188,6 +1209,172 @@ async function testParkPermanentErrors(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// 8. Taken: per-user isolatie van cache en wachtrij (LST-0039)
+// ---------------------------------------------------------------------------
+
+function task(id: string, name: string): Task {
+  const now = new Date().toISOString();
+  return {
+    id,
+    name,
+    description: null,
+    plannedDate: null,
+    position: 0,
+    completedAt: null,
+    completedOn: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+async function testTaskIsolation(): Promise<void> {
+  const mem = memoryStorage();
+  saveTasks("userA", [task("TA", "A-taak")], mem);
+  saveTasks("userB", [task("TB", "B-taak")], mem);
+  saveTaskQueue(
+    "userA",
+    [entry({ type: "task.create", task: task("TA", "A-taak") })],
+    mem,
+  );
+  saveTaskQueue(
+    "userB",
+    [entry({ type: "task.create", task: task("TB", "B-taak") })],
+    mem,
+  );
+  saveTaskSyncMeta("userA", { lastSyncedAt: null, lastError: null }, mem);
+
+  assert(
+    loadTasks("userA", mem)?.[0]?.name === "A-taak" &&
+      loadTasks("userB", mem)?.[0]?.name === "B-taak",
+    "taken-cache: elke gebruiker ziet alleen zijn eigen taken",
+  );
+  assert(
+    loadTaskQueue("userA", mem).length === 1 &&
+      JSON.stringify(loadTaskQueue("userA", mem)).includes("TA") &&
+      !JSON.stringify(loadTaskQueue("userA", mem)).includes("TB"),
+    "taakwachtrij: A's wachtrij bevat geen operaties van B",
+  );
+
+  // Een oude app-versie leest alleen `lijstjes:queue:` en `lijstjes:sync:`.
+  assert(
+    mem.getItem(queueKey("userA")) === null &&
+      mem.getItem(syncMetaKey("userA")) === null &&
+      loadQueue("userA", mem).length === 0,
+    "oude client: taakoperaties en taak-sync-meta staan nooit in de lijstenkeys",
+  );
+
+  // Flush van A's taakwachtrij: alleen A's rij, met A als eigenaar.
+  const faux = makeFauxClient();
+  const result = await flushOutbox("userA", client(faux.backend), mem, {
+    queue: "tasks",
+  });
+  assert(result.ok, "A's taakwachtrij is verstuurd");
+  assert(
+    faux.calls.length === 1 &&
+      faux.calls[0]!.table === "tasks" &&
+      (faux.calls[0]!.row as { owner_id?: string }).owner_id === "userA",
+    "task.create gaat naar `tasks` met owner_id van A",
+  );
+  assert(
+    faux.calls.every((c) => !JSON.stringify(c.row).includes("TB")),
+    "geen B-taken in de calls van A's run",
+  );
+  assert(
+    loadTaskQueue("userB", mem).length === 1,
+    "B's taakwachtrij blijft onaangetast na A's flush",
+  );
+
+  // Verwijderen: altijd met id-filter en eigenaar, nooit een bulk-wipe.
+  saveTaskQueue(
+    "userA",
+    [
+      entry({ type: "task.delete", taskId: "T1" }),
+      entry({ type: "task.delete", taskId: "T2" }),
+    ],
+    mem,
+  );
+  const del = makeFauxClient();
+  await flushOutbox("userA", client(del.backend), mem, { queue: "tasks" });
+  const deleteCall = del.calls.find((c) => c.op === "delete");
+  assert(
+    deleteCall !== undefined &&
+      deleteCall.filters.some(([k]) => k === "id:in") &&
+      deleteCall.filters.some(([k, v]) => k === "owner_id" && v === "userA"),
+    "task.delete: id-filter én owner_id (geen bulk-wipe)",
+  );
+
+  // Pull: expliciet op owner_id, begrensd tot open + 90 dagen.
+  const pull = makeFauxClient({ selectData: [] });
+  await pullTasksFromServer("userA", client(pull.backend), "2026-12-07");
+  const select = pull.calls[0]!;
+  assert(
+    select.table === "tasks" &&
+      select.filters.some(([k, v]) => k === "owner_id" && v === "userA") &&
+      select.filters.some(
+        ([k, v]) =>
+          k === "or" &&
+          v === "completed_on.is.null,completed_on.gte.2026-09-08",
+      ),
+    "taken-pull filtert op owner_id en het 90-dagenvenster",
+  );
+
+  clearUserData("userA", mem);
+  assert(
+    loadTasks("userA", mem) === null &&
+      loadTaskQueue("userA", mem).length === 0 &&
+      loadTaskSyncMeta("userA", mem).lastSyncedAt === null &&
+      mem.getItem("lijstjes:task-sync:userA") === null,
+    "clearUserData wist A's taken-cache, taakwachtrij en taak-sync-meta",
+  );
+  assert(
+    loadTasks("userB", mem)?.[0]?.name === "B-taak" &&
+      loadTaskQueue("userB", mem).length === 1,
+    "B's taken blijven staan na A uit te loggen",
+  );
+}
+
+async function testTasksTableMissing(): Promise<void> {
+  const mem = memoryStorage();
+  saveQueue(
+    "userA",
+    [entry({ type: "list.create", listId: "L1", title: "x" })],
+    mem,
+  );
+  saveTaskQueue(
+    "userA",
+    [entry({ type: "task.create", task: task("T1", "t") })],
+    mem,
+  );
+  const faux = makeFauxClient({
+    errorFor: (call) =>
+      call.table === "tasks"
+        ? { code: "PGRST205", message: "Could not find the table" }
+        : null,
+  });
+
+  const lists = await flushOutbox("userA", client(faux.backend), mem);
+  const tasks = await flushOutbox("userA", client(faux.backend), mem, {
+    queue: "tasks",
+  });
+
+  assert(
+    lists.ok && loadQueue("userA", mem).length === 0,
+    "zonder tasks-tabel: de lijsten synchroniseren gewoon",
+  );
+  const waiting = loadTaskQueue("userA", mem)[0];
+  assert(
+    tasks.ok &&
+      tasks.missingTable &&
+      tasks.error === null &&
+      waiting !== undefined &&
+      waiting.attempts === 0 &&
+      waiting.lastError === null &&
+      !isParked(waiting),
+    "zonder tasks-tabel: taakoperaties wachten ongemarkeerd (geen fout, niet geparkeerd)",
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Runner
 // ---------------------------------------------------------------------------
 
@@ -1207,6 +1394,8 @@ async function main(): Promise<void> {
   await testIdempotentCreates();
   await testDuplicateKeyCountsAsDone();
   await testParkPermanentErrors();
+  await testTaskIsolation();
+  await testTasksTableMissing();
   testExactTitleMatch();
 
   console.log(

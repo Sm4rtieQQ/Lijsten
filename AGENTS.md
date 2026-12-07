@@ -111,6 +111,7 @@ Lijsten/
 │   ├── composables/
 │   │   ├── useAuth.ts
 │   │   ├── useLists.ts
+│   │   ├── useTasks.ts           # Taken: state + acties via de taak-outbox (LST-0039)
 │   │   ├── useSync.ts
 │   │   ├── useArmedConfirm.ts    # Twee-staps bevestiging (§8.6)
 │   │   ├── useBackNavigation.ts  # Android-terugknop: handler-stapel + minimize (§8.13)
@@ -122,16 +123,19 @@ Lijsten/
 │   │   └── register-sw.ts       # Service worker-registratie (PWA, §8.12)
 │   └── lib/
 │       ├── supabase.ts
-│       ├── database.types.ts   # Centrale Supabase Database types (lists, list_items)
+│       ├── database.types.ts   # Centrale Supabase Database types (lists, list_items, tasks)
 │       ├── urlParams.ts        # Pure URL-parser voor deep links (§8.11)
 │       ├── platform.ts         # Native-detectie + redirect-doel van de mails
 │       ├── validation.ts       # Wachtwoord-/e-mailvalidatie (één bron)
+│       ├── taskValidation.ts   # Naam/beschrijving van een taak (zelfde grenzen als tasks.sql)
+│       ├── localDate.ts        # Kalenderdagen `YYYY-MM-DD`: lokale datum, dagen optellen
 │       ├── outbox.ts           # Pure outbox-helpers (entry, prune, retry)
 │       ├── storage.ts          # Per-user storage + outbox
 │       ├── flushLock.ts        # Eén verzender over tabbladen: Web Locks of lease (§7.3)
 │       ├── authLog.ts          # Ring buffer van auth-events (diagnose onverwacht uitloggen, §7.1)
 │       ├── sync.ts             # Offline-first sync logica
 │       ├── errorMessages.ts    # Fout -> leesbare NL-tekst (§7.5)
+│       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts)
 │       └── utils.ts
 ├── dist/               # Build output (Vite) — NIET handmatig bewerken
 └── android/            # Capacitor Android project
@@ -172,7 +176,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.1 Kernprincipes
 
-- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). **Nooit** een globale key zonder userId (enige uitzondering: de auth-diagnoselog zonder persoonsgegevens, hieronder). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
+- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). Taken (LST-0039) hebben drie **eigen** keys: `lijstjes:tasks:<userId>` (cache), `lijstjes:task-queue:<userId>` (taak-outbox) en `lijstjes:task-sync:<userId>` (sync-meta van de taakwachtrij, alleen diagnose). Een oudere app-versie leest of schrijft die nooit: in de gedeelde lijstenwachtrij zou hij een onbekend operatietype als verstuurd weggooien, en de gedeelde sync-meta overschrijft hij bij elke flush. `clearUserData` wist ze mee. **Nooit** een globale key zonder userId (enige uitzondering: de auth-diagnoselog zonder persoonsgegevens, hieronder). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
 - **Server als gedeelde bron, client offline-first.** Wijzigingen gaan eerst naar de lokale cache + een operationele outbox (queue). Sync pusht de outbox naar Supabase in order.
 - **Nooit bulk-wipe naar server.** `syncToSupabase()` in de oude code deed `DELETE` van alle lijsten van de gebruiker en her-insertte alles — dat is de oorzaak van het cross-user datalek. **Deze destructieve bulk-sync wordt niet overgenomen.** Gebruik per-entiteit operaties (create/update/delete) vanuit de outbox.
 - **Defense in depth:** queries filteren **expliciet** op `owner_id = auth.uid()` waar mogelijk, en RLS blijft tweede beveiligingslaag (zoals in `supabase/schema.sql`).
@@ -183,13 +187,20 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.2 Database types
 
-- `src/lib/database.types.ts` definieert het `Database` type voor Supabase (tabellen `lists`, `list_items`, inclusief relaties, en de functies `reorder_items`/`reorder_lists` uit `supabase/reorder.sql`). Gebruik deze types in alle Supabase-calls (`from<'lists'>`, etc.) voor end-to-end type safety.
+- `src/lib/database.types.ts` definieert het `Database` type voor Supabase (tabellen `lists`, `list_items` en `tasks`, inclusief relaties, en de functies `reorder_items`/`reorder_lists` uit `supabase/reorder.sql` en `reorder_tasks` uit `supabase/tasks.sql`). Gebruik deze types in alle Supabase-calls (`from<'lists'>`, etc.) voor end-to-end type safety.
 - Het uitnodigingssysteem (`invites`, `invite_claims`, `claim_invite`) is **verwijderd**; die types bestaan niet meer.
-- Domeinmodellen (`List`, `ListItem`) in `src/types/app.ts` — gescheiden van DB-shape waar zinvol.
+- Domeinmodellen (`List`, `ListItem`, `Task`) in `src/types/app.ts` — gescheiden van DB-shape waar zinvol.
 
 ### 7.3 Outbox (operation queue)
 
 - Outbox bevat operations in **FIFO**-volgorde, per user: `type OutboxOp = CreateList | UpdateList | DeleteList | CreateItem | UpdateItem | DeleteItem | ReorderLists | ReorderItems` (discriminated union in `src/types/sync.ts`).
+- **Taken: een tweede wachtrij (LST-0039).** `task.create`, `task.update`, `task.delete` en `task.reorder` staan in `lijstjes:task-queue:<userId>` (§7.1), niet in de lijstenwachtrij. Ze gaan door **dezelfde engine** (`flushOutbox(…, { queue: "tasks" })`): samenvoegen, bundelen, idempotente creates (`tasks_pkey`), parkeren, timeouts. `useSync` verstuurt beide binnen **één** verzendslot: eerst de lijsten, dan de taken. FIFO geldt per wachtrij; een fout in de ene houdt de andere niet op, en elke wachtrij laat alleen zijn **eigen** pull wachten. De pill, de wachtrijlengte en het uitloggen (`flushBeforeSignOut`) tellen beide wachtrijen.
+  - `task.update` schrijft de hele bewerkbare rij (naam, beschrijving, `planned_date`, `position`, `completed_at`, `completed_on`, `updated_at`), op `id` én `owner_id`; `task.delete` net zo. Het apparaat zet alle tijden: `created_at`/`updated_at` bij elke wijziging; afvinken zet `completed_at` (ISO) en `completed_on` (de **lokale** datum van het apparaat, nooit uit UTC afgeleid); uitvinken wist beide (de pair-check van `tasks.sql`). Een `task.reorder` zet alleen `position` (via `reorder_tasks`, met dezelfde terugval per rij als `reorder_lists`) en laat `updated_at` staan.
+  - **Samenvoegen:** zoals items. Een `task.reorder` noemt een deel van de taken (één dag, of Niet ingepland); hij vervangt alleen een eerdere, nog niet geprobeerde `task.reorder` waarvan hij **alle** ids noemt. Twee reorders van verschillende of deels overlappende groepen blijven allebei staan.
+  - **Bundelen:** opeenvolgende `task.create` als één upsert, opeenvolgende `task.delete` als één `delete().in("id", ids).eq("owner_id", …)`.
+  - **Validatie vóór de outbox** (`lib/taskValidation.ts`): naam 1–160 tekens (getrimd), beschrijving hooguit 2000 (leeg wordt `null`), geteld in code points zoals `char_length`. Zo weigert de server een geldige operatie nooit.
+  - **Zonder `tasks`-tabel (deploy-gat).** Is `supabase/tasks.sql` nog niet uitgevoerd (`PGRST205`/`42P01`), dan stopt de taak-run bij de eerste taakoperatie **zonder iets te markeren**: geen poging, geen weigering, nooit parkeren, geen fout en geen retry-lus (één request per flush; elke volgende flush en volledige sync probeert het weer). De taak-pull wordt stil overgeslagen. De lijsten merken er niets van. Zie §7.4 voor de pill.
+- **Een onbekend operatietype telt nooit als verstuurd** (LST-0039). `applyToClient` geeft voor een type dat deze versie niet kent een weigering zonder request (`UNKNOWN_OPERATION_CODE`, permanent): hij blijft in de wachtrij en wordt na `PARK_AFTER_ATTEMPTS` keer geparkeerd. Vroeger telde hij als gelukt en verdween hij stil.
 - Elke operatie heeft een unieke `opId`, `timestamp`, en bevat genoeg data om idempotent te kunnen verwerken.
 - Sync probeert operations één voor één of in logische batches, handelt fouten netjes af (retry met backoff), markeert failed operations met `error` + `attempts`, en toont deze in de UI (sync-status).
 - Na een run haalt `flushOutbox` **alleen de verstuurde operaties** uit de wachtrij, vanuit de wachtrij zoals die op dat moment is: wat tijdens het versturen is toegevoegd blijft staan, en een al verstuurde operatie komt nooit terug (anders wordt hij bij de retry dubbel verstuurd). Lokale state blijft de bron totdat server bevestigt waar nodig.
@@ -209,7 +220,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 - **Eén verzender per gebruiker over tabbladen heen.** Tabbladen en de PWA naast een browsertab delen de outbox in localStorage. `runFlush` verstuurt daarom alleen met het slot `lijstjes-flush-<userId>` (`withFlushLock` in `lib/flushLock.ts`): Web Locks (`navigator.locks`) waar die bestaat, anders een lease in localStorage (`lijstjes:flush-lease:<userId>`, 15 s geldig, tijdens het versturen verlengd). Een tweede tabblad wacht op het slot (hooguit 30 s, `LOCK_WAIT_MS`; daarna verstuurt het zonder slot) en leest de wachtrij daarna opnieuw, dus een al verstuurde operatie gaat niet nog eens. Kan geen van beide (geen opslag, weigering), dan wordt zonder slot verstuurd zoals vroeger; creates zijn idempotent, dus dat blijft veilig. Het `storage`-event op de outbox- en sync-key ververst de wachtrijlengte, de pill en het sync-tijdstip in de andere tabbladen; daarvoor bewaart ook een geslaagde flush het tijdstip in de sync-meta.
 - **Timeout breekt af, nooit twee requests tegelijk.** Elk request van de sync (ook de pull) krijgt een `AbortSignal` (`.abortSignal(signal)`); na `REQUEST_TIMEOUT_MS` (10 s) wordt het afgebroken en telt de poging als mislukt. Schrijfrequests van één client lopen na elkaar: een nieuw request (ook de retry) wacht tot het vorige echt gestopt is. Stopt dat ook niet binnen 10 s, dan mislukt de nieuwe poging als timeout zonder iets te versturen en probeert de backoff het later opnieuw. Dit is een extra beveiliging; de idempotente creates hierboven blijven het echte vangnet.
 - **Item toevoegen herschikt de lijst niet.** Het nieuwe item komt bovenaan met positie `bovenste positie − 1` (negatief mag; server en pull sorteren op `position`), dus alleen een `item.create` en geen `item.reorder`. Slepen nummert de lijst wel opnieuw door.
-- **Volgorde opslaan in één request:** `item.reorder` en `list.reorder` roepen de databasefuncties `reorder_items` / `reorder_lists` aan (`supabase/reorder.sql`, `security invoker`: de RLS-regels gelden onverkort). Eén statement, dus alles of niets — een verbroken verbinding laat geen half opgeslagen volgorde meer achter. Bestaan de functies (nog) niet (`PGRST202`/`42883`), dan valt de app terug op één update per item en onthoudt dat per client. Een échte fout van de functie valt **niet** terug, maar wordt gemarkeerd en opnieuw geprobeerd.
+- **Volgorde opslaan in één request:** `item.reorder` en `list.reorder` roepen de databasefuncties `reorder_items` / `reorder_lists` aan (`supabase/reorder.sql`, `security invoker`: de RLS-regels gelden onverkort). Eén statement, dus alles of niets — een verbroken verbinding laat geen half opgeslagen volgorde meer achter. Bestaan de functies (nog) niet (`PGRST202`/`42883`), dan valt de app terug op één update per item en onthoudt dat per client en per script (`reorder.sql` voor items/lijsten, `tasks.sql` voor `reorder_tasks`). Een échte fout van de functie valt **niet** terug, maar wordt gemarkeerd en opnieuw geprobeerd.
 
 ### 7.4 Sync-indicator (vereist)
 
@@ -217,12 +228,13 @@ De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagi
 
 - **Bezig (`syncing`) → alleen een spinner.** Geen tekst, geen kleur, geen tijd. De pill is dan niet klikbaar.
 - **Idle (`synced`) → groen**: groene dot + `Gesynchroniseerd`, met het tijdstip van de laatste succesvolle sync er naast.
-- **Wachtrij (`pending`) → geel/amber**: dot + `In wachtrij` (outbox niet leeg, nog niet verzonden). Door de wachttijd van §7.3 staat de pill na elke wijziging tot 30 s op `In wachtrij`; de gebruiker kan zelf eerder synchroniseren met de pill of de swipe.
+- **Wachtrij (`pending`) → geel/amber**: dot + `In wachtrij` (outbox niet leeg, nog niet verzonden). Door de wachttijd van §7.3 staat de pill na elke wijziging tot 30 s op `In wachtrij`; de gebruiker kan zelf eerder synchroniseren met de pill of de swipe. Dit is ook de **bedoelde** stand als taakoperaties wachten op een nog niet uitgevoerde `supabase/tasks.sql` (deploy-gat, §7.3): amber, nooit rood, en uitloggen wapent `Toch uitloggen` omdat ze nog niet verstuurd zijn.
 - **Fout (`error`) → rood**: rode dot + `Fout bij synchroniseren`. Ook zolang er geparkeerde operaties zijn (§7.3). **Er staat geen tekst onder de pill** — de foutmelding en mislukte operaties worden niet in de UI getoond (bewuste keuze van de gebruiker); de status is alleen zichtbaar via de pill zelf.
 - **Inklappen:** na 1,5 seconden stabiele status verdwijnt het tekstlabel en blijft alleen de dot over. Dat geldt **zowel voor `synced` als voor `error`** — dezelfde `COLLAPSE_AFTER_MS`-timer en hetzelfde `data-collapsed="true"` (de utilities `group-data-[collapsed=true]:`), dus één implementatie voor beide statussen. Bij `error` blijft de rode dot staan.
 - **Tijdstip:** het korte tijdstip staat naast de pill, de volledige NL-tijdstaat in de `title`-tooltip.
 - **Actie:** de pill zelf is de knop — `Synchroniseer nu`, of `Probeer opnieuw` wanneer er een fout is (retry van failed operations, ook de geparkeerde, §7.3). Een klik doet een **volledige sync** (`syncWithServer`: outbox pushen en daarna de server binnenhalen), ook als de pill is ingeklapt tot alleen de dot. De klikzone is minimaal 44×44 px via een transparante rand van 13px met een negatieve marge; de pill oogt daardoor niet groter. De `aria-label` bevat status, actie en het laatste sync-tijdstip.
-- **Eén sync-functie.** Alles wat de gebruiker als synchroniseren ziet — de pill, terugkeren naar de app/het tabblad (`visibilitychange` in `App.vue`), het opstarten (`hydrate`) en de swipe omlaag (§8.14) — loopt via `syncWithServer()` in `useSync`. Er draait er hooguit één tegelijk; de pill staat de hele tijd op `syncing` en eindigt op `synced` of `error`. Een mislukte pull maakt de pill rood tot de volgende sync. De pull zelf staat in `useLists` en wordt met `registerPuller` aangemeld (geen circulaire import). Pushen na een mutatie (na de wachttijd van §7.3), retry/backoff en het `online`-event blijven alleen de outbox flushen (`runFlush`).
+- **Eén sync-functie.** Alles wat de gebruiker als synchroniseren ziet — de pill, terugkeren naar de app/het tabblad (`visibilitychange` in `App.vue`), het opstarten (`hydrate`) en de swipe omlaag (§8.14) — loopt via `syncWithServer()` in `useSync`. Er draait er hooguit één tegelijk; de pill staat de hele tijd op `syncing` en eindigt op `synced` of `error`. Een mislukte pull maakt de pill rood tot de volgende sync. De pull zelf staat in `useLists` (en voor taken in `useTasks`, LST-0039) en wordt met `registerPuller(fn, "lists" | "tasks")` aangemeld (geen circulaire import). `useTasks` volgt de gebruiker via `onSyncUserChange` van `useSync`; `App.vue` hoeft er niets voor aan te roepen. Pushen na een mutatie (na de wachttijd van §7.3), retry/backoff en het `online`-event blijven alleen de outbox flushen (`runFlush`).
+- **Taken: begrensde pull (LST-0039).** De taak-pull haalt alle open taken plus de afgeronde met `completed_on` in de laatste 90 dagen (`TASK_WINDOW_DAYS`, gerekend vanaf de lokale datum van het apparaat). Een oudere dag laadt `useTasks().loadTasksForDay(datum)` alleen online, in `olderDays`: niet opgeslagen en buiten de pull, zodat de pull hem nooit kwijtraakt. Uitvinken van zo'n oude taak zet hem in de cache (open taken staan altijd op het apparaat).
 - **De pull gaat nooit over lokale wijzigingen heen.** `pullFromServer` vervangt de lokale state alleen als de outbox leeg is, **vóór én na** het request, en er tijdens de pull lokaal niets is gewijzigd (ook niet als die wijziging intussen al verstuurd is: het antwoord kan van vóór de insert zijn). Anders wordt het antwoord weggegooid, blijft de lokale state staan en haalt de volgende volledige sync de server in.
 - **Geen "Verversen"-knop** meer (noch in het accountmenu, noch in de detailheader). De cloud wordt ingehaald bij inloggen/hydrateren, wanneer de gebruiker terugkomt op het tabblad en via de pill. De automatische pull bij terugkeren gebeurt **hooguit één keer per 30 s** (`syncWithServerIfStale`, gerekend vanaf de vorige volledige sync); de pill en de swipe zijn niet begrensd.
 
