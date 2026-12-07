@@ -155,6 +155,13 @@ const idOf = (e: OutboxEntry): string => {
       return "order";
     case "item.reorder":
       return `order:${e.listId}`;
+    case "task.create":
+    case "task.update":
+      return e.task.id;
+    case "task.delete":
+      return e.taskId;
+    case "task.reorder":
+      return "order:tasks";
     default:
       return e.listId;
   }

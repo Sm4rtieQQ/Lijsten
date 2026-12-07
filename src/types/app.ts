@@ -71,3 +71,42 @@ export function createList(title: string): List {
     items: [],
   };
 }
+
+/**
+ * Een taak (epic "Taken in Lijstjes", LST-0039). Datums zijn kalenderdagen
+ * (`YYYY-MM-DD`, `lib/localDate.ts`); tijden zijn ISO-tijdstippen die het
+ * apparaat zelf zet. Afgevinkt = `completedAt` én `completedOn` gezet, open =
+ * beide `null` (de pair-check van `supabase/tasks.sql`).
+ */
+export interface Task {
+  id: string;
+  name: string;
+  description: string | null;
+  plannedDate: string | null;
+  position: number;
+  completedAt: string | null;
+  /** De lokale datum van het apparaat op het moment van afvinken. */
+  completedOn: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const isStringOrNull = (value: unknown): value is string | null =>
+  value === null || typeof value === "string";
+
+export function isTask(value: unknown): value is Task {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.id === "string" &&
+    typeof v.name === "string" &&
+    isStringOrNull(v.description) &&
+    isStringOrNull(v.plannedDate) &&
+    typeof v.position === "number" &&
+    isStringOrNull(v.completedAt) &&
+    isStringOrNull(v.completedOn) &&
+    (v.completedAt === null) === (v.completedOn === null) &&
+    typeof v.createdAt === "string" &&
+    typeof v.updatedAt === "string"
+  );
+}

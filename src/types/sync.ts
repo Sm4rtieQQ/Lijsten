@@ -1,4 +1,4 @@
-import type { ListItem } from "./app";
+import type { ListItem, Task } from "./app";
 
 /**
  * Outbox-operaties (discriminated union).
@@ -10,7 +10,10 @@ import type { ListItem } from "./app";
  * hem blijvend; hij blijft bewaard maar houdt de rest niet meer op. Zie
  * `src/lib/sync.ts`.
  */
-export type OutboxEntry =
+export type OutboxEntry = ListOutboxEntry | TaskOutboxEntry;
+
+/** Operaties op lijsten en items: de wachtrij `lijstjes:queue:<userId>`. */
+export type ListOutboxEntry =
   | CreateListOp
   | UpdateListOp
   | DeleteListOp
@@ -19,6 +22,18 @@ export type OutboxEntry =
   | DeleteItemOp
   | ReorderListsOp
   | ReorderItemsOp;
+
+/**
+ * Operaties op taken (LST-0039): een **eigen** wachtrij
+ * (`lijstjes:task-queue:<userId>`). Een oudere app-versie leest die nooit; in
+ * de gedeelde lijstenwachtrij zou hij een onbekend type als verstuurd
+ * weggooien.
+ */
+export type TaskOutboxEntry =
+  CreateTaskOp | UpdateTaskOp | DeleteTaskOp | ReorderTasksOp;
+
+/** Welke wachtrij: lijsten en items, of taken. */
+export type QueueKind = "lists" | "tasks";
 
 interface OutboxEntryBase {
   /** Uniek id van de operatie (geen id van de entiteit zelf). */
@@ -89,6 +104,31 @@ export interface ReorderItemsOp extends OutboxEntryBase {
   itemIds: string[];
 }
 
+export interface CreateTaskOp extends OutboxEntryBase {
+  type: "task.create";
+  task: Task;
+}
+
+/** Schrijft de hele (bewerkbare) rij: naam, beschrijving, datum, volgorde en afvinken. */
+export interface UpdateTaskOp extends OutboxEntryBase {
+  type: "task.update";
+  task: Task;
+}
+
+export interface DeleteTaskOp extends OutboxEntryBase {
+  type: "task.delete";
+  taskId: string;
+}
+
+/**
+ * Zet `position` van precies deze taken op hun index (`reorder_tasks`). Een
+ * deel van alle taken (bv. één dag of Niet ingepland), niet allemaal.
+ */
+export interface ReorderTasksOp extends OutboxEntryBase {
+  type: "task.reorder";
+  taskIds: string[];
+}
+
 /**
  * Een outbox-operatie zonder de automatisch toegevoegde base-velden.
  * Gebruikt door code die een operatie aanmaakt (zie `useLists.enqueue`).
@@ -101,7 +141,15 @@ export type OutboxOpPayload =
   | Omit<UpdateItemOp, keyof OutboxEntryBase>
   | Omit<DeleteItemOp, keyof OutboxEntryBase>
   | Omit<ReorderListsOp, keyof OutboxEntryBase>
-  | Omit<ReorderItemsOp, keyof OutboxEntryBase>;
+  | Omit<ReorderItemsOp, keyof OutboxEntryBase>
+  | TaskOpPayload;
+
+/** Een taakoperatie zonder de base-velden (zie `useTasks`). */
+export type TaskOpPayload =
+  | Omit<CreateTaskOp, keyof OutboxEntryBase>
+  | Omit<UpdateTaskOp, keyof OutboxEntryBase>
+  | Omit<DeleteTaskOp, keyof OutboxEntryBase>
+  | Omit<ReorderTasksOp, keyof OutboxEntryBase>;
 
 /** Bepaalt of een entry gefaald is en dus in de UI als "fout" telt. */
 export function hasFailed(entry: OutboxEntry): boolean {
