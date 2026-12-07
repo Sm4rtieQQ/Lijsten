@@ -23,6 +23,9 @@ vi.mock("../lib/storage", () => ({
   browserStorage: {},
   queueKey: (userId: string) => `lijstjes:queue:${userId}`,
   syncMetaKey: (userId: string) => `lijstjes:sync:${userId}`,
+  // De taakwachtrij (LST-0039) is hier leeg; zie useSync.tasks.spec.ts.
+  loadTaskQueue: () => [],
+  taskQueueKey: (userId: string) => `lijstjes:task-queue:${userId}`,
 }));
 
 // Het slot over tabbladen heen staat in useSync.multitab.spec.ts; hier geldt

@@ -8,6 +8,13 @@ import { CONNECTION_DROPPED, NETWORK_ERROR } from "./errorMessages";
 import { createId } from "./utils";
 
 /**
+ * Foutcode voor een operatie die deze app-versie niet kent (bv. uit een
+ * nieuwere versie in een gedeelde wachtrij). Nooit als verstuurd tellen: hij
+ * blijft staan en wordt na `PARK_AFTER_ATTEMPTS` keer geparkeerd (§7.3).
+ */
+export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
+
+/**
  * Voegt wachtende operaties samen vlak vóór het versturen (§7.3), zodat er
  * minder requests nodig zijn. FIFO en afhankelijkheden blijven kloppen:
  *
@@ -17,7 +24,10 @@ import { createId } from "./utils";
  * - lijst aangemaakt en hernoemd → één `list.create` met de laatste titel;
  *   meerdere `list.update` → alleen de laatste;
  * - meerdere `item.reorder` van één lijst / meerdere `list.reorder` → alleen
- *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt).
+ *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt);
+ * - taken (LST-0039) net als items; een `task.reorder` vervangt alleen een
+ *   eerdere `task.reorder` waarvan hij alle ids noemt (een reorder zet een
+ *   deel van de taken, bv. één dag).
  *
  * Alleen operaties die **nog nooit geprobeerd** zijn worden samengevoegd of
  * geschrapt. Een gefaalde operatie kan na een timeout tóch op de server zijn
@@ -39,6 +49,8 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
     const index = last.get(key);
     return index !== undefined && fresh(out[index]) ? index : undefined;
   };
+  /** Indexen in `out` van de `task.reorder`-operaties tot nu toe. */
+  const taskReorders: number[] = [];
   const drop = (key: string): void => {
     const index = lookup(key);
     if (index !== undefined) out[index] = null;
@@ -96,6 +108,47 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         drop("list.reorder");
         remember("list.reorder", entry);
         break;
+      case "task.create":
+        remember(`task.create:${entry.task.id}`, entry);
+        break;
+      case "task.update": {
+        const created = lookup(`task.create:${entry.task.id}`);
+        const target = created !== undefined ? out[created] : null;
+        if (target?.type === "task.create") {
+          out[created!] = { ...target, task: entry.task };
+          break;
+        }
+        drop(`task.update:${entry.task.id}`);
+        remember(`task.update:${entry.task.id}`, entry);
+        break;
+      }
+      case "task.delete": {
+        drop(`task.update:${entry.taskId}`);
+        if (lookup(`task.create:${entry.taskId}`) !== undefined) {
+          drop(`task.create:${entry.taskId}`);
+          break; // nooit op de server geweest: niets te verwijderen
+        }
+        out.push(entry);
+        break;
+      }
+      case "task.reorder": {
+        // Een reorder zet alleen de taken die hij noemt (één dag, of Niet
+        // ingepland). Alleen een eerdere die hij helemaal dekt, is overbodig.
+        const ids = new Set(entry.taskIds);
+        for (const index of taskReorders) {
+          const earlier = out[index];
+          if (
+            fresh(earlier) &&
+            earlier?.type === "task.reorder" &&
+            earlier.taskIds.every((id) => ids.has(id))
+          ) {
+            out[index] = null;
+          }
+        }
+        taskReorders.push(out.length);
+        out.push(entry);
+        break;
+      }
       default:
         out.push(entry);
     }
@@ -129,7 +182,8 @@ function isBatchable(entry: OutboxEntry): boolean {
  * De volgende groep operaties die samen in één request kan (§7.3), vanaf de
  * kop van `pending` (FIFO blijft dus gelden):
  * - opeenvolgende `item.create` → één insert met alle rijen;
- * - opeenvolgende `item.delete` van dezelfde lijst → één delete.
+ * - opeenvolgende `item.delete` van dezelfde lijst → één delete;
+ * - opeenvolgende `task.create` / `task.delete` net zo (LST-0039).
  * Al het andere gaat alleen. Een operatie die de **server** al eens weigerde
  * (duplicaat, geen toegang, onbekende fout) gaat ook alleen, zodat één
  * probleemgeval niet een hele bundel laat mislukken. Na een netwerkfout of
@@ -148,6 +202,8 @@ export function nextBatch(pending: readonly OutboxEntry[]): OutboxEntry[] {
     if (first.type === "item.delete") {
       return entry.type === "item.delete" && entry.listId === first.listId;
     }
+    if (first.type === "task.create") return entry.type === "task.create";
+    if (first.type === "task.delete") return entry.type === "task.delete";
     return false;
   };
 
@@ -182,6 +238,11 @@ export function touchesList(entry: OutboxEntry, listId: string): boolean {
       return entry.item.listId === listId;
     case "list.reorder":
       return entry.listIds.includes(listId);
+    case "task.create":
+    case "task.update":
+    case "task.delete":
+    case "task.reorder":
+      return false;
     default:
       return entry.listId === listId;
   }
@@ -230,6 +291,8 @@ export const PARK_AFTER_ATTEMPTS = 3;
  */
 export function isPermanentError(code: string | null | undefined): boolean {
   if (!code) return false;
+  // Een operatietype dat deze versie niet kent (`applyToClient`, LST-0039).
+  if (code === UNKNOWN_OPERATION_CODE) return true;
   if (code.startsWith("PGRST")) {
     const group = code.charAt(5);
     return group === "1" || group === "2";
@@ -253,6 +316,13 @@ export function blockKeys(entry: OutboxEntry): string[] {
       return [`order:${entry.listId}`];
     case "list.reorder":
       return ["order:lists"];
+    case "task.create":
+    case "task.update":
+      return [`task:${entry.task.id}`];
+    case "task.delete":
+      return [`task:${entry.taskId}`];
+    case "task.reorder":
+      return ["order:tasks"];
     default:
       return [`list:${entry.listId}`];
   }
@@ -274,6 +344,13 @@ function dependsOn(entry: OutboxEntry): string[] {
       ];
     case "list.reorder":
       return ["order:lists", ...entry.listIds.map((id) => `list:${id}`)];
+    case "task.create":
+    case "task.update":
+      return [`task:${entry.task.id}`];
+    case "task.delete":
+      return [`task:${entry.taskId}`];
+    case "task.reorder":
+      return ["order:tasks", ...entry.taskIds.map((id) => `task:${id}`)];
     default:
       return [`list:${entry.listId}`];
   }

@@ -1,19 +1,21 @@
 import { ref, type Ref } from "vue";
 
 import { nextRetryAttempt } from "../lib/outbox";
-import { flushOutbox, backoffMs } from "../lib/sync";
+import { flushOutbox, backoffMs, type FlushResult } from "../lib/sync";
 import { withFlushLock } from "../lib/flushLock";
 import { toUserFacingError, NETWORK_ERROR } from "../lib/errorMessages";
 import {
   loadSyncMeta,
   saveSyncMeta,
   loadQueue,
+  loadTaskQueue,
   browserStorage,
   queueKey,
   syncMetaKey,
+  taskQueueKey,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
-import { hasFailed } from "../types/sync";
+import { hasFailed, type OutboxEntry, type QueueKind } from "../types/sync";
 
 export type SyncStatus = "synced" | "pending" | "syncing" | "error";
 
@@ -25,6 +27,19 @@ export type SyncStatus = "synced" | "pending" | "syncing" | "error";
 export type Puller = () => Promise<string | null>;
 
 /**
+ * Per wachtrij: is hij na de flush leeg en zonder fout, zodat zijn pull mag?
+ * `clean`: niets gefaald of geparkeerd (taken die op de `tasks`-tabel wachten,
+ * LST-0039, tellen niet als fout).
+ */
+interface FlushOutcome {
+  lists: boolean;
+  tasks: boolean;
+  clean: boolean;
+}
+
+const NOT_FLUSHED: FlushOutcome = { lists: false, tasks: false, clean: false };
+
+/**
  * Sync-status + scheduler (singleton-state).
  *
  * Statussen (zie AGENTS.md §7.4):
@@ -34,6 +49,12 @@ export type Puller = () => Promise<string | null>;
  * - `error`:    een operatie of de pull is mislukt (de outbox wordt met
  *               backoff herhaald; de pull bij de volgende sync), of er staan
  *               geparkeerde operaties in de outbox (#10).
+ *
+ * Er zijn twee wachtrijen (LST-0039): lijsten (`lijstjes:queue:<userId>`) en
+ * taken (`lijstjes:task-queue:<userId>`). Beide gaan onder hetzelfde
+ * verzendslot, eerst de lijsten en dan de taken; een fout in de ene houdt de
+ * andere niet op (FIFO geldt per wachtrij). De pill, de wachtrijlengte en het
+ * uitloggen tellen ze samen. Elke wachtrij laat alleen zijn eigen pull wachten.
  *
  * Er zijn twee soorten synchroniseren:
  * - `runFlush`: alleen de outbox pushen. Automatisch na elke mutatie en bij
@@ -65,11 +86,13 @@ let flushing = false;
 let pulling = false;
 /** Fout van de laatste pull; houdt de pill rood tot de volgende sync. */
 let pullError: string | null = null;
-let flushInFlight: Promise<boolean> | null = null;
+let flushInFlight: Promise<FlushOutcome> | null = null;
 /** Probeert de lopende flush ook de geparkeerde operaties opnieuw (#10)? */
 let flushInFlightRetriesParked = false;
 let syncInFlight: Promise<void> | null = null;
-let puller: Puller | null = null;
+const pullers: Record<QueueKind, Puller | null> = { lists: null, tasks: null };
+/** Luisteraars op het wisselen van gebruiker (`useTasks`, LST-0039). */
+const userListeners = new Set<(userId: string | null) => void>();
 /** Navigatie is als offline bekend (`navigator.onLine === false`): status forceren
  *  op error en niet eens proberen te flushen (fast-path voor de D6-fix). */
 let offlineMode = false;
@@ -115,7 +138,11 @@ function registerStorageListener(): void {
     const userId = boundUser;
     if (!userId) return;
     // `key === null`: localStorage.clear() in een ander tabblad.
-    if (event.key === null || event.key === queueKey(userId)) {
+    if (
+      event.key === null ||
+      event.key === queueKey(userId) ||
+      event.key === taskQueueKey(userId)
+    ) {
       refreshStatus();
     }
     if (event.key === null || event.key === syncMetaKey(userId)) {
@@ -126,9 +153,40 @@ function registerStorageListener(): void {
 }
 registerStorageListener();
 
-/** Registreert de pull van `useLists` (eenmalig, bij het laden van die module). */
-export function registerPuller(fn: Puller | null): void {
-  puller = fn;
+/**
+ * Registreert de pull van een wachtrij (eenmalig, bij het laden van de
+ * module): `useLists` voor de lijsten, `useTasks` voor de taken.
+ */
+export function registerPuller(
+  fn: Puller | null,
+  kind: QueueKind = "lists",
+): void {
+  pullers[kind] = fn;
+}
+
+/** De gebruiker voor wie nu gesynchroniseerd wordt (of `null`). */
+export function getSyncUser(): string | null {
+  return boundUser;
+}
+
+/**
+ * Luistert naar het wisselen van gebruiker (`bindSyncUser`), zodat `useTasks`
+ * zonder eigen aanroep in `App.vue` zijn cache laadt of leegt (LST-0039).
+ * Geeft een functie terug die het luisteren stopt.
+ */
+export function onSyncUserChange(
+  listener: (userId: string | null) => void,
+): () => void {
+  userListeners.add(listener);
+  return () => userListeners.delete(listener);
+}
+
+/** Beide wachtrijen van een gebruiker (lijsten eerst). */
+function loadAllQueues(userId: string): OutboxEntry[] {
+  return [
+    ...loadQueue(userId, browserStorage),
+    ...loadTaskQueue(userId, browserStorage),
+  ];
 }
 
 /** Bindt de huidige gebruiker; bij wisselen wordt alle sync-state gereset. */
@@ -148,12 +206,13 @@ export function bindSyncUser(userId: string | null): void {
   if (userId) {
     const meta = loadSyncMeta(userId, browserStorage);
     lastSyncedAt.value = meta.lastSyncedAt;
-    queueLength.value = loadQueue(userId, browserStorage).length;
+    queueLength.value = loadAllQueues(userId).length;
     refreshStatus();
   } else {
     lastSyncedAt.value = null;
     queueLength.value = 0;
   }
+  for (const listener of userListeners) listener(userId);
 }
 
 function refreshStatus(): void {
@@ -163,7 +222,9 @@ function refreshStatus(): void {
     status.value = "error";
     return;
   }
-  const queue = boundUser ? loadQueue(boundUser, browserStorage) : [];
+  // Beide wachtrijen. Taken die op de `tasks`-tabel wachten (LST-0039) zijn
+  // niet gemarkeerd: In wachtrij (amber), nooit rood.
+  const queue = boundUser ? loadAllQueues(boundUser) : [];
   queueLength.value = queue.length;
   if (queue.some(hasFailed) || pullError) {
     status.value = "error";
@@ -215,7 +276,7 @@ function cancelScheduledFlush(): void {
  * achtergrond, `online`). Alleen pushen, geen pull.
  */
 export function flushNow(): Promise<boolean> {
-  return runFlush();
+  return runFlush().then((outcome) => outcome.lists && outcome.tasks);
 }
 
 /**
@@ -226,11 +287,12 @@ export function flushNow(): Promise<boolean> {
 export async function flushBeforeSignOut(): Promise<boolean> {
   const userId = boundUser;
   if (!userId) return true;
-  if (loadQueue(userId, browserStorage).length === 0) return true;
+  // Beide wachtrijen: uitloggen wist ook de taakwachtrij (LST-0039).
+  if (loadAllQueues(userId).length === 0) return true;
   // Laatste kans: ook de geparkeerde operaties nog één keer (#10). Blijven ze
   // geparkeerd, dan tellen ze als niet-verstuurde wijzigingen.
   await runFlush(true);
-  return loadQueue(userId, browserStorage).length === 0;
+  return loadAllQueues(userId).length === 0;
 }
 
 /**
@@ -260,7 +322,7 @@ export function syncWithServerIfStale(): Promise<void> {
  * `retryParked` (#10): ook de geparkeerde operaties opnieuw proberen. Loopt
  * er al een flush zonder, dan volgt er daarna nog één mét.
  */
-function runFlush(retryParked = false): Promise<boolean> {
+function runFlush(retryParked = false): Promise<FlushOutcome> {
   if (flushInFlight) {
     if (!retryParked || flushInFlightRetriesParked) return flushInFlight;
     return flushInFlight.then(() => runFlush(true));
@@ -273,17 +335,28 @@ function runFlush(retryParked = false): Promise<boolean> {
   return flushInFlight;
 }
 
-function lockedFlush(retryParked: boolean): Promise<boolean> {
+function lockedFlush(retryParked: boolean): Promise<FlushOutcome> {
   const userId = boundUser;
-  if (!userId || !supabase) return Promise.resolve(false);
+  if (!userId || !supabase) return Promise.resolve(NOT_FLUSHED);
   return withFlushLock(userId, () =>
     // Gebruiker gewisseld terwijl we op het slot wachtten: niets versturen.
-    boundUser === userId ? doFlush(retryParked) : Promise.resolve(false),
+    boundUser === userId ? doFlush(retryParked) : Promise.resolve(NOT_FLUSHED),
   );
 }
 
-async function doFlush(retryParked: boolean): Promise<boolean> {
-  if (!boundUser || !supabase) return false;
+/** Een lege taakwachtrij hoeft niet langs `flushOutbox`. */
+const EMPTY_TASK_FLUSH: FlushResult = {
+  ok: true,
+  error: null,
+  syncedCount: 0,
+  queuedCount: 0,
+  parkedCount: 0,
+  missingTable: false,
+  queue: [],
+};
+
+async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
+  if (!boundUser || !supabase) return NOT_FLUSHED;
   // Deze flush neemt alles mee wat nu in de outbox staat; een geplande
   // verzending is dan overbodig. Wijzigingen tijdens de flush plannen opnieuw.
   cancelScheduledFlush();
@@ -295,7 +368,7 @@ async function doFlush(retryParked: boolean): Promise<boolean> {
     offlineMode = true;
     status.value = "error";
     lastError.value = NETWORK_ERROR;
-    return false;
+    return NOT_FLUSHED;
   }
   const userId = boundUser;
   flushing = true;
@@ -306,15 +379,32 @@ async function doFlush(retryParked: boolean): Promise<boolean> {
   // NL-fout + error-status, en `flushing` komt in `finally` altijd vrij — de
   // status blijft nooit hangen op `syncing`.
   try {
-    const result = await flushOutbox(userId, supabase, browserStorage, {
+    // Eerst de lijsten, dan de taken (LST-0039), allebei binnen dit slot. Een
+    // fout in de ene wachtrij houdt de andere niet op.
+    const lists = await flushOutbox(userId, supabase, browserStorage, {
       retryParked,
     });
+    const tasks =
+      loadTaskQueue(userId, browserStorage).length > 0
+        ? await flushOutbox(userId, supabase, browserStorage, {
+            retryParked,
+            queue: "tasks",
+          })
+        : EMPTY_TASK_FLUSH;
 
-    queueLength.value = result.queue.length;
-    lastError.value = result.error ?? pullError;
+    queueLength.value = lists.queue.length + tasks.queue.length;
+    lastError.value = lists.error ?? tasks.error ?? pullError;
     // Geparkeerde operaties over (#10): geen schone sync, het tijdstip en de
-    // fout in de sync-meta (gezet door `flushOutbox`) blijven staan.
-    if (result.ok && !result.parkedCount) {
+    // fout in de sync-meta (gezet door `flushOutbox`) blijven staan. Taken die
+    // op de `tasks`-tabel wachten zijn geen fout, maar ook niet verstuurd: dan
+    // ook geen nieuw tijdstip.
+    const clean =
+      lists.ok &&
+      !lists.parkedCount &&
+      tasks.ok &&
+      !tasks.parkedCount &&
+      !tasks.missingTable;
+    if (clean) {
       lastSyncedAt.value = new Date().toISOString();
       // Bewaren, zodat andere tabbladen het tijdstip via `storage` volgen.
       // Best effort: een volle of geblokkeerde opslag maakt een geslaagde
@@ -333,22 +423,27 @@ async function doFlush(retryParked: boolean): Promise<boolean> {
     // gemarkeerd, dus bij niet-ok wordt dit "error".
     refreshStatus();
 
-    if (!result.ok) {
+    if (!lists.ok || !tasks.ok) {
       // retry met backoff op basis van de hoogste attempt-teller. Alleen
       // geparkeerde operaties over (ok): geen retry-lus, die gaan pas bij de
-      // volgende volledige sync opnieuw (#10).
-      scheduleRetry(nextRetryAttempt(result.queue));
+      // volgende volledige sync opnieuw (#10). Taken die op de tabel wachten
+      // zijn ook `ok`: geen retry-lus, de volgende flush probeert het weer.
+      scheduleRetry(nextRetryAttempt([...lists.queue, ...tasks.queue]));
     }
-    // Niet leeg (ook door geparkeerde operaties) → geen pull: de lokale state
-    // blijft leidend (§7.4).
-    return result.ok && result.queue.length === 0;
+    // Niet leeg (ook door geparkeerde operaties) → geen pull van díe
+    // wachtrij: de lokale state blijft leidend (§7.4).
+    return {
+      lists: lists.ok && lists.queue.length === 0,
+      tasks: tasks.ok && tasks.queue.length === 0,
+      clean,
+    };
   } catch (err) {
     // Onverwerkte fout (vangnet): status op error, leesbare tekst, retry.
     lastError.value = toUserFacingError(err);
     status.value = "error";
-    const queue = boundUser ? loadQueue(boundUser, browserStorage) : [];
+    const queue = boundUser ? loadAllQueues(boundUser) : [];
     scheduleRetry(nextRetryAttempt(queue));
-    return false;
+    return NOT_FLUSHED;
   } finally {
     flushing = false;
   }
@@ -382,7 +477,12 @@ async function doSync(): Promise<void> {
 
   // Een volledige sync probeert ook de geparkeerde operaties opnieuw (#10).
   const flushed = await runFlush(true);
-  if (!flushed || !puller || boundUser !== userId) {
+  // Elke wachtrij laat alleen zijn eigen pull wachten (LST-0039).
+  const due = (["lists", "tasks"] as const).flatMap((kind) => {
+    const pull = pullers[kind];
+    return flushed[kind] && pull ? [pull] : [];
+  });
+  if (due.length === 0 || boundUser !== userId) {
     refreshStatus();
     return;
   }
@@ -390,16 +490,21 @@ async function doSync(): Promise<void> {
   pulling = true;
   status.value = "syncing";
   try {
-    pullError = await puller();
-  } catch (err) {
-    pullError = toUserFacingError(err);
+    for (const pull of due) {
+      try {
+        pullError = (await pull()) ?? pullError;
+      } catch (err) {
+        pullError ??= toUserFacingError(err);
+      }
+    }
   } finally {
     pulling = false;
   }
   if (boundUser !== userId) return; // gebruiker gewisseld tijdens de pull
 
-  lastError.value = pullError;
-  if (!pullError) {
+  // Een fout uit de flush (bv. van de andere wachtrij) blijft staan.
+  lastError.value = pullError ?? lastError.value;
+  if (!pullError && flushed.clean) {
     lastSyncedAt.value = new Date().toISOString();
     saveSyncMeta(
       userId,
