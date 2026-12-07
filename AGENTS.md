@@ -117,6 +117,7 @@ Lijsten/
 │   │   ├── usePullToRefresh.ts   # Swipe omlaag: toestandsmachine (§8.14)
 │   │   ├── useDragReorder.ts     # Slepen: pointer-events + zwevende kopie (§8.15)
 │   │   ├── useDeepLink.ts        # Deep link: bevestiging + herstel (§8.11)
+│   │   ├── useSplash.ts          # Laadscherm-timers: min. 400 ms + 3 s hydrate-vangnet (§8.7)
 │   │   └── *.spec.ts
 │   ├── pwa/
 │   │   └── register-sw.ts       # Service worker-registratie (PWA, §8.12)
@@ -317,7 +318,7 @@ Regels:
 - **Rechtsonderin de pagina** staat een **spinner** zolang het laden duurt (`UiSpinner`, animatie `animate-spin-fast`).
 - Het laadscherm **kan niet scrollen**: `fixed inset-0 h-dvh overflow-hidden bg-paper`.
 - Toegankelijkheid: `role="status"`, `aria-busy="true"`, en een visueel verborgen tekst (`Laden…`, `sr-only`) zodat de status voorgelezen wordt.
-- Het overzicht mag niet eerst leeg flitsen: toon het laadscherm ook tijdens de eerste `hydrate()` van een ingelogde gebruiker, met een **maximumwachttijd van 3 seconden** als vangnet.
+- Het overzicht mag niet eerst leeg flitsen: toon het laadscherm ook tijdens de eerste `hydrate()` van een ingelogde gebruiker, met een **maximumwachttijd van 3 seconden** als vangnet. De timers (400 ms minimum, 3 s vangnet) staan in `useSplash.ts`; `App.vue` start ze in `onMounted` en ruimt ze op in `onBeforeUnmount`.
 
 ### 8.8 Accountmenu
 
@@ -487,6 +488,7 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
      `android/app/build/outputs/bundle/release/app-release.aab`.
    - **Debug-APK (snel testen/sideload):** `./gradlew assembleDebug` (systeem debug keystore) of
      `npx cap run android`.
+     De debug-app heeft applicationId `com.lijstjes.app.debug` en heet "Lijstjes (debug)": hij installeert naast de release-app (zelfde custom scheme, dus Android toont bij een link een keuzemenu).
    - Ontbreekt `android/keystore.properties`, dan is er geen `signingConfig` en levert
      `assembleRelease` een **ongetekende** (niet-installeerbare) APK op. `npm run android:build`
      is de Capacitor-wrapper rond de release-build; bij voorkeur gebruik je de Gradle-commando's.
@@ -533,7 +535,7 @@ Branchflow: `development` is de standaard- en integratiebranch; PR's gaan naar `
 - **Voor elke push** draai je lokaal: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run format:check`, `npm run build` en `npm run verify:data`.
 - **`ci.yml` (check `checks`):** draait op elke pull request naar `development` of `main`, op elke push naar `development` (zo wordt ook het mergeresultaat gecontroleerd) en handmatig: `npm ci`, `lint`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. ESLint (`lint`), Prettier (`format:check`) en `vue-tsc` zijn de statische controles.
 - **Branch protection:** `main` is beschermd met de verplichte check **`checks`** (de job-id in `ci.yml`). Hernoem die job niet zonder de regel in _Settings → Branches_ mee aan te passen; dat is een repo-instelling en staat niet in de code.
-- **`android-debug.yml`:** bouwt een debug-APK (`npm run build`, `npx cap sync android`, `./gradlew assembleDebug`, Java 21) op PR's die `android/**`, `capacitor.config.json` of de workflow zelf raken, en handmatig (`gh workflow run android-debug.yml`). De APK staat 14 dagen als artifact bij de run. Geen secrets, dus geen release-keystore: de ondertekende release komt uit `android-release.yml`. Geen verplichte check.
+- **`android-debug.yml`:** bouwt een debug-APK (`npm run build`, `npx cap sync android`, `./gradlew assembleDebug`, Java 21) op PR's die `android/**`, `capacitor.config.json` of de workflow zelf raken, en handmatig (`gh workflow run android-debug.yml`). De APK staat 14 dagen als artifact bij de run. Geen secrets, dus geen release-keystore: de ondertekende release komt uit `android-release.yml`. De debug-APK heeft applicationId `com.lijstjes.app.debug` en installeert naast de release-app. Geen verplichte check.
 - **`android-release.yml`:** bouwt en publiceert de ondertekende release-APK als GitHub Release; draait **alleen** op een pushed tag `vX.Y.Z` (geen PR-trigger, want de signing-secrets mogen nooit in een PR-run). De tag moet op `main` staan en gelijk zijn aan `package.json` en `versionName`. Secrets en tagflow: §10.2 stap 8. Alleen deze workflow heeft `contents: write`, alleen op de release-job.
 - **`supabase-sql.yml`:** voert op PR's die `supabase/**` raken (en handmatig) `schema.sql`, `verification.sql`, `reorder.sql` en `tasks.sql` in die volgorde **twee keer** uit op een lege container met het database-image van Supabase. Dat vangt syntaxfouten, verkeerde verwijzingen en scripts die niet idempotent zijn. Daarna telt hij de policies en functies, en bewijst hij met een negatieve test dat de checks van `tasks` (naam 1–160, beschrijving ≤ 2.000 tekens, `completed_at` en `completed_on` alleen samen) foute waarden weigeren. Grenzen: het raakt het echte project niet (geen secrets), dus dashboard-instellingen en bestaande data worden niet gecontroleerd; de scripts voer je nog steeds zelf uit in de SQL Editor. Het kale image mist de kolom `auth.users.email_confirmed_at` (die komt van de Auth-service); de workflow voegt alleen die kolom toe.
 - **`audit.yml`:** draait wekelijks (maandag) en handmatig `npm audit --omit=dev --audit-level=high`. Bewust geen PR-check en niet verplicht: een wijziging in de advisory-database kan een ongewijzigde commit rood maken. Bij rood: beoordeel de melding en los de afhankelijkheid op of leg de keuze voor aan de eigenaar.
