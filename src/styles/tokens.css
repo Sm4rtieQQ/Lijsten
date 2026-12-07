@@ -1,8 +1,9 @@
 /*
- * Designtokens: de enige plek met losse kleur-, radius- en schaduwwaarden.
- * Elk token wordt een Tailwind-utility (`bg-paper`, `text-accent`,
- * `rounded-md`, `shadow-lg`, `text-sm`, ...). De waarden zijn exact het uiterlijk
- * van vóór de Tailwind-migratie (GitHub-issues #13–#24).
+ * Designtokens: de enige plek met losse kleur-, radius-, lettergrootte- en
+ * schaduwwaarden. Elk token wordt een Tailwind-utility (`bg-paper`,
+ * `text-accent`, `rounded-md`, `shadow-lg`, `text-sm`, ...). Kleuren zijn exact
+ * het uiterlijk van vóór de Tailwind-migratie (GitHub-issues #13–#24); radii,
+ * lettergroottes en schaduwen zijn een kleinere schaal (LST-0031, AGENTS.md §9).
  */
 @theme {
   /* Geen standaardpalet: alleen deze kleuren bestaan, dus `bg-orange-500`

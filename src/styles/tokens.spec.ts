@@ -104,6 +104,38 @@ describe("schaal van radii, lettergroottes en schaduwen", () => {
   });
 
   it.each([
+    [
+      "radius",
+      "rounded",
+      /(?<![\w-])rounded-([a-z0-9]+)(?![\w-])/g,
+      "--radius-",
+    ],
+    [
+      "schaduw",
+      "shadow",
+      /(?<![\w-])shadow-([a-z0-9]+)(?![\w-])/g,
+      "--shadow-",
+    ],
+    [
+      "lettergrootte",
+      "text",
+      /(?<![\w-])text-(xs|sm|base|lg|xl|\d+xl)(?![\w-])/g,
+      "--text-",
+    ],
+  ])(
+    "gebruikt alleen bestaande %s-tokens",
+    (_kind, _utility, pattern, prefix) => {
+      const missing = files.flatMap(([file, text]) =>
+        [...text.matchAll(pattern)]
+          .map((match) => match[1] ?? "")
+          .filter((name) => token(tokensCss, `${prefix}${name}`) === undefined)
+          .map((name) => `${file}: ${name}`),
+      );
+      expect(missing).toEqual([]);
+    },
+  );
+
+  it.each([
     ["een losse lettergrootte", /(?<![\w-])text-\[\d+(?:\.\d+)?px\]/],
     ["een losse radius", /(?<![\w-])rounded(?:-[a-z]+)?-\[[^\]]+\]/],
     ["een losse schaduw", /(?<![\w-])shadow-\[[^\]]+\]/],

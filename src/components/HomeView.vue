@@ -216,7 +216,7 @@ const ghostStyle = computed(() =>
               + Nieuw lijstje
             </button>
             <div :class="menu.divider">
-              <UiEyebrow size="sm">Account</UiEyebrow>
+              <UiEyebrow>Account</UiEyebrow>
             </div>
             <span :class="menu.email">{{ user?.email }}</span>
             <p
