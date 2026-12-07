@@ -9,5 +9,5 @@ name: "§2 Bevestigingslink"
     visible: "Je account is bevestigd."
     timeout: 45000
 - takeScreenshot: deeplink-bevestigd-01-groene-melding
-- assertVisible: "OVERZICHT"
+- assertVisible: "Mijn lijstjes"
 - runFlow: common/no-raw-error.yaml
