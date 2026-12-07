@@ -1,0 +1,308 @@
+#!/usr/bin/env bash
+# Draait de device-tests (docs/device-tests.md §2–§4) met Maestro op de
+# emulator. Aangeroepen door .github/workflows/android-e2e.yml, binnen de
+# emulator-stap (adb is verbonden met precies één emulator).
+#
+# Omgeving (uit de workflow):
+#   E2E_OUT                     uitvoermap (screenshots/ en report/)
+#   SUPABASE_BUILT              "true" als de APK de Supabase-config bevat
+#   VITE_SUPABASE_URL/_ANON_KEY voor het inloggen van het testaccount via de API
+#   E2E_EMAIL, E2E_PASSWORD     het testaccount (nooit een echt account)
+#   RESET_MAIL                  "true": vraag een echte herstelmail aan
+#
+# Geheimen: het wachtwoord gaat alleen naar curl; de tokens worden eerst
+# gemaskeerd (::add-mask::) en gaan alleen via `adb shell am start` naar de app.
+# Maestro krijgt ze nooit, zodat ze niet in het rapport of de log komen. Aan het
+# eind controleert het script dat ze nergens in de uitvoer staan.
+set -euo pipefail
+
+APP_ID="com.lijstjes.app.debug"
+APK="android/app/build/outputs/apk/debug/app-debug.apk"
+FLOWS="$(cd "$(dirname "$0")" && pwd)"
+OUT="${E2E_OUT:?E2E_OUT ontbreekt}"
+SHOTS="$OUT/screenshots"
+REPORT="$OUT/report"
+SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+
+RUN_ID="${GITHUB_RUN_ID:-lokaal}"
+# Titels van maximaal 24 tekens (AGENTS.md §8.16); het voorvoegsel `E2E `
+# gebruikt de opruimstap.
+LIST_MAIN="E2E $RUN_ID"
+LIST_A="E2E $RUN_ID A"
+LIST_B="E2E $RUN_ID B"
+LIST_LONG="E2E $RUN_ID lang"
+
+HAS_SUPABASE=false
+if [ "${SUPABASE_BUILT:-}" = "true" ] && [ -n "${VITE_SUPABASE_URL:-}" ] && [ -n "${VITE_SUPABASE_ANON_KEY:-}" ]; then
+  HAS_SUPABASE=true
+fi
+HAS_LOGIN=false
+if [ "$HAS_SUPABASE" = true ] && [ -n "${E2E_EMAIL:-}" ] && [ -n "${E2E_PASSWORD:-}" ]; then
+  HAS_LOGIN=true
+fi
+
+FAILED=0
+SECRETS=()
+ACCESS_TOKEN=""
+REFRESH_TOKEN=""
+if [ -n "${E2E_PASSWORD:-}" ]; then SECRETS+=("$E2E_PASSWORD"); fi
+
+mkdir -p "$SHOTS" "$REPORT"
+
+summary() { echo "$1" >> "$SUMMARY"; }
+
+# --- Hulpfuncties -----------------------------------------------------------
+
+# Eén regel in de samenvatting per stap: geslaagd, mislukt of overgeslagen.
+record() { # $1 = stap, $2 = resultaat
+  summary "| $1 | $2 |"
+}
+
+skip() { # $1 = stap, $2 = reden
+  record "$1" "overgeslagen: $2"
+  # Ook als annotatie, zodat een groene run met overgeslagen flows opvalt.
+  echo "::warning::Overgeslagen: $1 ($2)"
+}
+
+# Draai één Maestro-flow. Screenshots komen in $SHOTS/<sectie>/; het JUnit-
+# rapport en de debug-uitvoer in $REPORT/<flow>/. Een mislukte flow stopt het
+# script niet: de rest draait door en het script faalt aan het eind.
+run_flow() { # $1 = sectie, $2 = flow (zonder .yaml), rest = -e KEY=VALUE
+  local section="$1" flow="$2"
+  shift 2
+  local shot_dir="$SHOTS/$section" out_dir="$REPORT/$flow"
+  local n=1
+  while [ -e "$out_dir" ]; do n=$((n + 1)); out_dir="$REPORT/$flow-$n"; done
+  mkdir -p "$shot_dir" "$out_dir"
+  local status=0
+  (
+    cd "$shot_dir"
+    maestro test --format junit --output "$out_dir/junit.xml" \
+      --test-output-dir "$out_dir" "$@" "$FLOWS/$flow.yaml"
+  ) || status=$?
+  # takeScreenshot schrijft in de werkmap of in de test-output-dir (verschilt
+  # per Maestro-versie); verzamel ze allebei in de sectiemap.
+  find "$out_dir" -type f -name '*.png' -exec mv -n {} "$shot_dir/" \;
+  if [ "$status" -eq 0 ]; then
+    record "$section / $flow" "geslaagd"
+  else
+    record "$section / $flow" "**mislukt**"
+    FAILED=1
+  fi
+  return 0
+}
+
+# Controle in de shell (geen Maestro), met een regel in de samenvatting.
+check() { # $1 = stap, rest = commando
+  local name="$1"
+  shift
+  if "$@"; then
+    record "$name" "geslaagd"
+  else
+    record "$name" "**mislukt**"
+    FAILED=1
+  fi
+}
+
+# shellcheck disable=SC2329 # aangeroepen via check()
+app_alive() { adb shell pidof "$APP_ID" > /dev/null; }
+
+# Zet de schermstand vast: 0 = staand, 1 = liggend.
+rotate() {
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation "$1"
+  sleep 2
+}
+
+# Open een link zoals een mail-app dat doet: een VIEW-intent zonder pakket,
+# zodat Android zelf de app kiest (geen keuzescherm = routing klopt). De
+# uitvoer van `am start` bevat de URL en gaat daarom naar /dev/null.
+open_link() { # $1 = url
+  adb shell "am start -W -a android.intent.action.VIEW -d '$1'" > /dev/null
+  sleep 3
+}
+
+# Log het testaccount in via de API (password grant) en zet ACCESS_TOKEN en
+# REFRESH_TOKEN. Beide worden gemaskeerd voordat ze ergens gebruikt worden.
+mint_session() {
+  local body resp
+  body="$(jq -n --arg e "$E2E_EMAIL" --arg p "$E2E_PASSWORD" '{email: $e, password: $p}')"
+  if ! resp="$(curl -sS --fail-with-body -X POST \
+    "$VITE_SUPABASE_URL/auth/v1/token?grant_type=password" \
+    -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+    -H "Content-Type: application/json" \
+    --data-binary @- <<< "$body" 2> /dev/null)"; then
+    echo "::error::Inloggen van het testaccount via de API mislukte (controleer E2E_EMAIL/E2E_PASSWORD)."
+    return 1
+  fi
+  ACCESS_TOKEN="$(jq -r '.access_token // empty' <<< "$resp")"
+  REFRESH_TOKEN="$(jq -r '.refresh_token // empty' <<< "$resp")"
+  if [ -z "$ACCESS_TOKEN" ] || [ -z "$REFRESH_TOKEN" ]; then
+    echo "::error::De API gaf geen sessie voor het testaccount."
+    return 1
+  fi
+  echo "::add-mask::$ACCESS_TOKEN"
+  echo "::add-mask::$REFRESH_TOKEN"
+  SECRETS+=("$ACCESS_TOKEN" "$REFRESH_TOKEN")
+}
+
+# Een deep link met een vers, echt tokenpaar van het testaccount.
+open_session_link() { # $1 = type (recovery of signup)
+  mint_session || return 1
+  open_link "com.lijstjes.app://#access_token=$ACCESS_TOKEN&refresh_token=$REFRESH_TOKEN&expires_in=3600&token_type=bearer&type=$1"
+}
+
+# Verwijder lijsten van het testaccount via de REST-API (RLS beperkt dit tot
+# zijn eigen lijsten). $1 = PostgREST-filter op de titel.
+delete_lists() {
+  mint_session || return 1
+  curl -sS --fail -o /dev/null -X DELETE \
+    "$VITE_SUPABASE_URL/rest/v1/lists?title=$1" \
+    -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+    -H "Authorization: Bearer $ACCESS_TOKEN"
+}
+
+urlencode() { jq -rn --arg v "$1" '$v | @uri'; }
+
+# Opruimen, ook na een fout: de lijsten van déze run (een run op een andere
+# ref kan tegelijk met hetzelfde testaccount werken), plus `E2E `-lijsten ouder
+# dan een dag die een afgebroken run liet staan. En geen enkel geheim in de
+# uitvoer die als artifact wordt bewaard.
+# shellcheck disable=SC2329 # aangeroepen via de EXIT-trap
+finish() {
+  local code=$?
+  if [ "$HAS_LOGIN" = true ]; then
+    delete_lists "like.$(urlencode "E2E $RUN_ID")*" || echo "::warning::Opruimen van de E2E-lijsten van deze run mislukte."
+    delete_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
+      echo "::warning::Opruimen van oude E2E-lijsten mislukte."
+  fi
+  local secret
+  for secret in "${SECRETS[@]}"; do
+    if [ -n "$secret" ] && grep -rqF -- "$secret" "$OUT" 2> /dev/null; then
+      echo "::error::Een geheim stond in de e2e-uitvoer; rapport en screenshots zijn gewist."
+      rm -rf "$REPORT" "$SHOTS"
+      code=1
+      break
+    fi
+  done
+  exit "$code"
+}
+trap finish EXIT
+
+# --- Voorbereiding (device-tests.md §0) -----------------------------------
+
+summary "### Device-tests op de emulator"
+summary ""
+summary "| Stap | Resultaat |"
+summary "| --- | --- |"
+
+adb install -r "$APK" > /dev/null
+# Notch (hoge camera-uitsnede) en gebarennavigatie, zoals op een moderne telefoon.
+adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall
+adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
+sleep 3
+adb shell cmd overlay list | grep -E 'cutout|navbar' || true
+mkdir -p "$SHOTS/00-apparaat"
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb exec-out screencap -p > "$SHOTS/00-apparaat/01-notch-en-gebarenbalk.png"
+record "00-apparaat / APK, notch en gebarennavigatie" "geslaagd"
+
+# --- Zonder login --------------------------------------------------------------
+
+rotate 0
+run_flow 04-notch layout-logged-out -e ORIENT=staand
+rotate 1
+run_flow 04-notch layout-logged-out -e ORIENT=liggend
+rotate 0
+
+run_flow 03-navigatie back-logged-out
+check "03-navigatie / geval 5: app draait nog na terug op inlogscherm" app_alive
+
+# --- Deep link met een nep-token: alleen routing, geen crash, geen ruwe fout ---
+
+if [ "$HAS_SUPABASE" = true ]; then
+  fake="com.lijstjes.app://#access_token=nep-token-e2e&refresh_token=nep-refresh-e2e&expires_in=3600&token_type=bearer&type=recovery"
+  adb shell am force-stop "$APP_ID"
+  open_link "$fake"
+  run_flow 02-deeplink deeplink-fake -e SHOT=nep-koude-start
+  open_link "$fake"
+  run_flow 02-deeplink deeplink-fake -e SHOT=nep-draaiende-app
+else
+  skip "02-deeplink / nep-token" "Supabase-secrets ontbreken (APK zonder Supabase)"
+fi
+
+# --- Met het testaccount -------------------------------------------------------
+
+if [ "$HAS_LOGIN" = true ]; then
+  # Herstel-link met echte tokens: koude start en draaiende app.
+  adb shell am force-stop "$APP_ID"
+  if open_session_link recovery; then
+    run_flow 02-deeplink deeplink-reset -e SHOT=herstel-koude-start
+  else
+    record "02-deeplink / herstel-link koude start" "**mislukt** (geen sessie)"
+    FAILED=1
+  fi
+  if open_session_link recovery; then
+    run_flow 02-deeplink deeplink-reset -e SHOT=herstel-draaiende-app
+  else
+    record "02-deeplink / herstel-link draaiende app" "**mislukt** (geen sessie)"
+    FAILED=1
+  fi
+
+  # Bevestigingslink: groene melding onder de notch. Hiermee is de app ook
+  # ingelogd voor de flows hierna (het wachtwoord wordt nooit getypt).
+  adb shell am force-stop "$APP_ID"
+  if open_session_link signup; then
+    run_flow 02-deeplink deeplink-verified
+
+    run_flow 03-navigatie navigation-back -e "LIST=$LIST_MAIN"
+    check "03-navigatie / geval 5: app draait nog na terug op overzicht" app_alive
+    run_flow 03-navigatie navigation-resume -e "LIST=$LIST_MAIN"
+    # "Lijst verwijderd op een ander apparaat": via de API, dan koud starten.
+    if delete_lists "eq.$(urlencode "$LIST_MAIN")"; then
+      run_flow 03-navigatie navigation-deleted -e "LIST=$LIST_MAIN"
+    else
+      record "03-navigatie / lijst elders verwijderd" "**mislukt** (API)"
+      FAILED=1
+    fi
+
+    run_flow 03-sync-slepen sync-drag -e "LIST_A=$LIST_A" -e "LIST_B=$LIST_B"
+
+    run_flow 04-notch fill-list -e "LIST=$LIST_LONG"
+    rotate 0
+    run_flow 04-notch layout-logged-in -e ORIENT=staand -e "LIST=$LIST_LONG"
+    rotate 1
+    run_flow 04-notch layout-logged-in -e ORIENT=liggend -e "LIST=$LIST_LONG"
+    rotate 0
+
+    if [ "${RESET_MAIL:-false}" = "true" ]; then
+      run_flow 02-deeplink forgot-open
+      # Het adres via adb, niet via Maestro: dan staat het niet in het rapport.
+      adb shell "input text '$E2E_EMAIL'"
+      run_flow 02-deeplink forgot-check
+    else
+      skip "02-deeplink / herstelmail aanvragen" "alleen bij een handmatige run met reset_mail"
+    fi
+  else
+    record "02-deeplink / bevestigingslink" "**mislukt** (geen sessie)"
+    skip "03-navigatie, 03-sync-slepen, 04-notch ingelogd" "inloggen van het testaccount mislukte"
+    FAILED=1
+  fi
+else
+  if [ "$HAS_SUPABASE" = true ]; then
+    reason="secrets E2E_EMAIL/E2E_PASSWORD ontbreken"
+  else
+    reason="Supabase-secrets ontbreken"
+  fi
+  skip "02-deeplink / herstel- en bevestigingslink (echte tokens)" "$reason"
+  skip "03-navigatie / terugknop ingelogd, hervatten, lijst elders verwijderd" "$reason"
+  skip "03-sync-slepen / swipe, pill, slepen" "$reason"
+  skip "04-notch / ingelogd (lange lijst, overzicht, indicator)" "$reason"
+  skip "02-deeplink / herstelmail aanvragen" "$reason"
+fi
+
+summary ""
+summary "Screenshots: artifact \`e2e-screenshots\` (één map per sectie); rapport: \`e2e-report\`."
+
+exit "$FAILED"

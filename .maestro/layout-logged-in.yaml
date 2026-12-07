@@ -1,0 +1,50 @@
+# device-tests.md §4 (Android, ingelogd): header onder de uitsnede, de laatste
+# regel van een lange lijst boven de gebarenbalk, het overzicht, en de
+# swipe-indicator onder de statusbalk. run.sh zet de schermstand (ORIENT) en
+# laat de app in de lange lijst staan.
+appId: com.lijstjes.app.debug
+name: "§4 Notch ingelogd (${ORIENT})"
+env:
+  ORIENT: staand
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Alle lijstjes"
+    timeout: 30000
+- takeScreenshot: notch-ingelogd-${ORIENT}-01-lijst-boven
+- scrollUntilVisible:
+    element: "Regel 1"
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 60000
+- scroll
+- assertVisible: "Regel 1"
+- takeScreenshot: notch-ingelogd-${ORIENT}-02-lijst-onderkant
+- scrollUntilVisible:
+    element: "Alle lijstjes"
+    direction: UP
+    timeout: 60000
+- runFlow:
+    file: common/wait.yaml
+    env:
+      MS: 1500
+- tapOn: "Alle lijstjes"
+- extendedWaitUntil:
+    visible: "OVERZICHT"
+    timeout: 10000
+- takeScreenshot: notch-ingelogd-${ORIENT}-03-overzicht
+# Direct na het loslaten draait de indicator nog: die moet onder de
+# statusbalk/uitsnede staan.
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 90%"
+    duration: 1500
+- takeScreenshot: notch-ingelogd-${ORIENT}-04-swipe-indicator
+- extendedWaitUntil:
+    visible: "Gesynchroniseerd\\..*"
+    timeout: 30000
+- tapOn: "Lijst ${LIST} openen"
+- extendedWaitUntil:
+    visible: "Alle lijstjes"
+    timeout: 10000
