@@ -14,4 +14,4 @@ integration_branch: development
 | ------- | --------------------------------------------------------------------------------------------------- |
 | any     | `npm run typecheck`, `npm run test`, `npm run format:check`, `npm run build`, `npm run verify:data` |
 
-These mirror `.github/workflows/pr-checks.yml`. Use `npm ci`, never a bare `npm install` (it rewrites the lock). `npm run test:watch` never exits; don't use it as a gate.
+These mirror `.github/workflows/ci.yml`. Use `npm ci`, never a bare `npm install` (it rewrites the lock). `npm run test:watch` never exits; don't use it as a gate.
