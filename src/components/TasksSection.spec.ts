@@ -110,7 +110,7 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     expect(mocks.stopClock).toHaveBeenCalledTimes(1);
   });
 
-  it("toont vandaag; '< Vandaag' alleen op een andere dag, onder de datum in de dagkop (LST-0051)", async () => {
+  it("toont vandaag; 'Terug naar vandaag' alleen op een andere dag, onder de datum in de dagkop (LST-0051)", async () => {
     const w = mountSection();
     const today = () => w.get("[data-testid=day-today]");
     const hidden = () =>
@@ -128,7 +128,8 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     expect(day(w)).toEqual(["Zondag", "06-12"]);
     expect(hidden()).toBe(false);
     expect(today().attributes("aria-hidden")).toBeUndefined();
-    expect(today().text()).toBe("Vandaag");
+    expect(today().text()).toBe("Terug naar vandaag");
+    expect(today().find("svg").exists()).toBe(false);
     expect(today().attributes("aria-label")).toBe("Terug naar vandaag");
     // In de dagkop, onder de rij met pijlen en dag; geen eigen rij erboven.
     const header = w.get("[data-testid=day-header]").element;

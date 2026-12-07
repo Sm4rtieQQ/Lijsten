@@ -23,7 +23,7 @@ import UiSpinner from "./ui/UiSpinner.vue";
 
 /**
  * De dagweergave van één takenlijst (LST-0041, research 05 §3), op de pagina
- * van die lijst (LST-0051): één dag met pijlen en `Vandaag`, en daaronder
+ * van die lijst (LST-0051): één dag met pijlen en `Terug naar vandaag`, en daaronder
  * altijd Niet ingepland. Toevoegen aan
  * de getoonde dag of aan Niet ingepland, afvinken, en verwijderen met de
  * twee-staps knop (§8.6).
@@ -68,7 +68,7 @@ const dayLabel = computed(() => formatDayLabel(shownDate.value, today.value));
 const dayLabelEl = ref<HTMLElement | null>(null);
 
 /**
- * `< Vandaag` wordt onbereikbaar zodra vandaag getoond wordt: de focus gaat
+ * `Terug naar vandaag` wordt onbereikbaar zodra vandaag getoond wordt: de focus gaat
  * dan naar de dagkop, anders valt hij terug op `<body>`.
  */
 function onToday(): void {
@@ -162,7 +162,7 @@ const showDayEmpty = computed(
   <section aria-label="Taken">
     <!-- Dagkop over de volle breedte (LST-0051): pijlen aan de randen, de
          dag ertussen in twee regels (`Maandag`, klein `07-12`), de pijlen
-         verticaal gecentreerd op dat blok. Daaronder `< Vandaag`; op vandaag
+         verticaal gecentreerd op dat blok. Daaronder `Terug naar vandaag` (Martin, d15); op vandaag
          is die onzichtbaar en onbereikbaar (`inert`), maar houdt hij zijn
          plek, zodat de taken eronder niet verspringen. -->
     <div class="mb-4" data-testid="day-header">
@@ -208,16 +208,7 @@ const showDayEmpty = computed(
           :inert="isToday || undefined"
           @click="onToday"
         >
-          <template #icon>
-            <svg
-              class="w-[21px] stroke-2"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-          </template>
-          Vandaag
+          Terug naar vandaag
         </UiButton>
       </div>
     </div>

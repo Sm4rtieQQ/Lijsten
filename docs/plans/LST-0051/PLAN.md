@@ -6,8 +6,10 @@ Light plan (handoff flow "plan first"). Sources: the issue's "Decided", Scope an
 
 The plan below predates two date rounds, so where it says otherwise this wins:
 
-- Day header (d79): two lines, `Maandag` with a small `07-12` under it, the arrows centred on that block; `< Vandaag` sits in its own row under the header (still `inert` and invisible on today). `TasksSection`'s header was rewritten for this, not only moved.
+- Day header (d79): two lines, `Maandag` with a small `07-12` under it, the arrows centred on that block; the link under it sits in its own row under the header (still `inert` and invisible on today). `TasksSection`'s header was rewritten for this, not only moved.
 - Date forms (d78, d79): `taskFormat.ts` gives the header `Maandag` / `07-12`, rolled-over `was: 04-12`, the date field `07/12/2026` and dialog times `07/12/2026, 14:05`; the year shows only outside this year. `TaskRow` and `TaskDetailDialog` follow.
+- The link under the day header reads `Terug naar vandaag`, plain text without a chevron (Martin, 2026-12-07, d15). Its accessible name stays `Terug naar vandaag`. Where this plan says `< Vandaag`, read `Terug naar vandaag`.
+- The delete copy `Verwijdert ook N open taken.` is approved as is (Martin, 2026-12-07, d15), see 8.B.
 - New primitive `UiDateField` (d78): the task dialog's date as dd/mm/yyyy in a button over the native picker (`showPicker`), whatever the device locale; the value stays ISO.
 
 ## 1. Components
@@ -94,7 +96,7 @@ Maestro: no flow visits Taken; `layout-logged-in` only waits for `Mijn taken` as
 ## 8. Design points (answered by the commander, 2026-12-07)
 
 A. "< Vandaag" keeps its place under the date, invisible and inert on today.
-B. Delete follows Lijstjes: the type-the-title dialog (§8.3) in to-do wording, plus `Verwijdert ook N open taken.` when N > 0 (Martin: "the same delete as lists, and the confirm says how many open tasks go with it"). Cards stay identical. **Provisional**: listed as an open item in the PR for Martin's click-through.
+B. Delete follows Lijstjes: the type-the-title dialog (§8.3) in to-do wording, plus `Verwijdert ook N open taken.` when N > 0 (Martin: "the same delete as lists, and the confirm says how many open tasks go with it"). Cards stay identical. Approved as is by Martin (2026-12-07, d15).
 C. No add row: the menu item follows the section (`+ Nieuwe takenlijst` on Taken) plus the same dialog.
 D. Copy as proposed: card meta `3 open taken` / `1 open taak` / `Geen open taken`; empty state `Nog geen takenlijsten` / `Maak je eerste takenlijst en houd je taken bij.` / `Maak een takenlijst`; dialog `NIEUWE TAKENLIJST` / `Hoe heet de takenlijst?` / `Bijvoorbeeld: Werk`.
 E. `Takenlijsten ophalen…` before the first sync on an empty device.

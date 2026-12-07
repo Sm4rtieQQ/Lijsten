@@ -222,7 +222,7 @@ const ghostStyle = computed(() =>
 <template>
   <section class="animate-fade">
     <!-- Beide overzichten hebben dezelfde kop en afstand tot de kaarten
-         (LST-0051; `< Vandaag` staat nu in de dagkop van een takenlijst). -->
+         (LST-0051; `Terug naar vandaag` staat nu in de dagkop van een takenlijst). -->
     <header class="mb-9" :data-section="activeSection">
       <!-- De titel deelt zijn rij alleen met de accountknop; de sectieknop en
            de pill staan in de rij van de streep eronder, zodat een
