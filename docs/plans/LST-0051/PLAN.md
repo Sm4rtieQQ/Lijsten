@@ -2,6 +2,14 @@
 
 Light plan (handoff flow "plan first"). Sources: the issue's "Decided", Scope and "Done when"; epic decisions 14–16; the commander's handoff decisions (2026-12-07); AGENTS.md §8.3, §8.6, §8.13–§8.18, §9. Builds on LST-0041 (Taken section) and LST-0050 (data + the temporary bridge).
 
+## Added after the plan (Martin's review rounds)
+
+The plan below predates two date rounds, so where it says otherwise this wins:
+
+- Day header (d79): two lines, `Maandag` with a small `07-12` under it, the arrows centred on that block; `< Vandaag` sits in its own row under the header (still `inert` and invisible on today). `TasksSection`'s header was rewritten for this, not only moved.
+- Date forms (d78, d79): `taskFormat.ts` gives the header `Maandag` / `07-12`, rolled-over `was: 04-12`, the date field `07/12/2026` and dialog times `07/12/2026, 14:05`; the year shows only outside this year. `TaskRow` and `TaskDetailDialog` follow.
+- New primitive `UiDateField` (d78): the task dialog's date as dd/mm/yyyy in a button over the native picker (`showPicker`), whatever the device locale; the value stays ISO.
+
 ## 1. Components
 
 The Lijstjes side must not change how it looks, and the Taken cards must look identical. So the shared piece is the card shell plus the empty state. ListCard keeps its API, which proves nothing changed for Lijstjes.
