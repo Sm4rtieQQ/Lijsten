@@ -100,7 +100,11 @@ Lijsten/
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
 │   │   ├── VerifyEmailView.vue   # Wacht op e-mailverificatie + nieuwe link opvragen
 │   │   ├── ResetPasswordView.vue # Nieuw wachtwoord na herstel-link
-│   │   ├── HomeView.vue          # Lijstoverzicht + accountmenu
+│   │   ├── HomeView.vue          # Beginscherm: schakelaar Lijstjes | Taken, lijstoverzicht + accountmenu
+│   │   ├── SectionSwitch.vue     # Schakelaar [ Lijstjes | Taken ] (tabs, LST-0041)
+│   │   ├── TasksSection.vue      # Taken: dagkop, dag, Niet ingepland, toevoegen (LST-0041)
+│   │   ├── TaskRow.vue           # Taak-rij: vinkje, naam (meldt `open`), meta, twee-staps verwijderen
+│   │   ├── TaskAddRow.vue        # `+ Taak toevoegen` met veld
 │   │   ├── ListDetailView.vue    # Lijstweergave, items, verwijderen
 │   │   ├── ListCard.vue          # Lijstkaart (ook als zwevende kopie, §8.15)
 │   │   ├── ItemRow.vue           # Item-rij (ook als zwevende kopie, §8.15)
@@ -113,6 +117,7 @@ Lijsten/
 │   │   ├── useLists.ts
 │   │   ├── useTasks.ts           # Taken: state + acties via de taak-outbox (LST-0039)
 │   │   ├── useToday.ts           # Reactieve lokale "vandaag": middernacht + zichtbaar (§8.17)
+│   │   ├── useTaskDay.ts         # Taken-sectie: getoonde dag, dag/Niet ingepland, oudere dagen (§8.18)
 │   │   ├── useSync.ts
 │   │   ├── useArmedConfirm.ts    # Twee-staps bevestiging (§8.6)
 │   │   ├── useBackNavigation.ts  # Android-terugknop: handler-stapel + minimize (§8.13)
@@ -132,6 +137,7 @@ Lijsten/
 │       ├── taskValidation.ts   # Naam/beschrijving van een taak (zelfde grenzen als tasks.sql)
 │       ├── localDate.ts        # Kalenderdagen `YYYY-MM-DD`: lokale datum, dagen optellen, tot middernacht
 │       ├── taskSelectors.ts    # Pure selectors: tasksForDay, unassignedTasks (§8.17)
+│       ├── taskFormat.ts       # Dagkop `ma 7 dec` en tijd `14:02` (eigen NL-namen, geen Intl)
 │       ├── outbox.ts           # Pure outbox-helpers (entry, prune, retry)
 │       ├── storage.ts          # Per-user storage + outbox
 │       ├── flushLock.ts        # Eén verzender over tabbladen: Web Locks of lease (§7.3)
@@ -154,7 +160,7 @@ Lijsten/
 - Geen handmatige DOM-manipulatie (`innerHTML`, `querySelector` buiten waar absoluut nodig voor eenmalige focus). Gebruik Vue reactiviteit.
 - **Unidirectionele dataflow:** props omlaag, events omhoog (`emit`).
 - Componenten zijn zo klein mogelijk, verantwoordelijk voor presentatie.
-- Geen Vue Router nodig (app heeft vijf views: splash, login, registratie, overzicht en detail). Schakel tussen views op basis van state (`initialized`, `user`, uitnodigingstoken, `activeListId`) in `App.vue`.
+- Geen Vue Router nodig (app heeft vijf views: splash, login, registratie, overzicht en detail). Schakel tussen views op basis van state (`initialized`, `user`, uitnodigingstoken, `activeListId`) in `App.vue`. Het overzicht heeft twee secties, Lijstjes en Taken (LST-0041): `HomeView` toont ze naast elkaar met `v-show` op `activeSection` uit `useLists`; `App.vue` kent geen aparte Taken-view.
 - **Composables blijven testbaar:** `onMounted` hoort in de component die ze gebruikt, niet in de composable zelf. `useAuth` exposeert daarom `init()` en `App.vue` roept die aan.
 - Toegankelijkheid: gebruik semantische HTML, `aria-*` waar van toepassing (modal/dialog), focusbeheer in dialogs.
 - UI-teksten in het **Nederlands**, identifiers (vars/functies/props) in het **Engels**.
@@ -179,7 +185,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.1 Kernprincipes
 
-- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). Taken (LST-0039) hebben drie **eigen** keys: `lijstjes:tasks:<userId>` (cache), `lijstjes:task-queue:<userId>` (taak-outbox) en `lijstjes:task-sync:<userId>` (sync-meta van de taakwachtrij, alleen diagnose). Een oudere app-versie leest of schrijft die nooit: in de gedeelde lijstenwachtrij zou hij een onbekend operatietype als verstuurd weggooien, en de gedeelde sync-meta overschrijft hij bij elke flush. `clearUserData` wist ze mee. **Nooit** een globale key zonder userId (enige uitzondering: de auth-diagnoselog zonder persoonsgegevens, hieronder). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
+- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina en sectie, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). Taken (LST-0039) hebben drie **eigen** keys: `lijstjes:tasks:<userId>` (cache), `lijstjes:task-queue:<userId>` (taak-outbox) en `lijstjes:task-sync:<userId>` (sync-meta van de taakwachtrij, alleen diagnose). Een oudere app-versie leest of schrijft die nooit: in de gedeelde lijstenwachtrij zou hij een onbekend operatietype als verstuurd weggooien, en de gedeelde sync-meta overschrijft hij bij elke flush. `clearUserData` wist ze mee. **Nooit** een globale key zonder userId (enige uitzondering: de auth-diagnoselog zonder persoonsgegevens, hieronder). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
 - **Server als gedeelde bron, client offline-first.** Wijzigingen gaan eerst naar de lokale cache + een operationele outbox (queue). Sync pusht de outbox naar Supabase in order.
 - **Nooit bulk-wipe naar server.** `syncToSupabase()` in de oude code deed `DELETE` van alle lijsten van de gebruiker en her-insertte alles — dat is de oorzaak van het cross-user datalek. **Deze destructieve bulk-sync wordt niet overgenomen.** Gebruik per-entiteit operaties (create/update/delete) vanuit de outbox.
 - **Defense in depth:** queries filteren **expliciet** op `owner_id = auth.uid()` waar mogelijk, en RLS blijft tweede beveiligingslaag (zoals in `supabase/schema.sql`).
@@ -227,7 +233,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.4 Sync-indicator (vereist)
 
-De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagina** en is bewust **compact**: een kleine pill, geen blok (tekst `text-xs`, 12px: de status- en tijdtekst zijn in LST-0031 van 8/7px naar 12px gegaan, besluit van Martin). Zij staat in zowel het **overzicht** (`HomeView.vue`, rechts in de rij van het kopje `OVERZICHT`, dat **onder** de titel staat) als de **detailweergave** (`ListDetailView.vue`, rechts in de rij van de terugknop 'Alle lijstjes', die **onder** de titel staat). Op beide schermen staat de pill bewust **niet** naast de titel: de titelrij bevat alleen de titel (en op het overzicht de accountknop), zodat een uitklappende pill de titel nooit smaller maakt of het einde ervan afdekt (#46, #50).
+De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagina** en is bewust **compact**: een kleine pill, geen blok (tekst `text-xs`, 12px: de status- en tijdtekst zijn in LST-0031 van 8/7px naar 12px gegaan, besluit van Martin). Zij staat in zowel het **overzicht** (`HomeView.vue`, rechts in de rij van de schakelaar `[ Lijstjes | Taken ]`, die **onder** de titel staat; vóór LST-0041 was dat het kopje `OVERZICHT`) als de **detailweergave** (`ListDetailView.vue`, rechts in de rij van de terugknop 'Alle lijstjes', die **onder** de titel staat). Op beide schermen staat de pill bewust **niet** naast de titel: de titelrij bevat alleen de titel (en op het overzicht de accountknop), zodat een uitklappende pill de titel nooit smaller maakt of het einde ervan afdekt (#46, #50).
 
 - **Bezig (`syncing`) → alleen een spinner.** Geen tekst, geen kleur, geen tijd. De pill is dan niet klikbaar.
 - **Idle (`synced`) → groen**: groene dot + `Gesynchroniseerd`, met het tijdstip van de laatste succesvolle sync er naast.
@@ -390,10 +396,11 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 
 ### 8.13 Navigatie: laatst bezochte pagina en terugknop
 
-- De app onthoudt per gebruiker de **laatst bezochte pagina**: het overzicht of een open lijst (`lijstjes:view:<userId>`, gezet door `setActiveList`). Bij opstarten, terugkeren naar de app/het tabblad en na synchroniseren blijft de gebruiker op die pagina.
+- De app onthoudt per gebruiker de **laatst bezochte pagina**: het lijstenoverzicht, een open lijst of de sectie Taken (`lijstjes:view:<userId>`, gezet door `setActiveList`/`setActiveSection`). Bij opstarten, terugkeren naar de app/het tabblad en na synchroniseren blijft de gebruiker op die pagina.
+  - **Formaat, leesbaar voor oudere versies** (`loadView`/`saveView`, LST-0041): lijstenoverzicht = geen key, een open lijst = het id als JSON-string (beide zoals vroeger), Taken = `{"section":"tasks"}`. Een versie van vóór LST-0041 accepteert alleen een string als lijst-id en landt bij Taken dus op het overzicht. Een onbekende waarde → lijstenoverzicht. Een lijst openen zet de sectie op Lijstjes; terug uit een lijst komt op het lijstenoverzicht uit. De getoonde dag in Taken wordt **niet** onthouden: Taken opent op vandaag.
 - Bestaat de onthouden lijst niet meer (lokaal verwijderd, of op een ander apparaat en binnengehaald door een pull), dan valt de app terug op het **overzicht**.
 - **Reageer in `App.vue` op het `user.id`, nooit op het `user`-object.** supabase-js vuurt bij elke terugkeer `SIGNED_IN`/`TOKEN_REFRESHED` met een nieuw object voor dezelfde gebruiker. Opnieuw hydrateren daarop toont het laadscherm en zette de app vroeger terug op het overzicht. Alleen een **andere** gebruiker (of uitloggen) reset en hydrateert.
-- **Android-terugknop sluit de app nooit.** `App.vue` koppelt native `App.addListener("backButton", …)` via `useBackNavigation` (opruimen in `onBeforeUnmount`). Volgorde: (1) open dialoog sluiten (nieuw lijstje, verwijderbevestiging), (2) accountmenu sluiten of item-bewerken annuleren, (3) detailweergave → overzicht, (4) registratie-/verificatie-/herstelscherm → inloggen, (5) overzicht of inlogscherm → `App.minimizeApp()` (naar het Android-startscherm; de app blijft draaien).
+- **Android-terugknop sluit de app nooit.** `App.vue` koppelt native `App.addListener("backButton", …)` via `useBackNavigation` (opruimen in `onBeforeUnmount`). Volgorde: (1) open dialoog sluiten (nieuw lijstje, verwijderbevestiging), (2) accountmenu sluiten of item-bewerken annuleren, (3) Taken: een open toevoegveld sluiten, dan een gewapende verwijderknop opheffen, dan een andere dag → vandaag (`TasksSection.handleBack`, door `HomeView` aangeroepen zodat de volgorde vastligt), (4) Taken → lijstenoverzicht, (5) detailweergave → overzicht, (6) registratie-/verificatie-/herstelscherm → inloggen, (7) lijstenoverzicht of inlogscherm → `App.minimizeApp()` (naar het Android-startscherm; de app blijft draaien).
 - Schermen registreren een handler met `registerBackHandler(fn)` in hun eigen `onMounted` en melden zich af in `onBeforeUnmount` (§5). Dialogen doen dat via `UiDialog`: die registreert bij het **openen** en meldt zich af bij het sluiten (en in `onBeforeUnmount`), zodat een open dialoog altijd de nieuwste handler is en een dichte dialoog nooit meetelt. Een handler geeft `true` terug als hij de terugknop heeft afgehandeld; de nieuwste handler gaat voor. De auth-schermen lopen via de fallback in `App.vue` (zelfde volgorde als de view-keuze).
 - In de browser bestaat de terugknop niet; daar sluit **ESC** dialogen en het menu. Een klik buiten een dialoog (op de backdrop) sluit hem ook, zonder actie (`UiDialog`, beide dialogen).
 
@@ -426,6 +433,16 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 
 - **Eén bron voor "vandaag":** `useToday()` (`src/composables/useToday.ts`) geeft de lokale datum `YYYY-MM-DD` als gedeelde `ref`. De klok ververst op **lokale middernacht** (een `setTimeout` naar de volgende kalenderdag via `msUntilNextLocalDay`, telkens opnieuw gezet; geen vaste 24 uur, i.v.m. zomertijd) en zodra het document weer **zichtbaar** wordt. Zoals §5 voorschrijft start en stopt de component de klok (`startClock()` in `onMounted`, de stopfunctie in `onBeforeUnmount`; alle gebruikers delen één timer en één listener, §11).
 - **De rollover schrijft niets.** `unassignedTasks(tasks, today)` (`src/lib/taskSelectors.ts`) toont in één lijst de taken zonder datum plus de **open** taken met `plannedDate < today`; `tasksForDay(tasks, date, today?)` toont de open taken van die plandag plus de taken die op die dag zijn **afgerond** (`completedOn`). Met `today` staat een verlopen open taak niet óók op zijn oude dag. Beide sorteren op `position`, `createdAt`, `id`. Er komt geen outbox-operatie, geen cachewijziging en geen `markDirty` bij middernacht; de oorspronkelijke `plannedDate` blijft staan. Afgeronde taken rollen nooit door; uitvinken van een taak van een verleden dag laat hem door de regel in Niet ingepland landen (`setTaskCompleted` hoefde niet te veranderen).
+
+### 8.18 Taken-sectie: dag en Niet ingepland (LST-0041)
+
+- **Indeling** (research 05 §3): onder de titel de schakelaar `[ Lijstjes | Taken ]` met rechts de pill. Taken toont één dag: `<  ma 7 dec  >  [Vandaag]`, de taken van die dag, `+ Taak toevoegen`, en daaronder altijd `NIET INGEPLAND (n)` met een eigen `+ Taak toevoegen`. Taken opent op vandaag; `Vandaag` is uitgeschakeld zolang vandaag getoond wordt.
+- **Toestand** in `useTaskDay` (niet gedeeld, geen DOM): de getoonde dag, `dayTasks` (`tasksForDay(…, today)` plus een geladen oudere dag), `unassigned`, en het laden van oudere dagen. Na middernacht schuift de getoonde dag mee als hij vandaag was; een andere dag blijft staan. `TasksSection` start de klok van `useToday` (§8.17).
+- **Rijen** (`TaskRow`): vinkje (`UiCheck`), naam, en een klein meta-tekstje: `was: vr 4 dec` bij een doorgerolde taak (`data-rolled-over`), het tijdstip van afronden (`14:02`) bij een afgeronde (`data-done`). De volgorde is alleen `position`: een afgeronde taak zakt niet. Tikken op de naam meldt `open` (`open-task` vanuit de sectie); het detailvenster volgt in LST-0042. Het slot `handle` is voor het sleephandvat (LST-0043).
+- **Toevoegen** gaat naar de getoonde dag of, vanuit het eigen veld, naar Niet ingepland, achteraan het blok (`addTask` zonder `position`). Er is hooguit één veld open; Enter laat het open voor de volgende taak, Esc sluit. Een geweigerde naam toont de NL-melding van `addTask` (`role="alert"`).
+- **Verwijderen** met de twee-staps knop (§8.6), één gewapende knop voor beide blokken; een andere dag, de taak die verdwijnt of de sectie verlaten heft hem op.
+- **Oudere dagen** (vóór het 90-dagenvenster, §7.4) laadt `loadTasksForDay` bij elk bezoek; tijdens het laden `aria-busy` op de daglijst. Offline: `Oudere dagen zijn alleen online te bekijken.`; een andere fout toont de NL-tekst van `loadTasksForDay`. Een antwoord voor een dag die niet meer getoond wordt telt niet.
+- **Lege staten:** `Niets gepland.` en `Alles is ingepland.`
 
 ## 9. Stijl, conventies & kwaliteit
 

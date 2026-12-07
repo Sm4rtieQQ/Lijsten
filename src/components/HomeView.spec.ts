@@ -144,15 +144,88 @@ describe("HomeView — plek van de sync-pill (AGENTS.md §7.4)", () => {
     AUTH.user.value = null;
   });
 
-  it("zet de pill in de rij van het kopje OVERZICHT, niet naast de titel", () => {
+  it("zet de pill rechts in de rij van de schakelaar, niet naast de titel (LST-0041)", () => {
     wrapper = mount(HomeView);
     const titleRow = wrapper.get('[data-testid="title-row"]');
-    const eyebrowRow = wrapper.get('[data-testid="eyebrow-row"]');
+    const switchRow = wrapper.get('[data-testid="switch-row"]');
 
     expect(titleRow.find('[data-testid="sync-dot"]').exists()).toBe(false);
     expect(titleRow.get("h1").text()).toBe("Mijn lijstjes");
     expect(titleRow.find(ACCOUNT_BUTTON).exists()).toBe(true);
-    expect(eyebrowRow.find('[data-testid="sync-dot"]').exists()).toBe(true);
-    expect(eyebrowRow.text()).toContain("OVERZICHT");
+    expect(switchRow.find('[data-testid="sync-dot"]').exists()).toBe(true);
+    expect(switchRow.find("[role=tablist]").exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("OVERZICHT");
+  });
+});
+
+describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
+  const L = useLists();
+  let wrapper: VueWrapper | undefined;
+
+  beforeEach(() => {
+    AUTH.user.value = { email: "piet@voorbeeld.nl" } as unknown as User;
+  });
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    L.activeSection.value = "lists";
+    L.activeListId.value = null;
+    AUTH.user.value = null;
+  });
+
+  const panel = (name: string) =>
+    wrapper!.get(`[role=tabpanel]#section-panel-${name}`);
+
+  it("de schakelaar wisselt het zichtbare paneel", async () => {
+    wrapper = mount(HomeView, { attachTo: document.body });
+    expect(panel("lists").isVisible()).toBe(true);
+    expect(panel("tasks").isVisible()).toBe(false);
+    expect(panel("tasks").attributes("aria-labelledby")).toBe(
+      "section-tab-tasks",
+    );
+
+    await wrapper.get("[role=tab][data-section=tasks]").trigger("click");
+    expect(L.activeSection.value).toBe("tasks");
+    expect(panel("lists").isVisible()).toBe(false);
+    expect(panel("tasks").isVisible()).toBe(true);
+    expect(panel("tasks").find("[data-testid=day-header]").exists()).toBe(true);
+  });
+
+  it("terugknop op Taken: eerst de Taken-toestand, dan naar Lijstjes, dan niets", async () => {
+    wrapper = mount(HomeView);
+    await wrapper.get("[role=tab][data-section=tasks]").trigger("click");
+    await wrapper.get('button[aria-label="Volgende dag"]').trigger("click");
+
+    expect(handleBack()).toBe(true); // andere dag → vandaag
+    await wrapper.vm.$nextTick();
+    expect(L.activeSection.value).toBe("tasks");
+    expect(
+      wrapper.get("[data-testid=day-today]").attributes("disabled"),
+    ).toBeDefined();
+
+    expect(handleBack()).toBe(true); // Taken → Lijstjes
+    await wrapper.vm.$nextTick();
+    expect(L.activeSection.value).toBe("lists");
+
+    expect(handleBack()).toBe(false); // overzicht → minimaliseren
+  });
+
+  it("het accountmenu gaat vóór de Taken-toestand", async () => {
+    wrapper = mount(HomeView);
+    await wrapper.get("[role=tab][data-section=tasks]").trigger("click");
+    await wrapper.get(ACCOUNT_BUTTON).trigger("click");
+    expect(handleBack()).toBe(true);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get("#account-panel").attributes("hidden")).toBeDefined();
+    expect(L.activeSection.value).toBe("tasks");
+  });
+
+  it("met een open lijst laat HomeView de terugknop door", async () => {
+    wrapper = mount(HomeView);
+    L.activeSection.value = "tasks";
+    L.activeListId.value = "iets";
+    await wrapper.vm.$nextTick();
+    expect(handleBack()).toBe(false);
+    expect(L.activeSection.value).toBe("tasks");
   });
 });

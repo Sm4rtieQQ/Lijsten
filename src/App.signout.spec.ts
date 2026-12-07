@@ -29,6 +29,9 @@ vi.mock("./composables/useSync", () => ({
   bindSyncUser: vi.fn(),
   flushNow: vi.fn(() => Promise.resolve(true)),
   flushBeforeSignOut: vi.fn(() => Promise.resolve(true)),
+  // HomeView laadt de Taken-sectie, en daarmee useTasks (LST-0041).
+  onSyncUserChange: vi.fn(),
+  getSyncUser: vi.fn(() => null),
 }));
 
 import App from "./App.vue";

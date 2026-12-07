@@ -10,7 +10,9 @@ import { useLists } from "../composables/useLists";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
+import SectionSwitch from "./SectionSwitch.vue";
 import SyncIndicator from "./SyncIndicator.vue";
+import TasksSection from "./TasksSection.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiInput from "./ui/UiInput.vue";
@@ -22,7 +24,9 @@ const { user, signOut } = useAuth();
 const {
   lists,
   activeListId,
+  activeSection,
   setActiveList,
+  setActiveSection,
   createNewList,
   reorderLists,
   deleteList,
@@ -34,6 +38,13 @@ const accountButtonRef = ref<InstanceType<typeof UiIconButton> | null>(null);
 const newListTitle = ref("");
 const newListOpen = ref(false);
 const deleteTarget = ref<List | null>(null);
+const tasksSection = ref<InstanceType<typeof TasksSection> | null>(null);
+
+/** De sectieschakelaar (LST-0041); wisselen sluit het accountmenu niet. */
+const section = computed({
+  get: () => activeSection.value,
+  set: (value) => setActiveSection(value),
+});
 
 function onDocumentClick(event: MouseEvent): void {
   if (accountRef.value && !accountRef.value.contains(event.target as Node)) {
@@ -48,11 +59,21 @@ function onDocumentKeydown(event: KeyboardEvent): void {
     accountButtonRef.value?.focus();
   }
 }
-/** Android-terugknop (§8.13): het menu. Een open dialoog gaat zelf voor (UiDialog). */
+/**
+ * Android-terugknop (§8.13): het menu, dan de Taken-toestand (open veld,
+ * gewapende knop, andere dag → vandaag), dan Taken → Lijstjes. Een open
+ * dialoog gaat zelf voor (UiDialog). De Taken-stappen vraagt HomeView aan
+ * `TasksSection`, zodat de volgorde vastligt.
+ */
 function onBack(): boolean {
   if (activeListId.value) return false; // het overzicht is niet zichtbaar
   if (accountOpen.value) {
     accountOpen.value = false;
+    return true;
+  }
+  if (activeSection.value === "tasks") {
+    if (tasksSection.value?.handleBack()) return true;
+    setActiveSection("lists");
     return true;
   }
   return false;
@@ -251,62 +272,83 @@ const ghostStyle = computed(() =>
           </div>
         </div>
       </div>
+      <!-- De schakelaar staat waar het kopje OVERZICHT stond; de pill houdt
+           zijn plek rechts in deze rij (§7.4, LST-0041). -->
       <div
         class="flex items-center justify-between gap-4"
-        data-testid="eyebrow-row"
+        data-testid="switch-row"
       >
-        <UiEyebrow>OVERZICHT</UiEyebrow>
+        <SectionSwitch v-model="section" />
         <SyncIndicator />
       </div>
     </header>
 
-    <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
-      <ListCard
-        v-for="list in lists"
-        :key="list.id"
-        :list="list"
-        :dragging="list.id === draggingId"
-        :drop-side="list.id === overId ? side : null"
-        @open="openList(list)"
-        @delete="requestDelete(list)"
-        @handle-pointerdown="
-          (event, card) => onHandlePointerDown(list.id, event, card)
-        "
+    <div
+      v-show="activeSection === 'tasks'"
+      id="section-panel-tasks"
+      role="tabpanel"
+      aria-labelledby="section-tab-tasks"
+    >
+      <TasksSection
+        ref="tasksSection"
+        :active="activeSection === 'tasks' && !activeListId"
       />
     </div>
 
-    <!-- Zwevende kopie van de gesleepte kaart (§8.15); geen klikdoel. -->
-    <Teleport to="body">
-      <div
-        v-if="ghost && draggedList"
-        class="pointer-events-none fixed z-60 origin-[24px_50%] scale-[1.03] rotate-[1.5deg] motion-reduce:scale-none motion-reduce:rotate-none"
-        :style="ghostStyle"
-        data-drag-ghost
-        aria-hidden="true"
-        inert
-      >
-        <ListCard :list="draggedList" ghost />
-      </div>
-    </Teleport>
-
     <div
-      v-if="lists.length === 0"
-      class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
+      v-show="activeSection === 'lists'"
+      id="section-panel-lists"
+      role="tabpanel"
+      aria-labelledby="section-tab-lists"
     >
-      <div
-        class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-pill bg-accent-soft text-2xl text-accent"
-      >
-        +
+      <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
+        <ListCard
+          v-for="list in lists"
+          :key="list.id"
+          :list="list"
+          :dragging="list.id === draggingId"
+          :drop-side="list.id === overId ? side : null"
+          @open="openList(list)"
+          @delete="requestDelete(list)"
+          @handle-pointerdown="
+            (event, card) => onHandlePointerDown(list.id, event, card)
+          "
+        />
       </div>
-      <h2>Nog geen lijstjes</h2>
-      <p
-        class="mx-auto mt-[10px] mb-[18px] max-w-[300px] leading-[1.55] text-muted"
+
+      <!-- Zwevende kopie van de gesleepte kaart (§8.15); geen klikdoel. -->
+      <Teleport to="body">
+        <div
+          v-if="ghost && draggedList"
+          class="pointer-events-none fixed z-60 origin-[24px_50%] scale-[1.03] rotate-[1.5deg] motion-reduce:scale-none motion-reduce:rotate-none"
+          :style="ghostStyle"
+          data-drag-ghost
+          aria-hidden="true"
+          inert
+        >
+          <ListCard :list="draggedList" ghost />
+        </div>
+      </Teleport>
+
+      <div
+        v-if="lists.length === 0"
+        class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
       >
-        Maak je eerste lijstje en houd alles heerlijk overzichtelijk.
-      </p>
-      <UiButton variant="text" @click="openNewListDialog">
-        Maak een lijstje
-      </UiButton>
+        <div
+          class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-pill bg-accent-soft text-2xl text-accent"
+        >
+          +
+        </div>
+        <h2>Nog geen lijstjes</h2>
+        <p
+          class="mx-auto mt-[10px] mb-[18px] max-w-[300px] leading-[1.55] text-muted"
+        >
+          Maak je eerste lijstje en houd alles heerlijk overzichtelijk.
+        </p>
+        <UiButton variant="text" @click="openNewListDialog">
+          Maak een lijstje
+        </UiButton>
+      </div>
     </div>
 
     <UiDialog v-model:open="newListOpen" closable @submit="onCreateList">
