@@ -96,7 +96,7 @@ describe("TaskDetailDialog — velden (LST-0042)", () => {
     expect(description().element.value).toBe("Voor de controle");
     expect(date().element.value).toBe("2026-12-09");
     // Dag-maand-jaar in het Nederlands, welke taal het apparaat ook heeft.
-    expect(dateButton().text()).toBe("woensdag 9 december 2026");
+    expect(dateButton().text()).toBe("09/12/2026");
     expect(listSelect().element.value).toBe("A");
   });
 
@@ -155,10 +155,10 @@ describe("TaskDetailDialog — tijden (alleen lezen)", () => {
       formatDateTime(CREATED),
     );
     expect(wrapper!.get('[data-testid="time-created"]').text()).toBe(
-      "dinsdag 1 december 2026, 08:00",
+      "01/12/2026, 08:00",
     );
     expect(wrapper!.get('[data-testid="time-updated"]').text()).toBe(
-      "zaterdag 5 december 2026, 17:30",
+      "05/12/2026, 17:30",
     );
     expect(wrapper!.text()).toContain("Aangemaakt");
     expect(wrapper!.text()).toContain("Laatst gewijzigd");
@@ -174,7 +174,7 @@ describe("TaskDetailDialog — tijden (alleen lezen)", () => {
     wrapper!.unmount();
     mountDialog(task({ completedAt: DONE, completedOn: "2026-12-07" }));
     expect(wrapper!.get('[data-testid="time-completed"]').text()).toBe(
-      "maandag 7 december 2026, 14:05",
+      "07/12/2026, 14:05",
     );
     expect(wrapper!.text()).toContain("Afgerond");
   });
@@ -323,7 +323,7 @@ describe("TaskDetailDialog — opslaan", () => {
     });
     expect(name().element.value).toBe("Mijn tekst");
     expect(wrapper!.get('[data-testid="time-updated"]').text()).toBe(
-      "maandag 7 december 2026, 14:05",
+      "07/12/2026, 14:05",
     );
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import { formatDayLabel, formatTime } from "../lib/taskFormat";
+import { formatDayLabel, formatShortDay, formatTime } from "../lib/taskFormat";
 import type { Task } from "../types/app";
 import IconTrash from "./icons/IconTrash.vue";
 import UiCheck from "./ui/UiCheck.vue";
@@ -12,7 +12,7 @@ import UiIconButton from "./ui/UiIconButton.vue";
  * toestand (gewapend) komt van `TasksSection`.
  *
  * - Doorgerold (open, plandag vóór vandaag): `data-rolled-over` en
- *   `was: vrijdag 4 december`. Afgerond: `data-done` en het tijdstip van afronden.
+ *   `was: 04-12`. Afgerond: `data-done` en het tijdstip van afronden.
  * - Tikken op de naam meldt `open`: de haak voor het detailvenster (LST-0042).
  * - Het slot `handle` staat vóór het vinkje, voor het sleephandvat (LST-0043).
  */
@@ -44,8 +44,11 @@ const meta = computed(() => {
     return time ? { text: time, label: `Afgerond om ${time}` } : null;
   }
   if (rolledOver.value) {
-    const day = formatDayLabel(props.task.plannedDate!, props.today);
-    return { text: `was: ${day}`, label: `Was gepland op ${day}` };
+    const date = props.task.plannedDate!;
+    return {
+      text: `was: ${formatShortDay(date, props.today)}`,
+      label: `Was gepland op ${formatDayLabel(date, props.today)}`,
+    };
   }
   return null;
 });
@@ -76,7 +79,7 @@ const nameClasses =
     }}</span>
     <span
       v-if="meta"
-      class="max-w-[38%] flex-none text-right text-xs leading-[1.3] text-balance text-muted"
+      class="flex-none text-xs text-muted"
       data-testid="task-meta"
       :aria-label="meta.label"
       >{{ meta.text }}</span

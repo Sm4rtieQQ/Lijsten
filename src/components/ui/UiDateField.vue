@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
-import { formatFullDate } from "../../lib/taskFormat";
+import { formatDate } from "../../lib/taskFormat";
 import UiIconButton from "./UiIconButton.vue";
 
 /**
  * Datumveld (LST-0051). Een native `<input type="date">` toont de datum in
  * de taal van browser of apparaat (bv. `12/07/2026`); hier staat hij altijd
- * als NL-tekst in een knop: `maandag 7 december 2026`. De waarde blijft ISO
+ * als `dd/mm/jjjj` in een knop: `07/12/2026`. De waarde blijft ISO
  * (`YYYY-MM-DD`); leeg = geen datum, en de wisknop maakt hem leeg.
  *
  * De native input is onzichtbaar, geen tabstop en ligt over de tekst:
@@ -42,7 +42,7 @@ const picker =
 
 // Een waarde die de formatter niet kent (bv. een jaar van vijf cijfers uit de
 // native kiezer) toont zichzelf, zodat tekst en wisknop kloppen.
-const text = computed(() => formatFullDate(model.value) || model.value);
+const text = computed(() => formatDate(model.value) || model.value);
 
 const openLabel = computed(
   () =>

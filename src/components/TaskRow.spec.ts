@@ -51,8 +51,15 @@ describe("TaskRow (LST-0041)", () => {
   it("doorgerold: data-rolled-over en de oorspronkelijke dag", () => {
     const wrapper = mountRow(task({ plannedDate: "2026-12-04" }));
     expect(wrapper.attributes("data-rolled-over")).toBeDefined();
+    const meta = wrapper.get("[data-testid=task-meta]");
+    expect(meta.text()).toBe("was: 04-12");
+    expect(meta.attributes("aria-label")).toBe("Was gepland op vrijdag 04-12");
+  });
+
+  it("doorgerold uit een vorig jaar: de dag met jaar", () => {
+    const wrapper = mountRow(task({ plannedDate: "2025-12-30" }));
     expect(wrapper.get("[data-testid=task-meta]").text()).toBe(
-      "was: vrijdag 4 december",
+      "was: 30-12-2025",
     );
   });
 

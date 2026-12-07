@@ -105,7 +105,7 @@ function onSubmit(): void {
         />
       </UiField>
       <UiField label="Datum" tone="muted">
-        <!-- NL-tekst in plaats van de native weergave (mm/dd/jjjj op een
+        <!-- Altijd dd/mm/jjjj, niet de native weergave (mm/dd/jjjj op een
              Engelstalig apparaat), LST-0051. -->
         <UiDateField
           v-model="plannedDate"

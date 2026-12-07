@@ -32,12 +32,12 @@ describe("UiDateField", () => {
   const button = () => wrapper!.get('[data-testid="date-field-open"]');
   const input = () => wrapper!.get<HTMLInputElement>('input[type="date"]');
 
-  it("toont een datum als 'maandag 7 december 2026', welke taal het apparaat ook heeft", () => {
+  it("toont een datum als '07/12/2026', welke taal het apparaat ook heeft", () => {
     mountField("2026-12-07");
-    expect(button().text()).toBe("maandag 7 december 2026");
+    expect(button().text()).toBe("07/12/2026");
     expect(button().attributes("type")).toBe("button");
     expect(button().attributes("aria-label")).toBe(
-      "Datum: maandag 7 december 2026. Kies een datum",
+      "Datum: 07/12/2026. Kies een datum",
     );
     expect(button().attributes("data-empty")).toBeUndefined();
     // De native input houdt de ISO-waarde; hij is onzichtbaar en geen tabstop.
@@ -108,7 +108,7 @@ describe("UiDateField", () => {
     expect(wrapper!.emitted("update:modelValue")?.at(-1)).toEqual([
       "2027-01-01",
     ]);
-    expect(button().text()).toBe("vrijdag 1 januari 2027");
+    expect(button().text()).toBe("01/01/2027");
   });
 
   it("wissen maakt de datum leeg", async () => {

@@ -12,7 +12,7 @@ import { useArmedConfirm } from "../composables/useArmedConfirm";
 import { useTaskDay } from "../composables/useTaskDay";
 import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
-import { formatDayLabel } from "../lib/taskFormat";
+import { formatDayHeader, formatDayLabel } from "../lib/taskFormat";
 import TaskAddRow from "./TaskAddRow.vue";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
 import TaskRow from "./TaskRow.vue";
@@ -63,6 +63,7 @@ onMounted(() => {
   stopClock = startClock();
 });
 
+const dayHeader = computed(() => formatDayHeader(shownDate.value, today.value));
 const dayLabel = computed(() => formatDayLabel(shownDate.value, today.value));
 const dayLabelEl = ref<HTMLElement | null>(null);
 
@@ -159,32 +160,45 @@ const showDayEmpty = computed(
 
 <template>
   <section aria-label="Taken">
-    <!-- Dagkop over de volle breedte: pijlen aan de randen, de datum
-         ertussen, en onder de datum `< Vandaag` (LST-0051). Op vandaag is
-         die onzichtbaar en onbereikbaar (`inert`), maar houdt hij zijn plek,
-         zodat de taken eronder niet verspringen. De pijlen staan op de
-         hoogte van de datum (`items-start`, de datum zo hoog als een pijl),
-         dus ook die blijven onder de vinger staan. -->
-    <div class="mb-4 flex items-start gap-2" data-testid="day-header">
-      <UiIconButton label="Vorige dag" @click="goPrev">
-        <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m15 18-6-6 6-6" />
-        </svg>
-      </UiIconButton>
-      <div
-        class="flex min-w-0 flex-1 flex-col items-center"
-        data-testid="day-center"
-      >
+    <!-- Dagkop over de volle breedte (LST-0051): pijlen aan de randen, de
+         dag ertussen in twee regels (`Maandag`, klein `07-12`), de pijlen
+         verticaal gecentreerd op dat blok. Daaronder `< Vandaag`; op vandaag
+         is die onzichtbaar en onbereikbaar (`inert`), maar houdt hij zijn
+         plek, zodat de taken eronder niet verspringen. -->
+    <div class="mb-4" data-testid="day-header">
+      <div class="flex items-center gap-2" data-testid="day-row">
+        <UiIconButton label="Vorige dag" @click="goPrev">
+          <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </UiIconButton>
         <h2
           id="task-day-label"
           ref="dayLabelEl"
           tabindex="-1"
-          class="flex min-h-[38px] w-full items-center justify-center text-center text-lg font-bold"
+          class="flex min-w-0 flex-1 flex-col items-center text-center"
           data-testid="day-label"
+          :aria-label="dayLabel"
           aria-live="polite"
         >
-          {{ dayLabel }}
+          <span
+            class="text-lg leading-[1.25] font-bold"
+            data-testid="day-weekday"
+            >{{ dayHeader.weekday }}</span
+          >
+          <span
+            class="font-sans text-xs leading-[1.3] font-medium tracking-normal text-muted"
+            data-testid="day-date"
+            >{{ dayHeader.day }}</span
+          >
         </h2>
+        <UiIconButton label="Volgende dag" @click="goNext">
+          <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </UiIconButton>
+      </div>
+      <div class="flex justify-center">
         <UiButton
           variant="text-muted"
           class="aria-hidden:invisible"
@@ -206,11 +220,6 @@ const showDayEmpty = computed(
           Vandaag
         </UiButton>
       </div>
-      <UiIconButton label="Volgende dag" @click="goNext">
-        <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m9 18 6-6-6-6" />
-        </svg>
-      </UiIconButton>
     </div>
 
     <ul

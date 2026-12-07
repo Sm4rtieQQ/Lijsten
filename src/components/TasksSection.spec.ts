@@ -68,6 +68,11 @@ function mountSection(active = true) {
   });
   return wrapper;
 }
+/** De dagkop als [weekdag, dag], bv. `["Maandag", "07-12"]`. */
+const day = (w: VueWrapper) => [
+  w.get("[data-testid=day-weekday]").text(),
+  w.get("[data-testid=day-date]").text(),
+];
 const dayIds = (w: VueWrapper) =>
   w
     .findAll("[data-testid=day-list] [data-task-id]")
@@ -111,23 +116,24 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     const hidden = () =>
       today().attributes("aria-hidden") === "true" &&
       today().attributes("inert") !== undefined;
-    expect(w.get("[data-testid=day-label]").text()).toBe("maandag 7 december");
+    expect(day(w)).toEqual(["Maandag", "07-12"]);
+    expect(w.get("[data-testid=day-label]").attributes("aria-label")).toBe(
+      "maandag 07-12",
+    );
     // Op vandaag onzichtbaar en onbereikbaar, maar de knop houdt zijn plek,
     // zodat de dagkop niet verspringt.
     expect(hidden()).toBe(true);
 
     await w.get('button[aria-label="Vorige dag"]').trigger("click");
-    expect(w.get("[data-testid=day-label]").text()).toBe("zondag 6 december");
+    expect(day(w)).toEqual(["Zondag", "06-12"]);
     expect(hidden()).toBe(false);
     expect(today().attributes("aria-hidden")).toBeUndefined();
     expect(today().text()).toBe("Vandaag");
     expect(today().attributes("aria-label")).toBe("Terug naar vandaag");
-    // In de dagkop, direct onder de datum; geen eigen rij erboven meer.
-    const center = w.get("[data-testid=day-center]");
-    expect(center.element.children[0]?.getAttribute("data-testid")).toBe(
-      "day-label",
-    );
-    expect(center.element.children[1]).toBe(today().element);
+    // In de dagkop, onder de rij met pijlen en dag; geen eigen rij erboven.
+    const header = w.get("[data-testid=day-header]").element;
+    expect(header.children[0]?.getAttribute("data-testid")).toBe("day-row");
+    expect(header.children[1]?.contains(today().element)).toBe(true);
     expect(
       w
         .get("[data-testid=day-header]")
@@ -138,9 +144,9 @@ describe("TasksSection — dagkop (LST-0041)", () => {
 
     await w.get('button[aria-label="Volgende dag"]').trigger("click");
     await w.get('button[aria-label="Volgende dag"]').trigger("click");
-    expect(w.get("[data-testid=day-label]").text()).toBe("dinsdag 8 december");
+    expect(day(w)).toEqual(["Dinsdag", "08-12"]);
     await today().trigger("click");
-    expect(w.get("[data-testid=day-label]").text()).toBe("maandag 7 december");
+    expect(day(w)).toEqual(["Maandag", "07-12"]);
     expect(hidden()).toBe(true);
     // De knop wordt onbereikbaar; de focus gaat naar de dagkop, niet naar <body>.
     await nextTick();
@@ -149,14 +155,17 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     );
   });
 
-  it("de dagkop: pijlen aan de randen, de datum (met '< Vandaag') ertussen", () => {
+  it("de dagkop: pijlen aan de randen, de dag in twee regels ertussen (Martin, LST-0051)", () => {
     const w = mountSection();
-    const header = w.get("[data-testid=day-header]");
-    const children = header.element.children;
+    const children = w.get("[data-testid=day-row]").element.children;
     expect(children[0]?.getAttribute("aria-label")).toBe("Vorige dag");
-    expect(children[1]?.getAttribute("data-testid")).toBe("day-center");
+    expect(children[1]?.getAttribute("data-testid")).toBe("day-label");
     expect(children[2]?.getAttribute("aria-label")).toBe("Volgende dag");
     expect(children).toHaveLength(3);
+    // Eerst de weekdag, daaronder de dag.
+    const label = w.get("[data-testid=day-label]").element.children;
+    expect(label[0]?.getAttribute("data-testid")).toBe("day-weekday");
+    expect(label[1]?.getAttribute("data-testid")).toBe("day-date");
   });
 });
 
@@ -297,7 +306,7 @@ describe("TasksSection — toevoegen", () => {
       .trigger("click");
     const input = w.get("[data-testid=day-add] input");
     expect(input.attributes("aria-label")).toBe(
-      "Nieuwe taak voor dinsdag 8 december",
+      "Nieuwe taak voor dinsdag 08-12",
     );
     await input.setValue("Pakket ophalen");
     await w.get("[data-testid=day-add] form").trigger("submit");
@@ -447,7 +456,7 @@ describe("TasksSection — terugknop (§8.13)", () => {
 
     expect(vm.handleBack()).toBe(true);
     await nextTick();
-    expect(w.get("[data-testid=day-label]").text()).toBe("maandag 7 december");
+    expect(day(w)).toEqual(["Maandag", "07-12"]);
 
     expect(vm.handleBack()).toBe(false);
   });
