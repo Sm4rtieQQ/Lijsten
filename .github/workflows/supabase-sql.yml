@@ -1,0 +1,73 @@
+name: Supabase SQL
+
+# Voert de SQL-scripts uit `supabase/` uit op een lege Supabase-Postgres, in de
+# volgorde van AGENTS.md en twee keer achter elkaar (de scripts horen idempotent
+# te zijn). Vangt syntaxfouten, verkeerde verwijzingen en niet-herhaalbare
+# statements. Het raakt het echte Supabase-project niet en gebruikt geen secrets.
+on:
+  pull_request:
+    branches: [development, main]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-sql.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-sql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        # Het database-image van Supabase: Postgres met de rollen `anon` en
+        # `authenticated`, het `auth`-schema en `auth.uid()`.
+        image: supabase/postgres:17.12.0.006
+        env:
+          # Wegwerpwachtwoord van deze container, geen secret.
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGDATABASE: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Het kale image heeft een oudere `auth.users`: de kolom
+      # `email_confirmed_at` komt in een echt project van de Auth-service.
+      # Alleen die kolom vullen we hier aan (als eigenaar `supabase_admin`).
+      - name: Vul auth.users aan
+        run: |
+          psql -U supabase_admin -v ON_ERROR_STOP=1 \
+            -c 'alter table auth.users add column if not exists email_confirmed_at timestamptz'
+      # Als `postgres`, de rol waarmee de SQL Editor van Supabase werkt.
+      - name: Voer de scripts twee keer uit
+        run: |
+          for pass in 1 2; do
+            for script in schema verification reorder; do
+              echo "::group::ronde ${pass}: supabase/${script}.sql"
+              psql -U postgres -v ON_ERROR_STOP=1 -f "supabase/${script}.sql"
+              echo "::endgroup::"
+            done
+          done
+      - name: Controleer het resultaat
+        run: |
+          policies=$(psql -U postgres -Atc "select count(*) from pg_policies where schemaname = 'public'")
+          functions=$(psql -U postgres -Atc "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('is_email_confirmed', 'reorder_items', 'reorder_lists')")
+          echo "policies=${policies} functies=${functions}"
+          test "${policies}" = 8
+          test "${functions}" = 3
