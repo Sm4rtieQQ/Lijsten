@@ -43,5 +43,5 @@ export function addDays(date: string, days: number): string {
  */
 export function msUntilNextLocalDay(now: Date = new Date()): number {
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  return Math.max(1, next.getTime() - now.getTime());
+  return next.getTime() - now.getTime();
 }

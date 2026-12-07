@@ -51,6 +51,7 @@ import {
 } from "../lib/taskValidation";
 import { tasksForDay, unassignedTasks } from "../lib/taskSelectors";
 import { useTasks } from "./useTasks";
+import { useToday } from "./useToday";
 
 const USER = "user-a";
 const T = useTasks();
@@ -504,19 +505,25 @@ describe("useTasks + selectors — de afgeleide rollover (LST-0040)", () => {
   const today = (): string => localDateString();
   const opCount = (): number => loadTaskQueue(USER).length;
 
-  it("een rollover schrijft niets: geen outbox-op, geen markDirty, geen wijziging in de cache", () => {
-    vi.setSystemTime(DAY(7));
+  it("een rollover schrijft niets: de echte middernachtklok draait, de outbox en cache blijven gelijk", () => {
+    vi.useFakeTimers(); // ook de timers: de klok moet echt aflopen
+    vi.setSystemTime(DAY(7, 23));
     T.addTask({ name: "te laat", plannedDate: "2026-12-07" });
-    expect(unassignedTasks(T.tasks.value, today())).toEqual([]);
+    const { today: clock, startClock } = useToday();
+    const stop = startClock();
+    expect(unassignedTasks(T.tasks.value, clock.value)).toEqual([]);
     const queueBefore = JSON.stringify(loadTaskQueue(USER));
     const cacheBefore = JSON.stringify(loadTasks(USER));
     mocks.markDirty.mockClear();
 
-    vi.setSystemTime(DAY(8, 0)); // middernacht
-    expect(unassignedTasks(T.tasks.value, today())).toHaveLength(1);
-    vi.setSystemTime(DAY(20)); // en nog veel later
+    vi.advanceTimersByTime(60 * 60 * 1000); // over de middernacht heen
+    expect(clock.value).toBe("2026-12-08");
+    expect(unassignedTasks(T.tasks.value, clock.value)).toHaveLength(1);
+    vi.advanceTimersByTime(12 * 24 * 60 * 60 * 1000); // en nog twaalf dagen
+    stop();
 
-    expect(unassignedTasks(T.tasks.value, today())).toHaveLength(1);
+    expect(clock.value).toBe("2026-12-20");
+    expect(unassignedTasks(T.tasks.value, clock.value)).toHaveLength(1);
     expect(JSON.stringify(loadTaskQueue(USER))).toBe(queueBefore);
     expect(JSON.stringify(loadTasks(USER))).toBe(cacheBefore);
     expect(mocks.markDirty).not.toHaveBeenCalled();

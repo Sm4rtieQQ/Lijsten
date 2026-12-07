@@ -99,6 +99,59 @@ describe("useToday — een reactieve 'vandaag' (LST-0040)", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  describe("startClock — één gedeelde klok voor alle gebruikers", () => {
+    it("meerdere gebruikers delen één timer en één listener; de laatste stopt hem", () => {
+      const add = vi.spyOn(doc, "addEventListener");
+      const remove = vi.spyOn(doc, "removeEventListener");
+      const { today, startClock } = useToday();
+
+      const stopA = startClock(doc);
+      const stopB = startClock(doc);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(
+        add.mock.calls.filter(([t]) => t === "visibilitychange"),
+      ).toHaveLength(2);
+      expect(
+        remove.mock.calls.filter(([t]) => t === "visibilitychange"),
+      ).toHaveLength(1);
+
+      stopA();
+      expect(vi.getTimerCount()).toBe(1); // B gebruikt hem nog
+      vi.advanceTimersByTime(30 * 60 * 1000);
+      expect(today.value).toBe("2026-12-08");
+
+      stopB();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(
+        remove.mock.calls.filter(([t]) => t === "visibilitychange"),
+      ).toHaveLength(2);
+    });
+
+    it("een stopfunctie twee keer aanroepen telt niet dubbel", () => {
+      const { startClock } = useToday();
+      const stopA = startClock(doc);
+      const stopB = startClock(doc);
+      stopA();
+      stopA();
+      expect(vi.getTimerCount()).toBe(1); // B draait nog
+      stopB();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("een nieuwe gebruiker zet de timer opnieuw, vanaf de klok van dat moment", () => {
+      const { today, startClock } = useToday();
+      const stopA = startClock(doc); // timer: over 30 minuten
+      vi.setSystemTime(new Date(2026, 11, 7, 23, 45)); // de klok verschoof
+      const stopB = startClock(doc);
+
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(15 * 60 * 1000);
+      expect(today.value).toBe("2026-12-08");
+      stopA();
+      stopB();
+    });
+  });
+
   describe("zomertijd, Europe/Amsterdam (de laatste zondag van maart en oktober)", () => {
     it("lente: 29 maart 2026 is 23 uur lang; de timer rekent op de datum, niet op 24 uur", () => {
       vi.setSystemTime(new Date(2026, 2, 28, 23, 30));

@@ -12,7 +12,7 @@ import { localDateString, msUntilNextLocalDay } from "../lib/localDate";
  *
  * Volgens AGENTS.md §5 start en stopt de component de klok
  * (`onMounted`/`onBeforeUnmount`), niet deze composable: `useToday()` leest
- * alleen de klok en geeft `today` en `startClock` terug.
+ * alleen de klok en geeft `today` en `startClock` terug (één gedeelde timer).
  */
 const today = ref(localDateString());
 
@@ -59,10 +59,37 @@ export function startTodayClock(
   };
 }
 
+let subscribers = 0;
+let stopShared: (() => void) | null = null;
+
+/**
+ * Start de gedeelde klok voor één gebruiker (component): één timer en één
+ * `visibilitychange`-listener voor alle gebruikers samen (§11), die stopt als
+ * de laatste gebruiker zijn stopfunctie aanroept. Elke nieuwe gebruiker zet de
+ * klok opnieuw, zodat een verloren (bevroren) timer niet blijft ontbreken.
+ */
+function startClock(
+  doc: Document | undefined = globalThis.document,
+): () => void {
+  stopShared?.();
+  stopShared = startTodayClock(doc);
+  subscribers += 1;
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    subscribers -= 1;
+    if (subscribers === 0) {
+      stopShared?.();
+      stopShared = null;
+    }
+  };
+}
+
 export function useToday(): {
   today: Readonly<Ref<string>>;
-  startClock: typeof startTodayClock;
+  startClock: typeof startClock;
 } {
   refreshToday();
-  return { today: readonly(today), startClock: startTodayClock };
+  return { today: readonly(today), startClock };
 }

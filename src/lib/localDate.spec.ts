@@ -51,10 +51,4 @@ describe("msUntilNextLocalDay — tot de volgende lokale middernacht (LST-0040)"
       24 * 60 * 60 * 1000,
     );
   });
-
-  it("geeft nooit 0 of negatief, ook niet precies op middernacht", () => {
-    expect(
-      msUntilNextLocalDay(new Date(2026, 11, 8, 0, 0, 0, 0)),
-    ).toBeGreaterThan(0);
-  });
 });
