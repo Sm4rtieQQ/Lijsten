@@ -76,7 +76,7 @@ Lijsten/
 │   ├── verification.sql    # 2. E-mailverificatie: RLS-grendel + checklist instellingen
 │   └── reorder.sql         # 3. Functies reorder_items/reorder_lists: volgorde in één request (§7.3)
 ├── public/                 # PWA-assets: manifest.webmanifest, sw.js, icons/, favicon.svg
-├── .github/workflows/      # CI: deploy naar GitHub Pages (deploy-pages.yml)
+├── .github/                # CI-workflows (workflows/, zie §10.4) en dependabot.yml
 ├── scripts/
 │   └── verify-data-layer.ts  # Geautomatiseerde fase 2 checks (npm run verify:data)
 ├── src/
@@ -496,7 +496,7 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
 
 ### 10.3 PWA-publicatie (GitHub Pages)
 
-De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflows/deploy-pages.yml` bij elke push naar `master` (of handmatig via _workflow_dispatch_).
+De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflows/deploy-pages.yml` bij elke push naar `main` (of handmatig via _workflow_dispatch_). `main` krijgt alleen merges vanuit `development`, dus een deploy is altijd een release. De environment `github-pages` laat alleen deploys vanaf `main` toe; een handmatige run vanaf een andere branch wordt daar geweigerd.
 
 - **Eenmalig instellen:** repo → _Settings → Pages → Build and deployment → Source: **GitHub Actions**_.
 - **Secrets:** zet `VITE_SUPABASE_URL` en `VITE_SUPABASE_ANON_KEY` als repository-secrets, anders bouwt de PWA zonder Supabase-config en toont de app een melding. De anon-key is publiek van nature (RLS beschermt de data), maar secrets houden de workflow schoon.
@@ -504,7 +504,20 @@ De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflow
 - **Waarom dit werkt zonder base-aanpassing:** `vite.config.ts` staat op `base: "./"` (nodig voor de Capacitor-WebView), dus assets én de service worker worden **relatief** geladen en werken ook onder een subpad. Verwijs in `index.html` naar publieke bestanden met een **root-absoluut** pad (`/manifest.webmanifest`); Vite zet dat met `base: "./"` om naar een relatief pad.
 - **Supabase (dashboard):** zet `https://sm4rtieqq.github.io/Lijsten/` ook in **Site URL** en **Redirect URLs**, anders komt de bevestigings-/herstelmail niet terug in de PWA.
 - **Volgorde:** de workflow draait eerst `npm ci`, `npm run test` en `npm run build`; een falende test of typecheck blokkeert de deploy.
-- **PR-controles:** `.github/workflows/pr-checks.yml` draait op elke pull request naar `master`: `npm ci`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. Wil je dat een falende check het mergen blokkeert, zet dan in _Settings → Branches_ een regel op `master` met de check **PR-controles / checks** als verplicht; dat is een repo-instelling en staat niet in de code.
+
+### 10.4 CI (GitHub Actions)
+
+Branchflow: `development` is de standaard- en integratiebranch; PR's gaan naar `development`. `main` bevat alleen releases en krijgt alleen merges vanuit `development`.
+
+- **Voor elke push** draai je lokaal: `npm run typecheck`, `npm run test`, `npm run format:check`, `npm run build` en `npm run verify:data`.
+- **`ci.yml` (check `checks`):** draait op elke pull request naar `development` of `main`, op elke push naar `development` (zo wordt ook het mergeresultaat gecontroleerd) en handmatig: `npm ci`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. Er is geen linter: Prettier (`format:check`) en `vue-tsc` zijn de statische controles.
+- **Branch protection:** `main` is beschermd met de verplichte check **`checks`** (de job-id in `ci.yml`). Hernoem die job niet zonder de regel in _Settings → Branches_ mee aan te passen; dat is een repo-instelling en staat niet in de code.
+- **`android-debug.yml`:** bouwt een debug-APK (`npm run build`, `npx cap sync android`, `./gradlew assembleDebug`, Java 21) op PR's die `android/**`, `capacitor.config.json` of de workflow zelf raken, en handmatig (`gh workflow run android-debug.yml`). De APK staat 14 dagen als artifact bij de run. Geen secrets, dus geen release-keystore: een release bouw je lokaal (§10.2). Geen verplichte check.
+- **`supabase-sql.yml`:** voert op PR's die `supabase/**` raken (en handmatig) `schema.sql`, `verification.sql` en `reorder.sql` in die volgorde **twee keer** uit op een lege container met het database-image van Supabase. Dat vangt syntaxfouten, verkeerde verwijzingen en scripts die niet idempotent zijn. Grenzen: het raakt het echte project niet (geen secrets), dus dashboard-instellingen en bestaande data worden niet gecontroleerd; de scripts voer je nog steeds zelf uit in de SQL Editor. Het kale image mist de kolom `auth.users.email_confirmed_at` (die komt van de Auth-service); de workflow voegt alleen die kolom toe.
+- **`audit.yml`:** draait wekelijks (maandag) en handmatig `npm audit --omit=dev --audit-level=high`. Bewust geen PR-check en niet verplicht: een wijziging in de advisory-database kan een ongewijzigde commit rood maken. Bij rood: beoordeel de melding en los de afhankelijkheid op of leg de keuze voor aan de eigenaar.
+- **`actionlint.yml`:** draait op PR's die `.github/workflows/**` raken. Het actionlint-archief staat vast op een versie en wordt met `sha256sum -c` geverifieerd voordat het draait.
+- **Vastgepinde actions:** externe actions staan op een volledige commit-SHA met de versie als commentaar (`# vX.Y.Z`). `.github/dependabot.yml` houdt ze actueel (GitHub Actions, wekelijks) en opent npm-updates (wekelijks, minor/patch gegroepeerd, maximaal 3 open PR's), allemaal naar `development`. Het image in `supabase-sql.yml` en de actionlint-versie werk je met de hand bij.
+- **Na een push:** volg de checks met `gh pr checks <n> --watch`; bij rood lees je de fout met `gh run view --log-failed`.
 
 ## 11. Lessons learned (niet opnieuw doen)
 
