@@ -211,7 +211,7 @@ function onClearCompleted(): void {
           <UiInput
             v-model="titleDraft"
             variant="bare"
-            class="peer w-full pb-[9px] font-display text-[39px] font-semibold tracking-[-0.045em] text-ellipsis data-[title-size=md]:text-[34px] data-[title-size=sm]:text-[29px] max-sm:text-[34px] max-sm:data-[title-size=md]:text-[29px] max-sm:data-[title-size=sm]:text-[24px]"
+            class="peer w-full pb-[9px] font-display text-4xl font-semibold tracking-[-0.045em] text-ellipsis data-[title-size=md]:text-3xl data-[title-size=sm]:text-2xl max-sm:text-3xl max-sm:data-[title-size=md]:text-2xl max-sm:data-[title-size=sm]:text-xl"
             type="text"
             :maxlength="MAX_TITLE_LENGTH"
             :data-title-size="titleDraftSize"
@@ -219,7 +219,7 @@ function onClearCompleted(): void {
             @change="onTitleChange"
           />
           <span
-            class="absolute bottom-0 left-0 h-[3px] w-[46px] rounded-[4px] bg-accent transition-all duration-200 ease-[ease] peer-focus:w-full"
+            class="absolute bottom-0 left-0 h-[3px] w-[46px] rounded-sm bg-accent transition-all duration-200 ease-[ease] peer-focus:w-full"
           ></span>
         </div>
       </header>
@@ -244,7 +244,7 @@ function onClearCompleted(): void {
       </header>
 
       <form
-        class="flex h-[58px] gap-[5px] rounded-form border border-form-line bg-surface p-[6px] shadow-form focus-within:border-focus focus-within:shadow-focus"
+        class="flex h-[58px] gap-[5px] rounded-lg border border-form-line bg-surface p-[6px] shadow-sm focus-within:border-focus focus-within:shadow-focus"
         novalidate
         @submit.prevent="onAddItem"
       >
@@ -266,7 +266,7 @@ function onClearCompleted(): void {
       </form>
 
       <div
-        class="mx-[2px] mt-[18px] mb-[10px] flex justify-between text-[13px] text-muted"
+        class="mx-[2px] mt-[18px] mb-[10px] flex justify-between text-sm text-muted"
       >
         <span>{{ itemCount === 1 ? "1 item" : `${itemCount} items` }}</span>
         <UiButton
@@ -320,7 +320,7 @@ function onClearCompleted(): void {
         />
       </ul>
 
-      <div v-else class="mt-11 text-center text-[14px] text-empty">
+      <div v-else class="mt-11 text-center text-sm text-empty">
         Je lijstje is leeg. Voeg hierboven iets toe.
       </div>
       <!-- Zwevende kopie van het gesleepte item (§8.15); geen klikdoel. -->

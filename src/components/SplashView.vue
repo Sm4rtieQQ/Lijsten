@@ -13,9 +13,9 @@ import UiSpinner from "./ui/UiSpinner.vue";
     data-testid="splash"
   >
     <div class="flex flex-col items-center gap-3.5" aria-hidden="true">
-      <h1 class="text-[42px] leading-[1.1]">Lijstjes</h1>
+      <h1 class="text-4xl leading-[1.1]">Lijstjes</h1>
       <span
-        class="h-[3px] w-[46px] self-start rounded-[4px] bg-accent"
+        class="h-[3px] w-[46px] self-start rounded-sm bg-accent"
         data-testid="splash-rule"
       ></span>
     </div>

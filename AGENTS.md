@@ -87,7 +87,7 @@ Lijsten/
 │   ├── App.vue             # View-switching: splash / login / registratie / verificatie / overzicht / detail
 │   ├── main.ts
 │   ├── styles/main.css     # Enige CSS-ingang (main.ts): laagvolgorde, Tailwind, base-laag
-│   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, schaduwen, animaties, safe-area
+│   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, lettergroottes, schaduwen, animaties, safe-area
 │   ├── styles/fonts.css    # @font-face van de zelf gehoste fonts (src/assets/fonts/)
 │   ├── env.d.ts            # TypeScript env types
 │   ├── components/
@@ -225,7 +225,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.4 Sync-indicator (vereist)
 
-De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagina** en is bewust **compact**: een kleine pill, geen blok. Zij staat in zowel het **overzicht** (`HomeView.vue`, rechts in de rij van het kopje `OVERZICHT`, dat **onder** de titel staat) als de **detailweergave** (`ListDetailView.vue`, rechts in de rij van de terugknop 'Alle lijstjes', die **onder** de titel staat). Op beide schermen staat de pill bewust **niet** naast de titel: de titelrij bevat alleen de titel (en op het overzicht de accountknop), zodat een uitklappende pill de titel nooit smaller maakt of het einde ervan afdekt (#46, #50).
+De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagina** en is bewust **compact**: een kleine pill, geen blok (tekst `text-xs`, 12px: de status- en tijdtekst zijn in LST-0031 van 8/7px naar 12px gegaan, besluit van Martin). Zij staat in zowel het **overzicht** (`HomeView.vue`, rechts in de rij van het kopje `OVERZICHT`, dat **onder** de titel staat) als de **detailweergave** (`ListDetailView.vue`, rechts in de rij van de terugknop 'Alle lijstjes', die **onder** de titel staat). Op beide schermen staat de pill bewust **niet** naast de titel: de titelrij bevat alleen de titel (en op het overzicht de accountknop), zodat een uitklappende pill de titel nooit smaller maakt of het einde ervan afdekt (#46, #50).
 
 - **Bezig (`syncing`) → alleen een spinner.** Geen tekst, geen kleur, geen tijd. De pill is dan niet klikbaar.
 - **Idle (`synced`) → groen**: groene dot + `Gesynchroniseerd`, met het tijdstip van de laatste succesvolle sync er naast.
@@ -303,7 +303,7 @@ Bij klikken op "verwijder lijst" (per kaart) opent een **bevestigingsmodal/dialo
 
 - Wanneer een item als `done = true` wordt opgeslagen, wordt het visueel weergegeven als afgerond (doorgestreept en grijs, via `data-done` op de rij).
 - De app zelf slaat **geen** `[x]` prefix op in de `text` — de UI rendert alleen de visuele status.
-- De checkboxes op de detailpagina zijn **vierkant met afgeronde hoeken**, in dezelfde radius-stijl als de andere knoppen in de app (dus **niet** `rounded-full`). Dat is `UiCheck` met `rounded-check`; de toestand staat in `data-checked`, de rij in `data-done`.
+- De checkboxes op de detailpagina zijn **vierkant met afgeronde hoeken**, in dezelfde radius-stijl als de andere knoppen in de app (dus **niet** `rounded-full`). Dat is `UiCheck` met `rounded-sm`; de toestand staat in `data-checked`, de rij in `data-done`.
 
 ### 8.6 Items verwijderen via dubbele input
 
@@ -415,8 +415,8 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 
 - **Maximaal 24 tekens** voor een nieuwe of hernoemde titel: `maxlength` = `MAX_TITLE_LENGTH` uit `src/lib/titleSize.ts`, op het veld in de dialoog 'Nieuw lijstje' (`HomeView.vue`) en op de titel van de detailweergave (`ListDetailView.vue`). De database-check blijft **60** (`supabase/schema.sql`): geen migratie, oudere app-versies blijven werken. Het veld in `ConfirmDeleteDialog.vue` houdt `maxlength="60"`, anders is een oude lange titel niet meer over te typen.
 - **Altijd één regel; de letter krimpt mee met de lengte.** Eén pure helper, `titleSize(title)`, bepaalt de stap voor de kaart (`ListCard.vue`) én de detailpagina, met dezelfde drempels: t/m 16 tekens `lg`, 17–20 `md`, vanaf 21 `sm`. Geen DOM-meting (§5). De stap staat in `data-title-size`; de stijl hangt daaraan (§9) en specs controleren dat attribuut.
-  - Kaart: 23 / 20 / 16px.
-  - Detailpagina: 39 / 34 / 29px op desktop, 34 / 29 / 24px op ≤ 520px. Op de detailpagina volgt de stap het veld tijdens het typen.
+  - Kaart: 24 / 20 / 16px (`text-xl` / `text-lg` / `text-base`).
+  - Detailpagina: 40 / 36 / 28px op desktop (`text-4xl` / `text-3xl` / `text-2xl`), 36 / 28 / 24px op ≤ 520px (`text-3xl` / `text-2xl` / `text-xl`). Op de detailpagina volgt de stap het veld tijdens het typen.
 - Realistische titels van 24 tekens passen op 360px. Titels van alleen brede letters (bv. 24× 'W') passen niet; die vallen terug op de ellips.
 - **Oude titels langer dan 24 tekens** blijven werken: kleinste stap plus een ellips (kaart `truncate`, titelveld `text-ellipsis`). `maxlength` beperkt alleen het typen: focus en blur kappen een bestaande lange titel niet af.
 
@@ -425,7 +425,11 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **Prettier verplicht.** Bij elke wijziging aan bewerkte bestanden Prettier toepassen (`npm run format` of editor-integratie). Geen ongevormatteerde diffs.
 - **Geen `console.log`** in productiecode (debug alleen tijdelijk, verwijderen voor commit). Dev-only `console.warn` achter `import.meta.env.DEV` is toegestaan en wordt becommentarieerd.
 - **Tailwind CSS v4.** Alle styling staat in utility-klassen in de templates. `src/styles/main.css` is de enige ingang (`main.ts` importeert alleen dat bestand) en legt de laagvolgorde vast: `theme, base, components, utilities`. Een utility wint dus altijd. Importeer nooit CSS zonder laag.
-- **Alleen tokens.** Kleuren, radii, schaduwen, animaties en de safe-area-afstanden staan in `src/styles/tokens.css` (`@theme`). Er is **geen standaardpalet**: `bg-orange-500` en andere losse kleuren leveren geen CSS op. Een nieuwe waarde wordt eerst een token, met een comment waarvoor hij is. Losse maten (`text-[13px]`, `mb-[18px]`) zijn toegestaan; losse kleuren niet.
+- **Alleen tokens.** Kleuren, radii, lettergroottes, schaduwen, animaties en de safe-area-afstanden staan in `src/styles/tokens.css` (`@theme`). Er is **geen standaardpalet en geen standaardschaal**: `bg-orange-500` en andere losse kleuren leveren geen CSS op, en ook `rounded-2xl` of `shadow-xl` bestaan niet. Een nieuwe waarde wordt eerst een token, met een comment waarvoor hij is. Losse afstanden (`mb-[18px]`, `size-[46px]`) zijn toegestaan; losse kleuren, radii, lettergroottes (`text-[13px]`) en schaduwen niet. Een spec in `tokens.spec.ts` bewaakt dat, en dat elke `rounded-*`, `shadow-*` en `text-<maat>` die in de templates staat een token heeft.
+- **De schaal** (LST-0031). Elke waarde in de app is een van deze stappen; kies de dichtstbijzijnde in plaats van een nieuwe toe te voegen.
+  - **Radius:** `rounded-sm` 6px (vinkje, accentstreepje, kleine iconknop, menu-item), `rounded-md` 12px (knoppen, velden, iconknop, itemrij), `rounded-lg` 16px (kaart, popover, invoerformulier), `rounded-xl` 20px (dialoog, auth-paneel, lege staat), `rounded-pill` (pil en cirkel; ook voor ronde elementen, geen `rounded-full`).
+  - **Lettergrootte:** `text-xs` 12px (bijschriften, eyebrows, synchronisatiestatus), `text-sm` 14px (knoppen, labels, meta), `text-base` 16px (itemtekst, invoer), `text-lg` 20px (pijl, kleine titel), `text-xl` 24px (kaart- en dialoogtitel), `text-2xl` 28px (h2, logoletter, middelgrote titel), `text-3xl` 36px (h1 en grote titel op mobiel), `text-4xl` 40px (h1 en titel op desktop). De tokens hebben geen regelhoogte; die erft van `html` of staat expliciet (`leading-…`).
+  - **Schaduw:** `shadow-sm` (invoerformulier, synchronisatie-indicator), `shadow-md` (zwevend: kaart-hover, popover, auth-paneel, sleepkopie, banner), `shadow-lg` (dialoog) en `shadow-focus` (focusring van velden).
 - **Base-laag.** De base-laag van `main.css` bevat alleen globale regels: `body`, koppen, knoppen (tap-highlight, `touch-action`), `overscroll-behavior` (§8.14), de globale `:focus-visible`-ring in de accentkleur, en twee bewuste afwijkingen van preflight (`html { line-height: normal }`, `svg` inline). `@apply` alleen daar. Geen eigen klassen of componentlagen.
 - **Primitives.** Knoppen, velden, dialogen, vinkjes, spinners en kopjes zijn `Ui*`-componenten in `src/components/ui`. Pagina's bouwen daarop en geven alleen layout- en tekstklassen mee. De varianten zijn een gewone `Record<Variant, string>`-klassenmap (geen `cva`, geen `tailwind-merge`).
 - **Toestand via attributen.** Toestand staat in ARIA- of data-attributen en de stijl hangt daaraan (`aria-pressed:`, `aria-expanded:`, `data-[state=…]:`, `data-done`, `data-dragging`, `data-drop`), nooit in een toestandsklasse. Specs van schermen en features controleren die attributen, **nooit klassen**. Alleen de specs van een `Ui*`-primitive mogen diens eigen klassenmap controleren (dat is zijn uiterlijk-contract).
@@ -612,6 +616,6 @@ Een taak is pas afgerond als:
 - **NIET** een tweede "je account is bevestigd"-mail beloven; die bestaat niet in de standaard Supabase-templates (de bevestiging gebeurt in de app).
 - **NIET** ruwe foutmeldingen (`TypeError`, stack traces, databasefouten) aan de gebruiker tonen.
 - **NIET** `window.confirm` of een dialog gebruiken om items te verwijderen — dat is de twee-staps knop (§8.6).
-- **NIET** `border-radius: 50%` of `rounded-full` op de item-checkbox; die is vierkant met afgeronde hoeken.
+- **NIET** `border-radius: 50%` of `rounded-pill` op de item-checkbox; die is vierkant met afgeronde hoeken.
 - **NIET** vóór akkoord van de gebruiker Android-builds/exports starten.
 - **NIET** `[x]` zetten voordat de taak aantoonbaar af is.

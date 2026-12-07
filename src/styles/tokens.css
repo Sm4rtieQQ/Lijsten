@@ -1,8 +1,9 @@
 /*
- * Designtokens: de enige plek met losse kleur-, radius- en schaduwwaarden.
- * Elk token wordt een Tailwind-utility (`bg-paper`, `text-accent`,
- * `rounded-card`, `shadow-dialog`, ...). De waarden zijn exact het uiterlijk
- * van vóór de Tailwind-migratie (GitHub-issues #13–#24).
+ * Designtokens: de enige plek met losse kleur-, radius-, lettergrootte- en
+ * schaduwwaarden. Elk token wordt een Tailwind-utility (`bg-paper`,
+ * `text-accent`, `rounded-md`, `shadow-lg`, `text-sm`, ...). Kleuren zijn exact
+ * het uiterlijk van vóór de Tailwind-migratie (GitHub-issues #13–#24); radii,
+ * lettergroottes en schaduwen zijn een kleinere schaal (LST-0031, AGENTS.md §9).
  */
 @theme {
   /* Geen standaardpalet: alleen deze kleuren bestaan, dus `bg-orange-500`
@@ -63,28 +64,32 @@
   --font-sans: "DM Sans", sans-serif;
   --font-display: "Playfair Display", serif;
 
-  /* Exact de huidige radii; samenvoegen is een latere beslissing. */
-  --radius-check: 5px;
-  --radius-control: 10px;
-  --radius-button: 11px;
-  --radius-icon: 12px;
-  --radius-row: 13px;
-  --radius-popover: 14px;
-  --radius-form: 15px;
-  --radius-card: 18px;
-  --radius-dialog: 20px;
-  --radius-panel: 22px;
+  /* Radii: vier stappen en de pil. Geen standaardschaal van Tailwind. */
+  --radius-*: initial;
+  --radius-sm: 6px; /* vinkje, accentstreepjes, kleine iconknop */
+  --radius-md: 12px; /* knoppen, velden, iconen, itemrij */
+  --radius-lg: 16px; /* kaart, popover, invoerformulier */
+  --radius-xl: 20px; /* dialoog, paneel, lege staat */
   --radius-pill: 999px;
 
-  --shadow-card-hover: 0 11px 25px #51382312;
-  --shadow-dialog: 0 22px 60px #3322143b;
-  --shadow-popover: 0 13px 28px rgba(68, 45, 27, 0.14);
-  --shadow-panel: 0 15px 42px rgba(75, 50, 29, 0.08);
-  --shadow-ghost: 0 14px 30px rgba(52, 46, 42, 0.18);
+  /* Lettergroottes: acht stappen, zonder regelhoogte (die erft van `html`).
+     Een losse `text-[13px]` komt niet meer voor. */
+  --text-*: initial;
+  --text-xs: 12px; /* bijschriften, eyebrows, synchronisatiestatus */
+  --text-sm: 14px; /* knoppen, labels, meta */
+  --text-base: 16px; /* itemtekst, invoer */
+  --text-lg: 20px; /* pijl, kleine titel */
+  --text-xl: 24px; /* kaarttitel, dialoogtitel */
+  --text-2xl: 28px; /* h2, logoletter, middelgrote titel */
+  --text-3xl: 36px; /* h1 op mobiel, grote titel op mobiel */
+  --text-4xl: 40px; /* h1 en titel op desktop */
+
+  /* Schaduwen: drie dieptes plus de focusring. */
+  --shadow-*: initial;
+  --shadow-sm: 0 4px 14px rgba(52, 46, 42, 0.12); /* formulier, indicator */
+  --shadow-md: 0 12px 30px rgba(68, 45, 27, 0.14); /* zwevend: kaart-hover, popover, paneel, sleepkopie, banner */
+  --shadow-lg: 0 22px 60px #3322143b; /* dialoog */
   --shadow-focus: 0 0 0 3px #e66d351a;
-  --shadow-form: 0 5px 13px #5d412109;
-  --shadow-banner: 0 10px 26px rgba(46, 92, 63, 0.16);
-  --shadow-indicator: 0 4px 14px rgba(52, 46, 42, 0.16);
 
   --animate-fade: fade 0.22s ease both;
   --animate-spin-fast: spin 0.7s linear infinite;

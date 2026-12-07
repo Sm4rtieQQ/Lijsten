@@ -76,8 +76,9 @@ describe("tokens.css", () => {
     ["--color-accent", "#e66d35"],
     ["--color-accent-dark", "#ce5925"],
     ["--color-accent-soft", "#f9dfd0"],
-    ["--radius-card", "18px"],
-    ["--radius-dialog", "20px"],
+    ["--radius-md", "12px"],
+    ["--radius-xl", "20px"],
+    ["--text-base", "16px"],
     ["--breakpoint-sm", "521px"],
   ])("%s is %s", (name, value) => {
     expect(token(tokensCss, name)).toBe(value);
@@ -88,6 +89,62 @@ describe("tokens.css", () => {
     expect(tokensCss).toContain("@keyframes fade {");
     expect(tokensCss).toContain("--animate-spin-fast: spin ");
     expect(tokensCss).toContain("@keyframes spin {");
+  });
+});
+
+describe("schaal van radii, lettergroottes en schaduwen", () => {
+  const files = Object.entries(sources).filter(([file]) =>
+    /\.(vue|ts)$/.test(file),
+  );
+
+  it("wist de standaardschalen van Tailwind", () => {
+    expect(tokensCss).toContain("--radius-*: initial;");
+    expect(tokensCss).toContain("--text-*: initial;");
+    expect(tokensCss).toContain("--shadow-*: initial;");
+  });
+
+  it.each([
+    [
+      "radius",
+      "rounded",
+      /(?<![\w-])rounded-([a-z0-9]+)(?![\w-])/g,
+      "--radius-",
+    ],
+    [
+      "schaduw",
+      "shadow",
+      /(?<![\w-])shadow-([a-z0-9]+)(?![\w-])/g,
+      "--shadow-",
+    ],
+    [
+      "lettergrootte",
+      "text",
+      /(?<![\w-])text-(xs|sm|base|lg|xl|\d+xl)(?![\w-])/g,
+      "--text-",
+    ],
+  ])(
+    "gebruikt alleen bestaande %s-tokens",
+    (_kind, _utility, pattern, prefix) => {
+      const missing = files.flatMap(([file, text]) =>
+        [...text.matchAll(pattern)]
+          .map((match) => match[1] ?? "")
+          .filter((name) => token(tokensCss, `${prefix}${name}`) === undefined)
+          .map((name) => `${file}: ${name}`),
+      );
+      expect(missing).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["een losse lettergrootte", /(?<![\w-])text-\[\d+(?:\.\d+)?px\]/],
+    ["een losse radius", /(?<![\w-])rounded(?:-[a-z]+)?-\[[^\]]+\]/],
+    ["een losse schaduw", /(?<![\w-])shadow-\[[^\]]+\]/],
+    ["`rounded-full` i.p.v. `rounded-pill`", /(?<![\w-])rounded-full(?![\w-])/],
+  ])("gebruikt geen %s", (_name, pattern) => {
+    const hits = files
+      .filter(([, text]) => pattern.test(text))
+      .map(([file]) => file);
+    expect(hits).toEqual([]);
   });
 });
 

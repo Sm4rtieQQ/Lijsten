@@ -139,17 +139,16 @@ async function onLogout(): Promise<void> {
 /** Accountmenu (§8.8): paneel en menu-items. Uitloggen gewapend volgt §8.6. */
 const menu = {
   panel:
-    "absolute top-12 right-0 z-5 grid w-[210px] gap-1 rounded-popover border border-line bg-surface p-3 shadow-popover",
+    "absolute top-12 right-0 z-5 grid w-[210px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
   action:
-    "rounded-lg px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
-  add: "text-[14px] font-bold text-accent",
+    "rounded-sm px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
+  add: "text-sm font-bold text-accent",
   /* Ruimte en een dunne lijn tussen '+ Nieuw lijstje' en het Account-blok. */
   divider: "mx-2 mt-[10px] border-t border-line pt-[10px]",
-  email:
-    "overflow-hidden px-2 pt-[2px] pb-1 text-[10px] text-ellipsis text-muted",
-  note: "mx-2 mt-1 text-[10px] leading-[1.4] text-accent-dark",
+  email: "overflow-hidden px-2 pt-[2px] pb-1 text-xs text-ellipsis text-muted",
+  note: "mx-2 mt-1 text-xs leading-[1.4] text-accent-dark",
   logout:
-    "text-[10px] text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white",
+    "text-xs text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white",
 } as const;
 
 // --- Slepen (lijsten herschikken, §8.15): pointer-events + zwevende kopie ---
@@ -217,7 +216,7 @@ const ghostStyle = computed(() =>
               + Nieuw lijstje
             </button>
             <div :class="menu.divider">
-              <UiEyebrow size="sm">Account</UiEyebrow>
+              <UiEyebrow>Account</UiEyebrow>
             </div>
             <span :class="menu.email">{{ user?.email }}</span>
             <p
@@ -292,14 +291,14 @@ const ghostStyle = computed(() =>
 
     <div
       v-if="lists.length === 0"
-      class="rounded-dialog border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
+      class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
     >
       <div
-        class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-full bg-accent-soft text-[29px] text-accent"
+        class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-pill bg-accent-soft text-2xl text-accent"
       >
         +
       </div>
-      <h2 class="text-[26px]">Nog geen lijstjes</h2>
+      <h2>Nog geen lijstjes</h2>
       <p
         class="mx-auto mt-[10px] mb-[18px] max-w-[300px] leading-[1.55] text-muted"
       >

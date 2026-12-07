@@ -47,19 +47,19 @@ const completedText = computed(() => {
  * De drop-after-rand bovenaan blijft de gewone rand, ook bij hover.
  */
 const baseClass =
-  "group relative flex min-h-[158px] cursor-default flex-col justify-between rounded-card border p-[21px] text-left max-sm:min-h-[135px]";
+  "group relative flex min-h-[158px] cursor-default flex-col justify-between rounded-lg border p-[21px] text-left max-sm:min-h-[135px]";
 
 /** De kaart in de lijst: doorschijnend, tilt op bij hover. */
 const cardClass = [
   "border-line-strong/[74.9%] bg-surface/[54.9%] transition-all duration-180 ease-[ease]",
-  "hover:-translate-y-[3px] hover:border-line-hover hover:shadow-card-hover",
+  "hover:-translate-y-[3px] hover:border-line-hover hover:shadow-md",
   "data-dragging:opacity-35",
   "data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent",
   "data-[drop=after]:border-t-line-strong/[74.9%] data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent",
 ];
 
 /** De zwevende kopie: dicht, met schaduw, zonder animatie. */
-const ghostClass = "border-line bg-surface shadow-ghost";
+const ghostClass = "border-line bg-surface shadow-md";
 
 /**
  * Het handvat: `data-drag-handle` houdt de pull-to-refresh hier weg (§8.14),
@@ -97,15 +97,15 @@ const handleClass =
         <IconDragHandle />
       </button>
       <span
-        class="max-w-full truncate font-display text-[23px] font-semibold tracking-[-0.035em] data-[title-size=md]:text-[20px] data-[title-size=sm]:text-[16px]"
+        class="max-w-full truncate font-display text-xl font-semibold tracking-[-0.035em] data-[title-size=md]:text-lg data-[title-size=sm]:text-base"
         :data-title-size="size"
         data-testid="list-title"
         >{{ list.title }}</span
       >
     </div>
-    <span class="flex items-center justify-between text-[13px] text-muted">
+    <span class="flex items-center justify-between text-sm text-muted">
       <span>{{ completedText }}</span>
-      <span class="text-[21px] text-accent">&#8594;</span>
+      <span class="text-lg text-accent">&#8594;</span>
     </span>
     <UiIconButton
       variant="ghost-round"

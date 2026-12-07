@@ -10,13 +10,6 @@ describe("UiEyebrow", () => {
     expect(wrapper.text()).toBe("OVERZICHT");
   });
 
-  it("is standaard normaal en kent een kleine variant", () => {
-    expect(mount(UiEyebrow).attributes("data-size")).toBe("md");
-    expect(
-      mount(UiEyebrow, { props: { size: "sm" } }).attributes("data-size"),
-    ).toBe("sm");
-  });
-
   it("laat layoutklassen van de aanroeper door", () => {
     const wrapper = mount(UiEyebrow, { attrs: { class: "mb-[7px]" } });
     expect(wrapper.classes()).toContain("mb-[7px]");

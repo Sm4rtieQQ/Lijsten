@@ -13,7 +13,7 @@ const sizes = {
 <template>
   <span
     :class="[
-      'inline-block animate-spin-fast rounded-full border-accent/28 border-t-accent motion-reduce:animate-none',
+      'inline-block animate-spin-fast rounded-pill border-accent/28 border-t-accent motion-reduce:animate-none',
       sizes[size],
     ]"
     :data-size="size"

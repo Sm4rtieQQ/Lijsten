@@ -42,21 +42,21 @@ const slots = useSlots();
 
 const variants: Record<Variant, string> = {
   primary:
-    "flex justify-center gap-[10px] rounded-button bg-accent p-[14px] font-bold text-white hover:bg-accent-dark",
+    "flex justify-center gap-[10px] rounded-md bg-accent p-[14px] font-bold text-white hover:bg-accent-dark",
   secondary:
-    "min-h-touch rounded-control border border-line p-[11px] font-bold text-accent enabled:hover:border-accent enabled:hover:bg-accent-soft disabled:cursor-default disabled:opacity-60",
+    "min-h-touch rounded-md border border-line p-[11px] font-bold text-accent enabled:hover:border-accent enabled:hover:bg-accent-soft disabled:cursor-default disabled:opacity-60",
   text: "font-bold text-accent hover:text-accent-dark disabled:cursor-default disabled:text-disabled",
   "text-muted":
-    "flex items-center gap-[3px] py-[5px] text-[14px] font-semibold text-muted hover:text-ink",
+    "flex items-center gap-[3px] py-[5px] text-sm font-semibold text-muted hover:text-ink",
   outline:
-    "min-h-touch rounded-button border border-line px-[18px] py-[10px] text-[14px] font-bold text-ink hover:border-accent hover:bg-accent-soft",
+    "min-h-touch rounded-md border border-line px-[18px] py-[10px] text-sm font-bold text-ink hover:border-accent hover:bg-accent-soft",
   danger:
-    "min-h-touch rounded-button border border-transparent bg-accent px-[18px] py-[10px] text-[14px] font-bold text-white hover:bg-accent-dark",
+    "min-h-touch rounded-md border border-transparent bg-accent px-[18px] py-[10px] text-sm font-bold text-white hover:bg-accent-dark",
 };
 
 const sizes: Record<Size, string> = {
   md: "",
-  sm: "text-[13px]",
+  sm: "text-sm",
 };
 
 /** Een tekstknop met een icoon ervoor (bv. afgevinkte items verwijderen). */
@@ -64,7 +64,7 @@ const textWithIcon = "inline-flex items-center gap-1.5 py-1";
 
 /** Gewapend (§8.6): oranje met witte tekst, ook bij hover. */
 const armedLook =
-  "transition-[background-color,color,opacity,padding] duration-180 ease-[ease] aria-pressed:rounded-control aria-pressed:bg-accent aria-pressed:px-2 aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white";
+  "transition-[background-color,color,opacity,padding] duration-180 ease-[ease] aria-pressed:rounded-md aria-pressed:bg-accent aria-pressed:px-2 aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white";
 
 const classes = computed(() => [
   "[&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]",
@@ -80,7 +80,7 @@ const classes = computed(() => [
   <button :type="type" :class="classes" :aria-pressed="armed">
     <slot name="icon" />
     <slot />
-    <span v-if="$slots.trailing" class="text-[19px] leading-4">
+    <span v-if="$slots.trailing" class="text-lg leading-4">
       <slot name="trailing" />
     </span>
   </button>
