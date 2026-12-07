@@ -117,6 +117,7 @@ Lijsten/
 │   │   ├── usePullToRefresh.ts   # Swipe omlaag: toestandsmachine (§8.14)
 │   │   ├── useDragReorder.ts     # Slepen: pointer-events + zwevende kopie (§8.15)
 │   │   ├── useDeepLink.ts        # Deep link: bevestiging + herstel (§8.11)
+│   │   ├── useSplash.ts          # Laadscherm-timers: min. 400 ms + 3 s hydrate-vangnet (§8.7)
 │   │   └── *.spec.ts
 │   ├── pwa/
 │   │   └── register-sw.ts       # Service worker-registratie (PWA, §8.12)
@@ -317,7 +318,7 @@ Regels:
 - **Rechtsonderin de pagina** staat een **spinner** zolang het laden duurt (`UiSpinner`, animatie `animate-spin-fast`).
 - Het laadscherm **kan niet scrollen**: `fixed inset-0 h-dvh overflow-hidden bg-paper`.
 - Toegankelijkheid: `role="status"`, `aria-busy="true"`, en een visueel verborgen tekst (`Laden…`, `sr-only`) zodat de status voorgelezen wordt.
-- Het overzicht mag niet eerst leeg flitsen: toon het laadscherm ook tijdens de eerste `hydrate()` van een ingelogde gebruiker, met een **maximumwachttijd van 3 seconden** als vangnet.
+- Het overzicht mag niet eerst leeg flitsen: toon het laadscherm ook tijdens de eerste `hydrate()` van een ingelogde gebruiker, met een **maximumwachttijd van 3 seconden** als vangnet. De timers (400 ms minimum, 3 s vangnet) staan in `useSplash.ts`; `App.vue` start ze in `onMounted` en ruimt ze op in `onBeforeUnmount`.
 
 ### 8.8 Accountmenu
 

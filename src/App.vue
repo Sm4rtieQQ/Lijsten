@@ -16,6 +16,7 @@ import {
 } from "./composables/useBackNavigation";
 import { initDeepLink, useDeepLink } from "./composables/useDeepLink";
 import { useLists } from "./composables/useLists";
+import { useSplash } from "./composables/useSplash";
 import {
   bindSyncUser,
   flushNow,
@@ -41,51 +42,18 @@ const sessionKey = ref(0);
 // Laadscherm (§8.7): tonen zolang auth niet geïnitialiseerd is én tijdens de
 // eerste hydrate van een ingelogde gebruiker — met 3 s als vangnet, zodat het
 // overzicht nooit lang leeg flitst en een trage server de app niet blokkeert.
-const hydrating = ref(false);
-let hydrateTimer: ReturnType<typeof setTimeout> | null = null;
-
-// Minimumtoonduur van het laadscherm (AGENTS.md §8.7: "altijd eerst het
-// laadscherm, ook als de sessie meteen bekend is"). Zonder sessie is
-// `getSession()` puur lokaal en resolved binnen een microtask; zonder deze
-// vloer zou de splash geen enkele frame zichtbaar zijn.
-const MIN_SPLASH_MS = 400;
-const minSplashDone = ref(false);
-let minSplashTimer: ReturnType<typeof setTimeout> | null = null;
-
-function startMinSplashTimer(): void {
-  minSplashTimer = setTimeout(() => {
-    minSplashTimer = null;
-    minSplashDone.value = true;
-  }, MIN_SPLASH_MS);
-}
+const {
+  hydrating,
+  minSplashDone,
+  startMinSplash,
+  beginHydrate,
+  stopHydrating,
+  dispose,
+} = useSplash();
 
 const showSplash = computed(
   () => !initialized.value || hydrating.value || !minSplashDone.value,
 );
-
-function beginHydrate(userId: string): void {
-  hydrating.value = true;
-  if (hydrateTimer) clearTimeout(hydrateTimer);
-  hydrateTimer = setTimeout(() => {
-    hydrateTimer = null;
-    hydrating.value = false;
-  }, 3000);
-  void hydrate(userId).finally(() => {
-    if (hydrateTimer) {
-      clearTimeout(hydrateTimer);
-      hydrateTimer = null;
-    }
-    hydrating.value = false;
-  });
-}
-
-function stopHydrating(): void {
-  if (hydrateTimer) {
-    clearTimeout(hydrateTimer);
-    hydrateTimer = null;
-  }
-  hydrating.value = false;
-}
 
 // Zodra er een verificatiemail is verstuurd, is het registratiescherm niet meer
 // nodig: App.vue toont dan de verificatiepagina. Zo komt de gebruiker na
@@ -156,7 +124,7 @@ watch(
     }
     // Eerst de sync binden: hydrate synchroniseert via useSync (§7.4).
     bindSyncUser(nextId);
-    beginHydrate(nextId);
+    beginHydrate(hydrate(nextId));
     sessionKey.value += 1;
   },
   { immediate: true },
@@ -213,7 +181,7 @@ onMounted(() => {
   useDeepLink();
   initDeepLink();
   document.addEventListener("visibilitychange", onVisibilityChange);
-  startMinSplashTimer();
+  startMinSplash();
 });
 onBeforeUnmount(() => {
   disposeBackButton();
@@ -223,11 +191,7 @@ onBeforeUnmount(() => {
     clearTimeout(verifiedTimer);
     verifiedTimer = null;
   }
-  stopHydrating();
-  if (minSplashTimer) {
-    clearTimeout(minSplashTimer);
-    minSplashTimer = null;
-  }
+  dispose();
 });
 </script>
 

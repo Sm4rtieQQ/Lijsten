@@ -35,4 +35,4 @@
 ## Bewust buiten scope (vereist visuele controle door de gebruiker)
 
 - [ ] `styles.css` (1221 regels) ontdubbelen — o.a. dubbele `.check-button`-regels (§9). Alleen samen met een browsercheck.
-- [ ] `App.vue`: splash-/hydrate-timers naar een `useSplash`-composable.
+- [x] `App.vue`: splash-/hydrate-timers naar een `useSplash`-composable.
