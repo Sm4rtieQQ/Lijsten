@@ -22,26 +22,27 @@
 | Auth            | **Open registratie met e-mailverificatie** — bevestiging verplicht vóór toegang (§7.6)                           |
 | Mobile          | [Capacitor](https://capacitorjs.com/) Android                                                                    |
 | Stijl           | Tailwind CSS v4 (`@tailwindcss/vite`): tokens in `src/styles/tokens.css`, primitives in `src/components/ui` (§9) |
-| Code kwaliteit  | [Prettier](https://prettier.io/) (moet altijd toegepast worden voor gewijzigde bestanden)                        |
+| Code kwaliteit  | [Prettier](https://prettier.io/) (moet altijd toegepast worden) + [ESLint](https://eslint.org/) (`npm run lint`) |
 | Typechecking    | `vue-tsc -b` (strict, project references) — een typefout blokkeert de build                                      |
 | Tests           | [Vitest](https://vitest.dev/) + `@vue/test-utils` + `jsdom` (`npm run test`)                                     |
 
 ## 3. Commando's
 
-| Commando                | Doel                                                                                                                                                           |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`           | Start Vite dev-server (localhost). Gebruik dit voor webontwikkeling.                                                                                           |
-| `npm run build`         | Typecheck (`vue-tsc -b`) + build met Vite. Produceert `dist/`. **Mag niet slagen als er typefouten zijn.**                                                     |
-| `npm run typecheck`     | Alleen de typecheck (`vue-tsc -b`), zonder Vite-build.                                                                                                         |
-| `npm run test`          | Voert de vitest-tests één keer uit (niet-watch). **Verplicht** voordat een taak op `[x]` mag.                                                                  |
-| `npm run test:watch`    | Vitest in watchmodus, voor tijdens het ontwikkelen.                                                                                                            |
-| `npm run preview`       | Preview van de productie-build (`dist/`) lokaal.                                                                                                               |
-| `npm run preview:host`  | Test de productie-build op je telefoon via het lokale netwerk (`vite preview --host`). PWA-installatie vereist HTTPS; LAN-http is alleen voor lay-out.         |
-| `npm run verify:data`   | Bundelt en voert `scripts/verify-data-layer.ts` uit: geautomatiseerde checks van de data-laag (per-user isolatie, geen bulk-wipe, FIFO outbox, retry/backoff). |
-| `npm run android:sync`  | `npx cap sync android` — kopieert `dist/` naar Android (`webDir: dist`). Alleen gebruiken nadat er een succesvolle build is.                                   |
-| `npm run android:build` | `npx cap build android --androidreleasetype APK` — bouwt een **release**-APK. **Pas uitvoeren na akkoord van de gebruiker.**                                   |
-| `npm run format`        | Voert Prettier uit over de codebase (of alleen gewijzigde bestanden).                                                                                          |
-| `npm run format:check`  | Controleert of alles al geformat is (zonder te schrijken).                                                                                                     |
+| Commando                | Doel                                                                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`           | Start Vite dev-server (localhost). Gebruik dit voor webontwikkeling.                                                                                            |
+| `npm run build`         | Typecheck (`vue-tsc -b`) + build met Vite. Produceert `dist/`. **Mag niet slagen als er typefouten zijn.**                                                      |
+| `npm run lint`          | ESLint (flat config in `eslint.config.js`: JS, typescript-eslint en eslint-plugin-vue; layoutregels staan uit via `eslint-config-prettier`). Moet exit 0 geven. |
+| `npm run typecheck`     | Alleen de typecheck (`vue-tsc -b`), zonder Vite-build.                                                                                                          |
+| `npm run test`          | Voert de vitest-tests één keer uit (niet-watch). **Verplicht** voordat een taak op `[x]` mag.                                                                   |
+| `npm run test:watch`    | Vitest in watchmodus, voor tijdens het ontwikkelen.                                                                                                             |
+| `npm run preview`       | Preview van de productie-build (`dist/`) lokaal.                                                                                                                |
+| `npm run preview:host`  | Test de productie-build op je telefoon via het lokale netwerk (`vite preview --host`). PWA-installatie vereist HTTPS; LAN-http is alleen voor lay-out.          |
+| `npm run verify:data`   | Bundelt en voert `scripts/verify-data-layer.ts` uit: geautomatiseerde checks van de data-laag (per-user isolatie, geen bulk-wipe, FIFO outbox, retry/backoff).  |
+| `npm run android:sync`  | `npx cap sync android` — kopieert `dist/` naar Android (`webDir: dist`). Alleen gebruiken nadat er een succesvolle build is.                                    |
+| `npm run android:build` | `npx cap build android --androidreleasetype APK` — bouwt een **release**-APK. **Pas uitvoeren na akkoord van de gebruiker.**                                    |
+| `npm run format`        | Voert Prettier uit over de codebase (of alleen gewijzigde bestanden).                                                                                           |
+| `npm run format:check`  | Controleert of alles al geformat is (zonder te schrijken).                                                                                                      |
 
 > **Let op:** `npm run test` en `npm run test:watch` bestaan sinds fase G (vitest + `@vue/test-utils` + `jsdom`, zie `docs/task_02.md`). Spec-bestanden (`*.spec.ts`) staan naast de code en worden door `vue-tsc -b` strikt meegetypecheckt. Zie ook §5: `onMounted` hoort in de component, zodat composables testbaar blijven.
 
@@ -116,6 +117,7 @@ Lijsten/
 │   │   ├── usePullToRefresh.ts   # Swipe omlaag: toestandsmachine (§8.14)
 │   │   ├── useDragReorder.ts     # Slepen: pointer-events + zwevende kopie (§8.15)
 │   │   ├── useDeepLink.ts        # Deep link: bevestiging + herstel (§8.11)
+│   │   ├── useSplash.ts          # Laadscherm-timers: min. 400 ms + 3 s hydrate-vangnet (§8.7)
 │   │   └── *.spec.ts
 │   ├── pwa/
 │   │   └── register-sw.ts       # Service worker-registratie (PWA, §8.12)
@@ -316,7 +318,7 @@ Regels:
 - **Rechtsonderin de pagina** staat een **spinner** zolang het laden duurt (`UiSpinner`, animatie `animate-spin-fast`).
 - Het laadscherm **kan niet scrollen**: `fixed inset-0 h-dvh overflow-hidden bg-paper`.
 - Toegankelijkheid: `role="status"`, `aria-busy="true"`, en een visueel verborgen tekst (`Laden…`, `sr-only`) zodat de status voorgelezen wordt.
-- Het overzicht mag niet eerst leeg flitsen: toon het laadscherm ook tijdens de eerste `hydrate()` van een ingelogde gebruiker, met een **maximumwachttijd van 3 seconden** als vangnet.
+- Het overzicht mag niet eerst leeg flitsen: toon het laadscherm ook tijdens de eerste `hydrate()` van een ingelogde gebruiker, met een **maximumwachttijd van 3 seconden** als vangnet. De timers (400 ms minimum, 3 s vangnet) staan in `useSplash.ts`; `App.vue` start ze in `onMounted` en ruimt ze op in `onBeforeUnmount`.
 
 ### 8.8 Accountmenu
 
@@ -486,6 +488,7 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
      `android/app/build/outputs/bundle/release/app-release.aab`.
    - **Debug-APK (snel testen/sideload):** `./gradlew assembleDebug` (systeem debug keystore) of
      `npx cap run android`.
+     De debug-app heeft applicationId `com.lijstjes.app.debug` en heet "Lijstjes (debug)": hij installeert naast de release-app (zelfde custom scheme, dus Android toont bij een link een keuzemenu).
    - Ontbreekt `android/keystore.properties`, dan is er geen `signingConfig` en levert
      `assembleRelease` een **ongetekende** (niet-installeerbare) APK op. `npm run android:build`
      is de Capacitor-wrapper rond de release-build; bij voorkeur gebruik je de Gradle-commando's.
@@ -513,10 +516,10 @@ De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflow
 
 Branchflow: `development` is de standaard- en integratiebranch; PR's gaan naar `development`. `main` bevat alleen releases en krijgt alleen merges vanuit `development`.
 
-- **Voor elke push** draai je lokaal: `npm run typecheck`, `npm run test`, `npm run format:check`, `npm run build` en `npm run verify:data`.
-- **`ci.yml` (check `checks`):** draait op elke pull request naar `development` of `main`, op elke push naar `development` (zo wordt ook het mergeresultaat gecontroleerd) en handmatig: `npm ci`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. Er is geen linter: Prettier (`format:check`) en `vue-tsc` zijn de statische controles.
+- **Voor elke push** draai je lokaal: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run format:check`, `npm run build` en `npm run verify:data`.
+- **`ci.yml` (check `checks`):** draait op elke pull request naar `development` of `main`, op elke push naar `development` (zo wordt ook het mergeresultaat gecontroleerd) en handmatig: `npm ci`, `lint`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. ESLint (`lint`), Prettier (`format:check`) en `vue-tsc` zijn de statische controles.
 - **Branch protection:** `main` is beschermd met de verplichte check **`checks`** (de job-id in `ci.yml`). Hernoem die job niet zonder de regel in _Settings → Branches_ mee aan te passen; dat is een repo-instelling en staat niet in de code.
-- **`android-debug.yml`:** bouwt een debug-APK (`npm run build`, `npx cap sync android`, `./gradlew assembleDebug`, Java 21) op PR's die `android/**`, `capacitor.config.json` of de workflow zelf raken, en handmatig (`gh workflow run android-debug.yml`). De APK staat 14 dagen als artifact bij de run. Geen secrets, dus geen release-keystore: een release bouw je lokaal (§10.2). Geen verplichte check.
+- **`android-debug.yml`:** bouwt een debug-APK (`npm run build`, `npx cap sync android`, `./gradlew assembleDebug`, Java 21) op PR's die `android/**`, `capacitor.config.json` of de workflow zelf raken, en handmatig (`gh workflow run android-debug.yml`). De APK staat 14 dagen als artifact bij de run. Geen secrets, dus geen release-keystore: een release bouw je lokaal (§10.2). De debug-APK heeft applicationId `com.lijstjes.app.debug` en installeert naast de release-app. Geen verplichte check.
 - **`supabase-sql.yml`:** voert op PR's die `supabase/**` raken (en handmatig) `schema.sql`, `verification.sql`, `reorder.sql` en `tasks.sql` in die volgorde **twee keer** uit op een lege container met het database-image van Supabase. Dat vangt syntaxfouten, verkeerde verwijzingen en scripts die niet idempotent zijn. Daarna telt hij de policies en functies, en bewijst hij met een negatieve test dat de checks van `tasks` (naam 1–160, beschrijving ≤ 2.000 tekens, `completed_at` en `completed_on` alleen samen) foute waarden weigeren. Grenzen: het raakt het echte project niet (geen secrets), dus dashboard-instellingen en bestaande data worden niet gecontroleerd; de scripts voer je nog steeds zelf uit in de SQL Editor. Het kale image mist de kolom `auth.users.email_confirmed_at` (die komt van de Auth-service); de workflow voegt alleen die kolom toe.
 - **`audit.yml`:** draait wekelijks (maandag) en handmatig `npm audit --omit=dev --audit-level=high`. Bewust geen PR-check en niet verplicht: een wijziging in de advisory-database kan een ongewijzigde commit rood maken. Bij rood: beoordeel de melding en los de afhankelijkheid op of leg de keuze voor aan de eigenaar.
   - **Triage LST-0027 (2026-12-07):** `@capacitor/cli` is bouwgereedschap en staat nu in `devDependencies` (vastgezet op `^8.5.2`, gelijk aan de Capacitor-major van `core`/`android`; een `latest`-tag trok de lock naar cli 9). `npm audit --omit=dev --audit-level=high` is daarmee groen. Lockfile-only bump via `npm audit fix` (geen `--force`, geen `overrides`): cross-spawn (critical) en `tar` naar 7.5.24 opgelost voor wat in-range kan. **Geaccepteerde rest (alleen dev/build, nooit in de app-bundel):** `tar` (high, via `@capacitor/cli`, vereist `^7`; fix pas in tar 8 → LST-0036), en `glob`/`minimatch` (moderate, via `@vue/test-utils` → `js-beautify`; fix vereist een breaking `@vue/test-utils`-downgrade). Let bij lock-updates op weggevallen `libc`-velden bij native optionele pakketten.
@@ -546,6 +549,7 @@ Deze fouten zijn in de legacy-code gevonden en inmiddels opgelost. De les is bli
 Een taak is pas afgerond als:
 
 - [ ] Implementatie voldoet aan specificaties hierboven
+- [ ] `npm run lint` schoon (exit 0; onderdrukken alleen met een `-- reden`)
 - [ ] `npm run typecheck` schoon (geen typefouten)
 - [ ] `npm run test` groen — inclusief tests voor de nieuwe of gewijzigde logica
 - [ ] `npm run build` slaagt **zonder typefouten** (`vue-tsc -b` clean)

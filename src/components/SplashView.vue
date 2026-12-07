@@ -22,7 +22,7 @@ import UiSpinner from "./ui/UiSpinner.vue";
     <span class="sr-only">Laden…</span>
     <UiSpinner
       size="lg"
-      class="fixed right-6 bottom-6"
+      class="fixed right-[calc(24px+--theme(--spacing-safe-right))] bottom-[calc(24px+--theme(--spacing-safe-bottom))]"
       data-testid="splash-spinner"
     />
   </section>
