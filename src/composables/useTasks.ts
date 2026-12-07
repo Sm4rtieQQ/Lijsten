@@ -1,0 +1,349 @@
+import { ref, type Ref } from "vue";
+
+import { NETWORK_ERROR } from "../lib/errorMessages";
+import { addDays, isLocalDate, localDateString } from "../lib/localDate";
+import { createOutboxEntry } from "../lib/outbox";
+import {
+  browserStorage,
+  loadTaskQueue,
+  loadTasks,
+  saveTaskQueue,
+  saveTasks,
+} from "../lib/storage";
+import { supabase } from "../lib/supabase";
+import {
+  TASK_WINDOW_DAYS,
+  pullTasksForDay,
+  pullTasksFromServer,
+} from "../lib/sync";
+import {
+  TASK_DATE_INVALID,
+  normalizeTaskDescription,
+  normalizeTaskName,
+} from "../lib/taskValidation";
+import type { Task } from "../types/app";
+import type { TaskOpPayload } from "../types/sync";
+import { createId } from "../lib/utils";
+import {
+  getSyncUser,
+  markDirty,
+  onSyncUserChange,
+  registerPuller,
+} from "./useSync";
+
+/**
+ * Taken: state + acties via de taak-outbox (LST-0039, singleton-state). Geen
+ * UI; de schermen komen in LST-0040 en verder.
+ *
+ * - Cache en outbox per `userId`, in eigen keys (`lijstjes:tasks:<userId>`,
+ *   `lijstjes:task-queue:<userId>`, §7.1). De gebruiker komt uit `useSync`
+ *   (`onSyncUserChange`), dus `App.vue` hoeft niets extra's aan te roepen;
+ *   uitloggen wist de keys via `clearUserData`.
+ * - Het apparaat zet alle tijden: `createdAt`/`updatedAt` bij elke wijziging,
+ *   en bij afvinken `completedAt` (ISO) plus `completedOn` (de lokale datum,
+ *   nooit uit UTC afgeleid). Uitvinken wist beide.
+ * - De cache houdt alle open taken plus de afgeronde van de laatste 90 dagen
+ *   (`pullTasksFromServer`). Oudere dagen laadt `loadTasksForDay` online in
+ *   `olderDays`: niet opgeslagen en buiten de pull, zodat die ze nooit
+ *   kwijtraakt.
+ * - Naam en beschrijving worden gevalideerd vóór de outbox (zelfde grenzen als
+ *   `supabase/tasks.sql`).
+ */
+const tasks: Ref<Task[]> = ref([]);
+/** Afgeronde taken van dagen buiten het venster, per `completedOn`. */
+const olderDays: Ref<Record<string, Task[]>> = ref({});
+let boundUser: string | null = null;
+/** Verhoogd bij elk wisselen van gebruiker: een lopende pull van de vorige telt niet. */
+let bindToken = 0;
+/** Telt elke lokale mutatie (zie `useLists`): een pull gaat er nooit overheen. */
+let mutationCount = 0;
+
+export type TaskResult =
+  | { ok: true; id: string }
+  /** `error` is `null` als er niemand ingelogd is of de taak niet bestaat. */
+  | { ok: false; error: string | null };
+
+export interface NewTask {
+  name: string;
+  description?: string | null;
+  /** `YYYY-MM-DD`, of `null`/weglaten voor Niet ingepland. */
+  plannedDate?: string | null;
+  /** Standaard achteraan: één hoger dan de hoogste positie. */
+  position?: number;
+}
+
+export interface TaskPatch {
+  name?: string;
+  description?: string | null;
+  plannedDate?: string | null;
+}
+
+function bind(userId: string | null): void {
+  boundUser = userId;
+  bindToken += 1;
+  olderDays.value = {};
+  tasks.value = userId ? (loadTasks(userId, browserStorage) ?? []) : [];
+}
+onSyncUserChange(bind);
+// Laadt deze module pas na het binden (lazy import), dan meteen meedoen.
+if (getSyncUser()) bind(getSyncUser());
+
+function enqueue(op: TaskOpPayload): void {
+  const user = boundUser;
+  if (!user) return;
+  mutationCount += 1;
+  const queue = loadTaskQueue(user, browserStorage);
+  queue.push(createOutboxEntry(op));
+  saveTaskQueue(user, queue, browserStorage);
+  markDirty();
+}
+
+function persist(): void {
+  if (boundUser) saveTasks(boundUser, tasks.value, browserStorage);
+}
+
+/** Eerste dag van het venster: afgeronde taken van vóór deze dag staan niet op het apparaat. */
+function windowStart(): string {
+  return addDays(localDateString(), -TASK_WINDOW_DAYS);
+}
+
+/** Hoort deze taak in de cache (open, of afgerond binnen het venster)? */
+function inWindow(task: Task): boolean {
+  return task.completedOn === null || task.completedOn >= windowStart();
+}
+
+function findTask(id: string): Task | undefined {
+  return (
+    tasks.value.find((t) => t.id === id) ??
+    Object.values(olderDays.value)
+      .flat()
+      .find((t) => t.id === id)
+  );
+}
+
+/** Haalt de taak overal weg (cache en oudere dagen). */
+function removeEverywhere(id: string): void {
+  tasks.value = tasks.value.filter((t) => t.id !== id);
+  const days = olderDays.value;
+  if (Object.values(days).some((day) => day.some((t) => t.id === id))) {
+    olderDays.value = Object.fromEntries(
+      Object.entries(days).map(([day, list]) => [
+        day,
+        list.filter((t) => t.id !== id),
+      ]),
+    );
+  }
+}
+
+/**
+ * Zet de nieuwe stand van een bestaande taak op zijn plek: in de cache als
+ * hij open is of binnen het venster valt (een uitgevinkte oude taak komt dus
+ * in de cache), anders bij zijn dag in `olderDays`.
+ */
+function place(next: Task): void {
+  if (tasks.value.some((t) => t.id === next.id)) {
+    if (inWindow(next)) {
+      tasks.value = tasks.value.map((t) => (t.id === next.id ? next : t));
+    } else {
+      removeEverywhere(next.id);
+      addToDay(next);
+    }
+  } else {
+    removeEverywhere(next.id);
+    if (inWindow(next)) tasks.value = [...tasks.value, next];
+    else addToDay(next);
+  }
+  persist();
+}
+
+function addToDay(task: Task): void {
+  const day = task.completedOn!;
+  olderDays.value = {
+    ...olderDays.value,
+    [day]: [...(olderDays.value[day] ?? []), task],
+  };
+}
+
+function validDate(value: string | null | undefined): boolean {
+  return value === null || value === undefined || isLocalDate(value);
+}
+
+// --- Acties ---
+
+function addTask(input: NewTask): TaskResult {
+  if (!boundUser) return { ok: false, error: null };
+  const name = normalizeTaskName(input.name);
+  if (!name.ok) return name;
+  const description = normalizeTaskDescription(input.description);
+  if (!description.ok) return description;
+  if (!validDate(input.plannedDate)) {
+    return { ok: false, error: TASK_DATE_INVALID };
+  }
+
+  const now = new Date().toISOString();
+  const position =
+    input.position ?? Math.max(-1, ...tasks.value.map((t) => t.position)) + 1;
+  const task: Task = {
+    id: createId(),
+    name: name.value,
+    description: description.value,
+    plannedDate: input.plannedDate ?? null,
+    position,
+    completedAt: null,
+    completedOn: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  tasks.value = [...tasks.value, task];
+  persist();
+  enqueue({ type: "task.create", task });
+  return { ok: true, id: task.id };
+}
+
+/** Werkt naam, beschrijving en/of datum bij; `updatedAt` wordt nu. */
+function updateTask(id: string, patch: TaskPatch): TaskResult {
+  const current = findTask(id);
+  if (!boundUser || !current) return { ok: false, error: null };
+  const next: Task = { ...current };
+  if (patch.name !== undefined) {
+    const name = normalizeTaskName(patch.name);
+    if (!name.ok) return name;
+    next.name = name.value;
+  }
+  if (patch.description !== undefined) {
+    const description = normalizeTaskDescription(patch.description);
+    if (!description.ok) return description;
+    next.description = description.value;
+  }
+  if (patch.plannedDate !== undefined) {
+    if (!validDate(patch.plannedDate)) {
+      return { ok: false, error: TASK_DATE_INVALID };
+    }
+    next.plannedDate = patch.plannedDate;
+  }
+  return commit(next);
+}
+
+/**
+ * Afvinken zet `completedAt` (ISO) en `completedOn` (de lokale datum van het
+ * apparaat); uitvinken wist beide. Al in die stand: niets.
+ */
+function setTaskCompleted(id: string, completed: boolean): TaskResult {
+  const current = findTask(id);
+  if (!boundUser || !current) return { ok: false, error: null };
+  if ((current.completedAt !== null) === completed) return { ok: true, id };
+  const now = new Date();
+  return commit({
+    ...current,
+    completedAt: completed ? now.toISOString() : null,
+    completedOn: completed ? localDateString(now) : null,
+  });
+}
+
+function toggleTask(id: string): TaskResult {
+  const current = findTask(id);
+  if (!current) return { ok: false, error: null };
+  return setTaskCompleted(id, current.completedAt === null);
+}
+
+/** Bewaart een gewijzigde taak met `updatedAt` = nu en stuurt `task.update`. */
+function commit(next: Task): TaskResult {
+  const task = { ...next, updatedAt: new Date().toISOString() };
+  place(task);
+  enqueue({ type: "task.update", task });
+  return { ok: true, id: task.id };
+}
+
+function deleteTask(id: string): void {
+  if (!boundUser || !findTask(id)) return;
+  removeEverywhere(id);
+  persist();
+  enqueue({ type: "task.delete", taskId: id });
+}
+
+/**
+ * Nieuwe volgorde van een groep taken (bv. één dag of Niet ingepland): hun
+ * `position` wordt hun index. Alleen bij bestaande, unieke ids en een echte
+ * wijziging. `updatedAt` blijft: `reorder_tasks` zet alleen `position`.
+ */
+function reorderTasks(taskIds: string[]): void {
+  if (!boundUser || new Set(taskIds).size !== taskIds.length) return;
+  const byId = new Map(tasks.value.map((t) => [t.id, t]));
+  if (!taskIds.every((id) => byId.has(id))) return;
+  if (taskIds.every((id, index) => byId.get(id)!.position === index)) return;
+
+  const position = new Map(taskIds.map((id, index) => [id, index]));
+  tasks.value = tasks.value.map((t) =>
+    position.has(t.id) ? { ...t, position: position.get(t.id)! } : t,
+  );
+  persist();
+  enqueue({ type: "task.reorder", taskIds });
+}
+
+/**
+ * Laadt de afgeronde taken van een dag buiten het venster (alleen online) in
+ * `olderDays`. Een dag binnen het venster staat al op het apparaat.
+ */
+async function loadTasksForDay(
+  date: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = boundUser;
+  if (!user || !isLocalDate(date))
+    return { ok: false, error: TASK_DATE_INVALID };
+  if (date >= windowStart()) return { ok: true };
+  if (
+    !supabase ||
+    (typeof navigator !== "undefined" && navigator.onLine === false)
+  ) {
+    return { ok: false, error: NETWORK_ERROR };
+  }
+  const token = bindToken;
+  const result = await pullTasksForDay(user, supabase, date);
+  if (token !== bindToken) return { ok: true }; // gebruiker gewisseld
+  if (result.error) return { ok: false, error: result.error };
+  olderDays.value = { ...olderDays.value, [date]: result.data };
+  return { ok: true };
+}
+
+/**
+ * De pull-stap voor taken (geregistreerd bij `useSync`). Net als bij lijsten
+ * (§7.4) alleen bij een lege taakwachtrij, vóór én na het request, en als er
+ * intussen lokaal niets veranderde. Bestaat de `tasks`-tabel nog niet, dan
+ * stil overslaan: geen fout, de pill blijft groen.
+ */
+async function pullFromServer(): Promise<string | null> {
+  const user = boundUser;
+  if (!user || !supabase) return null;
+  if (loadTaskQueue(user, browserStorage).length > 0) return null;
+  const token = bindToken;
+  const mutationsBefore = mutationCount;
+
+  const result = await pullTasksFromServer(user, supabase, localDateString());
+  if (token !== bindToken) return null; // gebruiker gewisseld
+  if (result.missingTable) return null;
+  if (result.error) return result.error;
+  if (
+    mutationCount !== mutationsBefore ||
+    loadTaskQueue(user, browserStorage).length > 0
+  ) {
+    return null; // lokale state blijft leidend; de volgende sync haalt in
+  }
+  tasks.value = result.data;
+  saveTasks(user, result.data, browserStorage);
+  return null;
+}
+registerPuller(pullFromServer, "tasks");
+
+export function useTasks() {
+  return {
+    tasks,
+    olderDays,
+    addTask,
+    updateTask,
+    setTaskCompleted,
+    toggleTask,
+    deleteTask,
+    reorderTasks,
+    loadTasksForDay,
+  };
+}

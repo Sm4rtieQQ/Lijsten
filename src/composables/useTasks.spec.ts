@@ -1,0 +1,461 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Task } from "../types/app";
+
+const mocks = vi.hoisted(() => ({
+  markDirty: vi.fn(),
+  registerPuller: vi.fn(),
+  listeners: [] as Array<(userId: string | null) => void>,
+  syncUser: null as string | null,
+  pullTasksFromServer: vi.fn(),
+  pullTasksForDay: vi.fn(),
+  /** Standaard geen server; de pull-tests zetten hier een nep-client neer. */
+  supabase: null as object | null,
+}));
+
+vi.mock("../lib/supabase", () => ({
+  get supabase() {
+    return mocks.supabase;
+  },
+  isSupabaseConfigured: false,
+}));
+vi.mock("../lib/sync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/sync")>()),
+  pullTasksFromServer: mocks.pullTasksFromServer,
+  pullTasksForDay: mocks.pullTasksForDay,
+}));
+vi.mock("./useSync", () => ({
+  markDirty: mocks.markDirty,
+  registerPuller: mocks.registerPuller,
+  getSyncUser: () => mocks.syncUser,
+  onSyncUserChange: (listener: (userId: string | null) => void) => {
+    mocks.listeners.push(listener);
+    return () => undefined;
+  },
+}));
+
+import { NETWORK_ERROR } from "../lib/errorMessages";
+import { createOutboxEntry } from "../lib/outbox";
+import {
+  loadTaskQueue,
+  loadTasks,
+  saveTaskQueue,
+  saveTasks,
+} from "../lib/storage";
+import {
+  TASK_DESCRIPTION_TOO_LONG,
+  TASK_NAME_REQUIRED,
+  TASK_NAME_TOO_LONG,
+} from "../lib/taskValidation";
+import { useTasks } from "./useTasks";
+
+const USER = "user-a";
+const T = useTasks();
+/** Zoals `bindSyncUser` in `useSync` de gebruiker doorgeeft. */
+const bind = (userId: string | null): void => {
+  mocks.syncUser = userId;
+  for (const listener of mocks.listeners) listener(userId);
+};
+const opTypes = (): string[] => loadTaskQueue(USER).map((e) => e.type);
+/** De bij `useSync` aangemelde taakpull (bij het laden van de module). */
+const registeredPull = mocks.registerPuller.mock.calls.find(
+  (call) => call[1] === "tasks",
+)?.[0] as () => Promise<string | null>;
+const taskPull = (): (() => Promise<string | null>) => registeredPull;
+
+const stored = (id: string, patch: Partial<Task> = {}): Task => ({
+  id,
+  name: id,
+  description: null,
+  plannedDate: null,
+  position: 0,
+  completedAt: null,
+  completedOn: null,
+  createdAt: "2026-12-01T09:00:00.000Z",
+  updatedAt: "2026-12-01T09:00:00.000Z",
+  ...patch,
+});
+
+/** Lokaal 7 december 2026, 23:30 (in UTC soms al de 8e). */
+const LATE = new Date(2026, 11, 7, 23, 30);
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(LATE);
+  mocks.markDirty.mockClear();
+  mocks.pullTasksFromServer.mockReset();
+  mocks.pullTasksForDay.mockReset();
+  bind(USER);
+});
+
+afterEach(() => {
+  bind(null);
+  mocks.supabase = null;
+  vi.useRealTimers();
+});
+
+describe("useTasks — per gebruiker (LST-0039, §7.1)", () => {
+  it("registreert de taakpull bij useSync", () => {
+    expect(taskPull()).toBeTypeOf("function");
+  });
+
+  it("laadt bij het binden alleen de cache van die gebruiker; null leegt alleen het geheugen", () => {
+    saveTasks("user-b", [stored("B1")]);
+    T.addTask({ name: "van A" });
+
+    bind("user-b");
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["B1"]);
+
+    bind(null);
+    expect(T.tasks.value).toEqual([]);
+    expect(loadTasks(USER)).toHaveLength(1); // opslag blijft (onvrijwillig uitloggen)
+  });
+
+  it("zonder gebonden gebruiker gebeurt er niets", () => {
+    bind(null);
+    expect(T.addTask({ name: "x" })).toEqual({ ok: false, error: null });
+    expect(opTypes()).toEqual([]);
+  });
+});
+
+describe("useTasks — toevoegen (LST-0039)", () => {
+  it("trimt, zet beide tijden op nu en de positie achteraan; task.create in de outbox", () => {
+    T.addTask({ name: "eerste" });
+    const result = T.addTask({
+      name: "  Tandarts bellen ",
+      description: "  ",
+      plannedDate: "2026-12-08",
+    });
+
+    expect(result.ok).toBe(true);
+    const added = T.tasks.value[1]!;
+    expect(added).toMatchObject({
+      name: "Tandarts bellen",
+      description: null,
+      plannedDate: "2026-12-08",
+      position: 1,
+      completedAt: null,
+      completedOn: null,
+      createdAt: LATE.toISOString(),
+      updatedAt: LATE.toISOString(),
+    });
+    expect(result).toEqual({ ok: true, id: added.id });
+    expect(loadTasks(USER)).toEqual(T.tasks.value);
+    expect(opTypes()).toEqual(["task.create", "task.create"]);
+    expect(mocks.markDirty).toHaveBeenCalledTimes(2);
+  });
+
+  it("weigert een ongeldige naam, beschrijving of datum zonder iets te versturen", () => {
+    expect(T.addTask({ name: " " })).toEqual({
+      ok: false,
+      error: TASK_NAME_REQUIRED,
+    });
+    expect(T.addTask({ name: "x".repeat(161) })).toEqual({
+      ok: false,
+      error: TASK_NAME_TOO_LONG,
+    });
+    expect(T.addTask({ name: "x", description: "y".repeat(2001) })).toEqual({
+      ok: false,
+      error: TASK_DESCRIPTION_TOO_LONG,
+    });
+    expect(T.addTask({ name: "x", plannedDate: "8-12-2026" }).ok).toBe(false);
+    expect(T.tasks.value).toEqual([]);
+    expect(opTypes()).toEqual([]);
+  });
+});
+
+describe("useTasks — wijzigen, afvinken, verwijderen (LST-0039)", () => {
+  let id: string;
+  beforeEach(() => {
+    vi.setSystemTime(new Date(2026, 11, 7, 9, 0));
+    const result = T.addTask({ name: "taak" });
+    id = result.ok ? result.id : "";
+    vi.setSystemTime(LATE);
+  });
+
+  it("updateTask zet updated_at op nu en stuurt task.update met de hele taak", () => {
+    const result = T.updateTask(id, {
+      name: " nieuw ",
+      description: "regel",
+      plannedDate: null,
+    });
+
+    expect(result).toEqual({ ok: true, id });
+    expect(T.tasks.value[0]).toMatchObject({
+      name: "nieuw",
+      description: "regel",
+      updatedAt: LATE.toISOString(),
+    });
+    expect(T.tasks.value[0]!.createdAt).not.toBe(LATE.toISOString());
+    const last = loadTaskQueue(USER).at(-1)!;
+    expect(last).toMatchObject({ type: "task.update", task: T.tasks.value[0] });
+  });
+
+  it("updateTask weigert een ongeldige naam en laat de taak staan", () => {
+    expect(T.updateTask(id, { name: "" })).toEqual({
+      ok: false,
+      error: TASK_NAME_REQUIRED,
+    });
+    expect(T.tasks.value[0]!.name).toBe("taak");
+    expect(opTypes()).toEqual(["task.create"]);
+  });
+
+  it("afvinken zet completed_at (ISO) en completed_on (lokale datum, niet UTC)", () => {
+    T.setTaskCompleted(id, true);
+
+    expect(T.tasks.value[0]).toMatchObject({
+      completedAt: LATE.toISOString(),
+      completedOn: "2026-12-07",
+      updatedAt: LATE.toISOString(),
+    });
+  });
+
+  it("uitvinken wist beide; toggleTask wisselt", () => {
+    T.toggleTask(id);
+    expect(T.tasks.value[0]!.completedOn).toBe("2026-12-07");
+    vi.setSystemTime(new Date(2026, 11, 8, 8, 0));
+
+    T.toggleTask(id);
+
+    expect(T.tasks.value[0]).toMatchObject({
+      completedAt: null,
+      completedOn: null,
+      updatedAt: new Date(2026, 11, 8, 8, 0).toISOString(),
+    });
+    expect(opTypes()).toEqual(["task.create", "task.update", "task.update"]);
+  });
+
+  it("opnieuw afvinken wat al af is doet niets", () => {
+    T.setTaskCompleted(id, true);
+    T.setTaskCompleted(id, true);
+    expect(opTypes()).toEqual(["task.create", "task.update"]);
+  });
+
+  it("deleteTask haalt hem weg en stuurt task.delete", () => {
+    T.deleteTask(id);
+    expect(T.tasks.value).toEqual([]);
+    expect(loadTaskQueue(USER).at(-1)).toMatchObject({
+      type: "task.delete",
+      taskId: id,
+    });
+    expect(loadTasks(USER)).toEqual([]);
+  });
+});
+
+describe("useTasks — volgorde (LST-0039)", () => {
+  beforeEach(() => {
+    saveTasks(USER, [
+      stored("A", { position: 0 }),
+      stored("B", { position: 1 }),
+      stored("U", { position: 0, plannedDate: "2026-12-09" }),
+    ]);
+    bind(USER);
+  });
+
+  it("zet de posities van precies deze taken op hun index en stuurt één task.reorder", () => {
+    T.reorderTasks(["B", "A"]);
+
+    const pos = Object.fromEntries(
+      T.tasks.value.map((t) => [t.id, t.position]),
+    );
+    expect(pos).toEqual({ A: 1, B: 0, U: 0 });
+    expect(loadTaskQueue(USER)).toMatchObject([
+      { type: "task.reorder", taskIds: ["B", "A"] },
+    ]);
+    // De volgorde is geen inhoudelijke wijziging: updated_at blijft.
+    expect(
+      T.tasks.value.every((t) => t.updatedAt === "2026-12-01T09:00:00.000Z"),
+    ).toBe(true);
+  });
+
+  it("niets bij een onbekend id, een dubbel id of als er niets verandert", () => {
+    T.reorderTasks(["A", "X"]);
+    T.reorderTasks(["A", "A"]);
+    T.reorderTasks(["A", "B"]);
+    expect(opTypes()).toEqual([]);
+  });
+});
+
+describe("useTasks — pull (LST-0039, §7.4)", () => {
+  type Result = { data: Task[]; error: string | null; missingTable: boolean };
+  const server = (data: Task[]): Result => ({
+    data,
+    error: null,
+    missingTable: false,
+  });
+
+  beforeEach(() => {
+    mocks.supabase = {};
+  });
+
+  it("vervangt state en cache, met de lokale datum als 'vandaag'", async () => {
+    mocks.pullTasksFromServer.mockResolvedValue(server([stored("S")]));
+
+    await expect(taskPull()()).resolves.toBeNull();
+
+    expect(mocks.pullTasksFromServer).toHaveBeenCalledWith(
+      USER,
+      mocks.supabase,
+      "2026-12-07",
+    );
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["S"]);
+    expect(loadTasks(USER)).toEqual(T.tasks.value);
+  });
+
+  it("niet pullen zolang de taakwachtrij niet leeg is", async () => {
+    T.addTask({ name: "lokaal" });
+
+    await taskPull()();
+
+    expect(mocks.pullTasksFromServer).not.toHaveBeenCalled();
+  });
+
+  it("een wijziging tijdens de pull wint: het antwoord wordt weggegooid", async () => {
+    let respond!: (r: Result) => void;
+    mocks.pullTasksFromServer.mockReturnValue(
+      new Promise<Result>((resolve) => (respond = resolve)),
+    );
+    const pending = taskPull()();
+    T.addTask({ name: "tijdens de pull" });
+    saveTaskQueue(USER, []); // al verstuurd vóór het antwoord
+
+    respond(server([]));
+    await pending;
+
+    expect(T.tasks.value.map((t) => t.name)).toEqual(["tijdens de pull"]);
+  });
+
+  it("zonder tasks-tabel: stil overslaan, geen fout, lokale state blijft", async () => {
+    saveTasks(USER, [stored("L")]);
+    bind(USER);
+    mocks.pullTasksFromServer.mockResolvedValue({
+      data: [],
+      error: null,
+      missingTable: true,
+    });
+
+    await expect(taskPull()()).resolves.toBeNull();
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["L"]);
+  });
+
+  it("een echte fout gaat terug naar useSync (de pill wordt rood)", async () => {
+    mocks.pullTasksFromServer.mockResolvedValue({
+      data: [],
+      error: NETWORK_ERROR,
+      missingTable: false,
+    });
+
+    await expect(taskPull()()).resolves.toBe(NETWORK_ERROR);
+  });
+});
+
+describe("useTasks — oudere dagen laden (online, buiten het venster)", () => {
+  const OLD = "2026-08-01";
+  const oldTask = stored("O", {
+    completedAt: "2026-08-01T10:00:00.000Z",
+    completedOn: OLD,
+  });
+
+  beforeEach(() => {
+    mocks.supabase = {};
+    Object.defineProperty(window.navigator, "onLine", {
+      configurable: true,
+      value: true,
+    });
+  });
+
+  it("een dag binnen het venster staat al op het apparaat: geen request", async () => {
+    await expect(T.loadTasksForDay("2026-09-08")).resolves.toEqual({
+      ok: true,
+    });
+    expect(mocks.pullTasksForDay).not.toHaveBeenCalled();
+  });
+
+  it("een oudere dag komt in olderDays, niet in de cache, en een pull laat hem staan", async () => {
+    mocks.pullTasksForDay.mockResolvedValue({
+      data: [oldTask],
+      error: null,
+      missingTable: false,
+    });
+
+    await expect(T.loadTasksForDay(OLD)).resolves.toEqual({ ok: true });
+    expect(T.olderDays.value[OLD]).toEqual([oldTask]);
+    expect(T.tasks.value).toEqual([]);
+    expect(loadTasks(USER) ?? []).toEqual([]);
+
+    mocks.pullTasksFromServer.mockResolvedValue({
+      data: [stored("S")],
+      error: null,
+      missingTable: false,
+    });
+    await taskPull()();
+    expect(T.olderDays.value[OLD]).toEqual([oldTask]);
+  });
+
+  it("offline: een leesbare fout, zonder request", async () => {
+    Object.defineProperty(window.navigator, "onLine", {
+      configurable: true,
+      value: false,
+    });
+
+    await expect(T.loadTasksForDay(OLD)).resolves.toEqual({
+      ok: false,
+      error: NETWORK_ERROR,
+    });
+    expect(mocks.pullTasksForDay).not.toHaveBeenCalled();
+  });
+
+  it("uitvinken van een oude taak zet hem in de cache (open taken staan altijd op het apparaat)", async () => {
+    mocks.pullTasksForDay.mockResolvedValue({
+      data: [oldTask],
+      error: null,
+      missingTable: false,
+    });
+    await T.loadTasksForDay(OLD);
+
+    T.setTaskCompleted("O", false);
+
+    expect(T.olderDays.value[OLD]).toEqual([]);
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["O"]);
+    expect(loadTasks(USER)!.map((t) => t.id)).toEqual(["O"]);
+    expect(opTypes()).toEqual(["task.update"]);
+  });
+
+  it("verwijderen van een oude taak haalt hem uit olderDays", async () => {
+    mocks.pullTasksForDay.mockResolvedValue({
+      data: [oldTask],
+      error: null,
+      missingTable: false,
+    });
+    await T.loadTasksForDay(OLD);
+
+    T.deleteTask("O");
+
+    expect(T.olderDays.value[OLD]).toEqual([]);
+    expect(opTypes()).toEqual(["task.delete"]);
+  });
+
+  it("wisselen van gebruiker wist olderDays", async () => {
+    mocks.pullTasksForDay.mockResolvedValue({
+      data: [oldTask],
+      error: null,
+      missingTable: false,
+    });
+    await T.loadTasksForDay(OLD);
+
+    bind("user-b");
+
+    expect(T.olderDays.value).toEqual({});
+  });
+});
+
+describe("useTasks — een al opgeslagen wachtrij blijft intact", () => {
+  it("nieuwe operaties komen achteraan (FIFO)", () => {
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.delete", taskId: "Z" }),
+    ]);
+    T.addTask({ name: "nieuw" });
+    expect(opTypes()).toEqual(["task.delete", "task.create"]);
+  });
+});
