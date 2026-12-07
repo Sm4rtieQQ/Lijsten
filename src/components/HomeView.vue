@@ -341,7 +341,7 @@ const ghostStyle = computed(() =>
       />
       <div
         v-else
-        class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[40px] text-center"
+        class="mt-9 rounded-xl border border-dashed border-line-dashed px-[25px] py-[40px] text-center"
         data-testid="todo-lists-empty"
       >
         <template v-if="todoListsKnown">
