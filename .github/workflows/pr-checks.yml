@@ -2,7 +2,7 @@ name: PR-controles
 
 on:
   pull_request:
-    branches: [development, main]
+    branches: [master]
 
 # Alleen lezen; deze workflow gebruikt bewust geen secrets (PR's vanaf forks krijgen ze niet).
 permissions:
