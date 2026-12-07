@@ -22,8 +22,9 @@ import {
 } from "./useSync";
 
 /**
- * Takenlijsten (LST-0050): state + acties, singleton zoals `useTasks`. Geen
- * UI; het overzicht en de lijstpagina komen in LST-0051.
+ * Takenlijsten (LST-0050): state + acties, singleton zoals `useTasks`. Het
+ * overzicht en de pagina van een takenlijst staan in `TodoListsOverview` en
+ * `TodoListDetailView` (LST-0051).
  *
  * - Cache per `userId` in `lijstjes:todo-lists:<userId>`; de operaties staan
  *   in de **taakwachtrij** (`lijstjes:task-queue:<userId>`), zodat een lijst
