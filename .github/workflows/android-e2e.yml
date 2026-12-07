@@ -16,6 +16,11 @@ on:
       - "src/**"
       - "android/**"
       - "capacitor.config.json"
+      # Alles wat de webbundel in de APK verandert, ook een dependency-bump.
+      - "package-lock.json"
+      - "index.html"
+      - "vite.config.ts"
+      - "public/**"
       - ".github/workflows/android-e2e.yml"
       - ".maestro/**"
   workflow_dispatch:

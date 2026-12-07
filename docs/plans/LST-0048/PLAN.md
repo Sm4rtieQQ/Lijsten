@@ -11,7 +11,8 @@ Scope: automate `docs/device-tests.md` §0 and §2–§4 (Android part) on an em
 ## 1. Workflow shape — `.github/workflows/android-e2e.yml`
 
 - **Triggers:** `push` to `development` with `paths: src/**, android/**, capacitor.config.json,
-.github/workflows/android-e2e.yml, .maestro/**`, and `workflow_dispatch`. **Never
+package-lock.json, index.html, vite.config.ts, public/**, .github/workflows/android-e2e.yml,
+.maestro/**` (the last four build inputs added on the review, commander 2026-12-07), and `workflow_dispatch`. **Never
   `pull_request`.**
 - `permissions: contents: read`; `concurrency: android-e2e` (one group for all
   refs: one test account, one run at a time), `cancel-in-progress: false`.
