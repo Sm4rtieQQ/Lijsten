@@ -14,8 +14,10 @@ vi.mock("../composables/useTodoLists", async (importOriginal) => {
 });
 
 import TodoListDetailView from "./TodoListDetailView.vue";
+import { stubDialog } from "./ui/dialogStub";
 import { handleBack } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
+import { useTasks } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
 
 const TODO = useTodoLists();
@@ -129,5 +131,43 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     expect(wrapper.findComponent({ name: "TasksSection" }).exists()).toBe(
       false,
     );
+  });
+
+  it("een taak op de pagina opent het taakdetail; de terugknop sluit eerst dat (LST-0042)", async () => {
+    const restore = stubDialog();
+    const { tasks } = useTasks();
+    tasks.value = [
+      {
+        id: "t1",
+        todoListId: "A",
+        name: "Offerte nalopen",
+        description: null,
+        plannedDate: null,
+        position: 0,
+        completedAt: null,
+        completedOn: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    ];
+    try {
+      wrapper = mount(TodoListDetailView, { attachTo: document.body });
+      await wrapper
+        .get("[data-task-id=t1] [data-testid=task-name]")
+        .trigger("click");
+      expect(wrapper.get("dialog").attributes("open")).toBeDefined();
+      expect(
+        wrapper.get<HTMLInputElement>("[data-testid=detail-name]").element
+          .value,
+      ).toBe("Offerte nalopen");
+
+      expect(handleBack()).toBe(true); // eerst de dialoog
+      await nextTick();
+      expect(wrapper.find("dialog").exists()).toBe(false);
+      expect(L.activeTodoListId.value).toBe("A");
+    } finally {
+      tasks.value = [];
+      restore();
+    }
   });
 });

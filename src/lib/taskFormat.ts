@@ -40,3 +40,14 @@ export function formatTime(iso: string): string {
   if (Number.isNaN(date.getTime())) return "";
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+/**
+ * Lokaal tijdstip met jaar, bv. `ma 7 dec 2026, 14:05` (het taakdetail,
+ * LST-0042). Leeg als het geen tijdstip is.
+ */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  return `${day}, ${formatTime(iso)}`;
+}
