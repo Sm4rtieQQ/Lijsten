@@ -29,12 +29,12 @@ vi.mock("./useSync", () => ({
 
 import { createOutboxEntry } from "../lib/outbox";
 import {
-  loadActiveView,
   loadLists,
   loadQueue,
-  saveActiveView,
+  loadView,
   saveLists,
   saveQueue,
+  saveView,
 } from "../lib/storage";
 import { createList, createListItem, type List } from "../types/app";
 import { useLists } from "./useLists";
@@ -188,7 +188,7 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
   it("hydrate opent de laatst bezochte lijst weer", async () => {
     const id = L.createNewList("Boodschappen");
     L.setActiveList(id);
-    expect(loadActiveView(USER)).toBe(id);
+    expect(loadView(USER)).toEqual({ section: "lists", listId: id });
 
     await L.hydrate(USER); // bv. app opnieuw geopend
     expect(L.activeListId.value).toBe(id);
@@ -207,9 +207,9 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
     L.setActiveList(id);
     L.deleteList(id);
     expect(L.activeListId.value).toBeNull();
-    expect(loadActiveView(USER)).toBeNull();
+    expect(loadView(USER).listId).toBeNull();
 
-    saveActiveView(USER, "bestaat-niet");
+    saveView(USER, { section: "lists", listId: "bestaat-niet" });
     await L.hydrate(USER);
     expect(L.activeListId.value).toBeNull();
   });
@@ -218,7 +218,42 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
     const id = L.createNewList("x");
     L.setActiveList(id);
     L.reset();
-    expect(loadActiveView(USER)).toBeNull();
+    expect(loadView(USER).listId).toBeNull();
+  });
+
+  it("Taken wordt onthouden en komt bij hydrate terug (LST-0041)", async () => {
+    expect(L.activeSection.value).toBe("lists");
+    L.setActiveSection("tasks");
+    expect(L.activeSection.value).toBe("tasks");
+    expect(loadView(USER)).toEqual({ section: "tasks", listId: null });
+
+    await L.hydrate(USER);
+    expect(L.activeSection.value).toBe("tasks");
+    expect(L.activeListId.value).toBeNull();
+  });
+
+  it("terug naar Lijstjes wist de onthouden pagina weer", async () => {
+    L.setActiveSection("tasks");
+    L.setActiveSection("lists");
+    expect(loadView(USER)).toEqual({ section: "lists", listId: null });
+    await L.hydrate(USER);
+    expect(L.activeSection.value).toBe("lists");
+  });
+
+  it("een lijst openen (bv. via '+ Nieuw lijstje' op Taken) zet de sectie op Lijstjes", async () => {
+    L.setActiveSection("tasks");
+    const id = L.createNewList("Nieuw");
+    L.setActiveList(id);
+    expect(L.activeSection.value).toBe("lists");
+    expect(loadView(USER)).toEqual({ section: "lists", listId: id });
+  });
+
+  it("reset en een andere gebruiker beginnen weer op Lijstjes", async () => {
+    L.setActiveSection("tasks");
+    L.reset();
+    expect(L.activeSection.value).toBe("lists");
+    await L.hydrate("user-b");
+    expect(L.activeSection.value).toBe("lists");
   });
 });
 

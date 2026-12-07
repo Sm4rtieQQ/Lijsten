@@ -178,25 +178,51 @@ export function saveSyncMeta(
   backend.setItem(syncMetaKey(userId), JSON.stringify(meta));
 }
 
-/**
- * Laatst bezochte pagina: het id van de open lijst, of `null` voor het
- * overzicht (AGENTS.md §8.13). Per gebruiker, net als de cache.
- */
-export function loadActiveView(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): string | null {
-  const parsed = parseJson<unknown>(backend.getItem(viewKey(userId)));
-  return typeof parsed === "string" ? parsed : null;
+/** De twee secties van het beginscherm (LST-0041). */
+export type Section = "lists" | "tasks";
+
+/** Laatst bezochte pagina; `listId` is de open lijst (alleen bij `lists`). */
+export interface StoredView {
+  section: Section;
+  listId: string | null;
 }
 
-export function saveActiveView(
+/**
+ * Laatst bezochte pagina (AGENTS.md §8.13), per gebruiker. Het formaat blijft
+ * leesbaar voor een oudere app-versie, die alleen een string als lijst-id
+ * kent en al het andere als het overzicht leest:
+ * - lijstenoverzicht: geen key;
+ * - een open lijst: het id als JSON-string;
+ * - Taken: `{"section":"tasks"}` (een oudere versie landt op het overzicht).
+ */
+export function loadView(
   userId: string,
-  listId: string | null,
+  backend: StorageBackend = browserStorage,
+): StoredView {
+  const parsed = parseJson<unknown>(backend.getItem(viewKey(userId)));
+  if (typeof parsed === "string") return { section: "lists", listId: parsed };
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    (parsed as { section?: unknown }).section === "tasks"
+  ) {
+    return { section: "tasks", listId: null };
+  }
+  return { section: "lists", listId: null };
+}
+
+export function saveView(
+  userId: string,
+  view: StoredView,
   backend: StorageBackend = browserStorage,
 ): void {
-  if (listId === null) backend.removeItem(viewKey(userId));
-  else backend.setItem(viewKey(userId), JSON.stringify(listId));
+  if (view.section === "tasks") {
+    backend.setItem(viewKey(userId), JSON.stringify({ section: "tasks" }));
+  } else if (view.listId === null) {
+    backend.removeItem(viewKey(userId));
+  } else {
+    backend.setItem(viewKey(userId), JSON.stringify(view.listId));
+  }
 }
 
 /**

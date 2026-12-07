@@ -5,11 +5,12 @@ import {
   loadLists,
   saveLists,
   loadQueue,
+  loadView,
   saveQueue,
+  saveView,
   clearUserData,
-  loadActiveView,
-  saveActiveView,
   browserStorage,
+  type Section,
 } from "../lib/storage";
 import { pullListsFromServer } from "../lib/sync";
 import { supabase } from "../lib/supabase";
@@ -36,6 +37,8 @@ import { markDirty, registerPuller, syncWithServer } from "./useSync";
  */
 const lists: Ref<List[]> = ref([]);
 const activeListId: Ref<string | null> = ref(null);
+/** Sectie van het beginscherm: Lijstjes of Taken (LST-0041). */
+const activeSection: Ref<Section> = ref("lists");
 const hydrateToken: Ref<number> = ref(0);
 /** De gebruiker van wie de state nu geladen is; `null` = niemand (geen mutaties). */
 let boundUser: string | null = null;
@@ -85,7 +88,9 @@ async function hydrate(userId: string): Promise<void> {
 
   const cached = loadLists(userId, browserStorage);
   lists.value = cached ?? [];
-  activeListId.value = loadActiveView(userId, browserStorage);
+  const view = loadView(userId, browserStorage);
+  activeSection.value = view.section;
+  activeListId.value = view.listId;
   ensureActiveListExists();
 
   await refreshData();
@@ -148,6 +153,7 @@ function reset(options: { keepStoredData?: boolean } = {}): void {
   hydrateToken.value += 1;
   lists.value = [];
   activeListId.value = null;
+  activeSection.value = "lists";
 }
 
 function currentList(): List | undefined {
@@ -309,16 +315,37 @@ function reorderLists(listIds: string[]): void {
   enqueue({ type: "list.reorder", listIds });
 }
 
-/** Opent een lijst (of `null` = overzicht) en onthoudt dat als laatste pagina. */
+/**
+ * Opent een lijst (of `null` = overzicht) en onthoudt dat als laatste pagina.
+ * Een lijst hoort bij de sectie Lijstjes: terug komt op dat overzicht uit.
+ */
 function setActiveList(listId: string | null): void {
   activeListId.value = listId;
-  if (boundUser) saveActiveView(boundUser, listId, browserStorage);
+  if (listId !== null) activeSection.value = "lists";
+  saveCurrentView();
+}
+
+/** Wisselt de sectie van het beginscherm en onthoudt die (LST-0041). */
+function setActiveSection(section: Section): void {
+  activeSection.value = section;
+  activeListId.value = null;
+  saveCurrentView();
+}
+
+function saveCurrentView(): void {
+  if (!boundUser) return;
+  saveView(
+    boundUser,
+    { section: activeSection.value, listId: activeListId.value },
+    browserStorage,
+  );
 }
 
 export function useLists() {
   return {
     lists,
     activeListId,
+    activeSection,
     currentList,
     hydrate,
     refreshData,
@@ -334,5 +361,6 @@ export function useLists() {
     reorderItems,
     reorderLists,
     setActiveList,
+    setActiveSection,
   };
 }
