@@ -46,8 +46,9 @@ const variants: Record<Variant, string> = {
   secondary:
     "min-h-touch rounded-md border border-line p-[11px] font-bold text-accent enabled:hover:border-accent enabled:hover:bg-accent-soft disabled:cursor-default disabled:opacity-60",
   text: "font-bold text-accent hover:text-accent-dark disabled:cursor-default disabled:text-disabled",
+  /* 32px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). */
   "text-muted":
-    "flex items-center gap-[3px] py-[5px] text-sm font-semibold text-muted hover:text-ink",
+    "relative flex items-center gap-[3px] py-[5px] text-sm font-semibold text-muted after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:text-ink",
   outline:
     "min-h-touch rounded-md border border-line px-[18px] py-[10px] text-sm font-bold text-ink hover:border-accent hover:bg-accent-soft",
   danger:

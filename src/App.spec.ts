@@ -37,6 +37,11 @@ vi.mock("./composables/useSync", () => ({
   bindSyncUser: mockBindSyncUser,
   flushNow: mockFlushNow,
   syncWithServerIfStale: mockSyncIfStale,
+  // HomeView laadt de Taken-sectie, en daarmee useTasks (LST-0041).
+  onSyncUserChange: vi.fn(),
+  getSyncUser: vi.fn(() => null),
+  registerPuller: vi.fn(),
+  markDirty: vi.fn(),
 }));
 vi.mock("./composables/useDeepLink", () => ({
   useDeepLink: () => ({}),

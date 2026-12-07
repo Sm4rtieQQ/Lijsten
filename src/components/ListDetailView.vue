@@ -8,6 +8,7 @@ import { useLists } from "../composables/useLists";
 import { MAX_TITLE_LENGTH, titleSize } from "../lib/titleSize";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
+import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiInput from "./ui/UiInput.vue";
@@ -218,9 +219,7 @@ function onClearCompleted(): void {
             aria-label="Naam van het lijstje"
             @change="onTitleChange"
           />
-          <span
-            class="absolute bottom-0 left-0 h-[3px] w-[46px] rounded-sm bg-accent transition-all duration-200 ease-[ease] peer-focus:w-full"
-          ></span>
+          <UiAccentLine grow class="absolute bottom-0 left-0" />
         </div>
       </header>
 

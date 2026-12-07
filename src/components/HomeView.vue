@@ -11,9 +11,11 @@ import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
 import SyncIndicator from "./SyncIndicator.vue";
+import TasksSection from "./TasksSection.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiInput from "./ui/UiInput.vue";
+import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import type { List } from "../types/app";
@@ -22,7 +24,9 @@ const { user, signOut } = useAuth();
 const {
   lists,
   activeListId,
+  activeSection,
   setActiveList,
+  setActiveSection,
   createNewList,
   reorderLists,
   deleteList,
@@ -34,6 +38,19 @@ const accountButtonRef = ref<InstanceType<typeof UiIconButton> | null>(null);
 const newListTitle = ref("");
 const newListOpen = ref(false);
 const deleteTarget = ref<List | null>(null);
+const tasksSection = ref<InstanceType<typeof TasksSection> | null>(null);
+
+/**
+ * Wisselen tussen Lijstjes en Taken (LST-0041): een knop naast de oranje
+ * streep onder de titel, in de stijl van `< Alle lijstjes`, met de titel van
+ * de andere sectie (`Mijn taken >` / `Mijn lijstjes >`). Het `aria-label`
+ * (`Naar Mijn taken`) bevat de zichtbare tekst en zegt waar hij heen gaat;
+ * het houdt de Maestro-markering `Mijn lijstjes` (de titel) bovendien uniek.
+ */
+const onTasks = computed(() => activeSection.value === "tasks");
+function toggleSection(): void {
+  setActiveSection(onTasks.value ? "lists" : "tasks");
+}
 
 function onDocumentClick(event: MouseEvent): void {
   if (accountRef.value && !accountRef.value.contains(event.target as Node)) {
@@ -48,11 +65,21 @@ function onDocumentKeydown(event: KeyboardEvent): void {
     accountButtonRef.value?.focus();
   }
 }
-/** Android-terugknop (§8.13): het menu. Een open dialoog gaat zelf voor (UiDialog). */
+/**
+ * Android-terugknop (§8.13): het menu, dan de Taken-toestand (open veld,
+ * gewapende knop, andere dag → vandaag), dan Taken → Lijstjes. Een open
+ * dialoog gaat zelf voor (UiDialog). De Taken-stappen vraagt HomeView aan
+ * `TasksSection`, zodat de volgorde vastligt.
+ */
 function onBack(): boolean {
   if (activeListId.value) return false; // het overzicht is niet zichtbaar
   if (accountOpen.value) {
     accountOpen.value = false;
+    return true;
+  }
+  if (activeSection.value === "tasks") {
+    if (tasksSection.value?.handleBack()) return true;
+    setActiveSection("lists");
     return true;
   }
   return false;
@@ -181,9 +208,15 @@ const ghostStyle = computed(() =>
 
 <template>
   <section class="animate-fade">
-    <header class="mb-9">
-      <!-- De titel deelt zijn rij alleen met de accountknop; de pill staat in
-           de rij van het kopje eronder, zodat de titel nooit smaller wordt (§7.4). -->
+    <!-- Op Taken staat `< Vandaag` direct onder de kop, op dezelfde afstand
+         als `< Alle lijstjes` onder de titel van een lijst (§8.18). -->
+    <header
+      class="mb-9 data-[section=tasks]:mb-[18px]"
+      :data-section="activeSection"
+    >
+      <!-- De titel deelt zijn rij alleen met de accountknop; de sectieknop en
+           de pill staan in de rij van de streep eronder, zodat een
+           uitklappende pill de titel nooit smaller maakt (§7.4). -->
       <div
         class="flex items-start justify-between gap-4"
         data-testid="title-row"
@@ -192,7 +225,7 @@ const ghostStyle = computed(() =>
         <h1
           class="min-w-0 overflow-hidden pb-[9px] text-ellipsis whitespace-nowrap"
         >
-          Mijn lijstjes
+          {{ onTasks ? "Mijn taken" : "Mijn lijstjes" }}
         </h1>
         <div ref="accountRef" class="relative flex items-center gap-[14px]">
           <UiIconButton
@@ -251,62 +284,98 @@ const ghostStyle = computed(() =>
           </div>
         </div>
       </div>
+      <!-- De oranje streep van de lijstpagina staat waar het kopje
+           OVERZICHT stond, met de sectieknop ernaast; de pill houdt zijn
+           plek rechts (§7.4, LST-0041). De rij is zo hoog als de streep:
+           knop en pill steken er gelijk boven en onder uit. Met `mt-[5px]`
+           staat de streep op dezelfde hoogte als onder de titel van een lijst
+           (het titelveld daar is 5px hoger dan dit h1), en `< Vandaag` dus op
+           de plek van `< Alle lijstjes` (§8.18). -->
       <div
-        class="flex items-center justify-between gap-4"
-        data-testid="eyebrow-row"
+        class="mt-[5px] flex h-[3px] items-center justify-between gap-4"
+        data-testid="rule-row"
       >
-        <UiEyebrow>OVERZICHT</UiEyebrow>
+        <div class="flex min-w-0 items-center gap-3">
+          <UiAccentLine class="flex-none" data-testid="home-rule" />
+          <UiButton
+            variant="text-muted"
+            class="flex-none"
+            data-testid="section-toggle"
+            :aria-label="onTasks ? 'Naar Mijn lijstjes' : 'Naar Mijn taken'"
+            @click="toggleSection"
+          >
+            {{ onTasks ? "Mijn lijstjes" : "Mijn taken" }}
+            <template #trailing>
+              <svg
+                class="w-[21px] stroke-2"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </template>
+          </UiButton>
+        </div>
         <SyncIndicator />
       </div>
     </header>
 
-    <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
-      <ListCard
-        v-for="list in lists"
-        :key="list.id"
-        :list="list"
-        :dragging="list.id === draggingId"
-        :drop-side="list.id === overId ? side : null"
-        @open="openList(list)"
-        @delete="requestDelete(list)"
-        @handle-pointerdown="
-          (event, card) => onHandlePointerDown(list.id, event, card)
-        "
+    <div v-show="activeSection === 'tasks'" id="section-panel-tasks">
+      <TasksSection
+        ref="tasksSection"
+        :active="activeSection === 'tasks' && !activeListId"
       />
     </div>
 
-    <!-- Zwevende kopie van de gesleepte kaart (§8.15); geen klikdoel. -->
-    <Teleport to="body">
-      <div
-        v-if="ghost && draggedList"
-        class="pointer-events-none fixed z-60 origin-[24px_50%] scale-[1.03] rotate-[1.5deg] motion-reduce:scale-none motion-reduce:rotate-none"
-        :style="ghostStyle"
-        data-drag-ghost
-        aria-hidden="true"
-        inert
-      >
-        <ListCard :list="draggedList" ghost />
+    <div v-show="activeSection === 'lists'" id="section-panel-lists">
+      <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
+        <ListCard
+          v-for="list in lists"
+          :key="list.id"
+          :list="list"
+          :dragging="list.id === draggingId"
+          :drop-side="list.id === overId ? side : null"
+          @open="openList(list)"
+          @delete="requestDelete(list)"
+          @handle-pointerdown="
+            (event, card) => onHandlePointerDown(list.id, event, card)
+          "
+        />
       </div>
-    </Teleport>
 
-    <div
-      v-if="lists.length === 0"
-      class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
-    >
+      <!-- Zwevende kopie van de gesleepte kaart (§8.15); geen klikdoel. -->
+      <Teleport to="body">
+        <div
+          v-if="ghost && draggedList"
+          class="pointer-events-none fixed z-60 origin-[24px_50%] scale-[1.03] rotate-[1.5deg] motion-reduce:scale-none motion-reduce:rotate-none"
+          :style="ghostStyle"
+          data-drag-ghost
+          aria-hidden="true"
+          inert
+        >
+          <ListCard :list="draggedList" ghost />
+        </div>
+      </Teleport>
+
       <div
-        class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-pill bg-accent-soft text-2xl text-accent"
+        v-if="lists.length === 0"
+        class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
       >
-        +
+        <div
+          class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-pill bg-accent-soft text-2xl text-accent"
+        >
+          +
+        </div>
+        <h2>Nog geen lijstjes</h2>
+        <p
+          class="mx-auto mt-[10px] mb-[18px] max-w-[300px] leading-[1.55] text-muted"
+        >
+          Maak je eerste lijstje en houd alles heerlijk overzichtelijk.
+        </p>
+        <UiButton variant="text" @click="openNewListDialog">
+          Maak een lijstje
+        </UiButton>
       </div>
-      <h2>Nog geen lijstjes</h2>
-      <p
-        class="mx-auto mt-[10px] mb-[18px] max-w-[300px] leading-[1.55] text-muted"
-      >
-        Maak je eerste lijstje en houd alles heerlijk overzichtelijk.
-      </p>
-      <UiButton variant="text" @click="openNewListDialog">
-        Maak een lijstje
-      </UiButton>
     </div>
 
     <UiDialog v-model:open="newListOpen" closable @submit="onCreateList">
