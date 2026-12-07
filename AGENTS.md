@@ -166,7 +166,7 @@ Lijsten/
 - Geen handmatige DOM-manipulatie (`innerHTML`, `querySelector` buiten waar absoluut nodig voor eenmalige focus). Gebruik Vue reactiviteit.
 - **Unidirectionele dataflow:** props omlaag, events omhoog (`emit`).
 - Componenten zijn zo klein mogelijk, verantwoordelijk voor presentatie.
-- Geen Vue Router nodig (app heeft vijf views: splash, login, registratie, overzicht en detail). Schakel tussen views op basis van state (`initialized`, `user`, uitnodigingstoken, `activeListId`) in `App.vue`. Het overzicht heeft twee secties, Lijstjes en Taken (LST-0041): `HomeView` toont ze naast elkaar met `v-show` op `activeSection` uit `useLists`; `App.vue` kent geen aparte Taken-view.
+- Geen Vue Router nodig (app heeft zes views: splash, login, registratie, overzicht, detail van een lijst en de pagina van een takenlijst). Schakel tussen views op basis van state (`initialized`, `user`, uitnodigingstoken, `activeListId`, `activeTodoListId`) in `App.vue`. Het overzicht heeft twee secties, Lijstjes en Taken (LST-0041): `HomeView` toont ze naast elkaar met `v-show` op `activeSection` uit `useLists`; het takenoverzicht hoort bij `HomeView`, een open takenlijst is een eigen view (`TodoListDetailView`, LST-0051).
 - **Composables blijven testbaar:** `onMounted` hoort in de component die ze gebruikt, niet in de composable zelf. `useAuth` exposeert daarom `init()` en `App.vue` roept die aan.
 - Toegankelijkheid: gebruik semantische HTML, `aria-*` waar van toepassing (modal/dialog), focusbeheer in dialogs.
 - UI-teksten in het **Nederlands**, identifiers (vars/functies/props) in het **Engels**.
