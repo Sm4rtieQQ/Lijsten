@@ -14,6 +14,7 @@ import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
 import { formatDayLabel } from "../lib/taskFormat";
 import TaskAddRow from "./TaskAddRow.vue";
+import TaskDetailDialog from "./TaskDetailDialog.vue";
 import TaskRow from "./TaskRow.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
@@ -28,7 +29,8 @@ import UiSpinner from "./ui/UiSpinner.vue";
  *
  * `HomeView` geeft de terugknop door via `handleBack` (§8.13): eerst een open
  * veld, dan een gewapende knop, dan terug naar vandaag. Tikken op een taak
- * meldt `open-task` (het detailvenster komt in LST-0042).
+ * opent het detailvenster (`TaskDetailDialog`, LST-0042); dat sluit zelf
+ * via `UiDialog`, dus de terugknop gaat eerst naar hem.
  */
 const props = defineProps<{
   /** Is de sectie zichtbaar? Zo niet, dan vervallen open veld en bevestiging. */
@@ -38,10 +40,6 @@ const props = defineProps<{
    * de eerste takenlijst mee; LST-0051 zet deze sectie op de lijstpagina.
    */
   todoListId: string;
-}>();
-
-const emit = defineEmits<{
-  "open-task": [id: string];
 }>();
 
 const { toggleTask, deleteTask } = useTasks();
@@ -79,6 +77,22 @@ function onToday(): void {
   void nextTick(() => dayLabelEl.value?.focus());
 }
 
+/** De taak waarvan het detailvenster open is (LST-0042). */
+const openTaskId = ref<string | null>(null);
+/** Weg uit beide blokken (verwijderd, verhuisd)? Dan sluit het venster. */
+const openTask = computed(
+  () =>
+    [...dayTasks.value, ...unassigned.value].find(
+      (t) => t.id === openTaskId.value,
+    ) ?? null,
+);
+
+// Is de taak weg, dan is het venster gesloten: het id mag niet blijven staan,
+// anders opent het venster vanzelf zodra de taak terugkomt.
+watch(openTask, (task) => {
+  if (!task) openTaskId.value = null;
+});
+
 /** Welk toevoegveld open is; hooguit één tegelijk. */
 const adding = ref<"day" | "unassigned" | null>(null);
 const addOpen = (which: "day" | "unassigned") => adding.value === which;
@@ -113,6 +127,7 @@ watch(
   (active) => {
     if (active) return;
     adding.value = null;
+    openTaskId.value = null;
     disarm();
   },
 );
@@ -208,7 +223,7 @@ const showDayEmpty = computed(
         :today="today"
         :armed="isArmed(task.id)"
         @toggle="toggleTask(task.id)"
-        @open="emit('open-task', task.id)"
+        @open="openTaskId = task.id"
         @delete="arm(task.id)"
       />
     </ul>
@@ -264,7 +279,7 @@ const showDayEmpty = computed(
           :today="today"
           :armed="isArmed(task.id)"
           @toggle="toggleTask(task.id)"
-          @open="emit('open-task', task.id)"
+          @open="openTaskId = task.id"
           @delete="arm(task.id)"
         />
       </ul>
@@ -283,5 +298,11 @@ const showDayEmpty = computed(
         @add="addUnassigned"
       />
     </div>
+
+    <TaskDetailDialog
+      v-if="openTask"
+      :task="openTask"
+      @close="openTaskId = null"
+    />
   </section>
 </template>

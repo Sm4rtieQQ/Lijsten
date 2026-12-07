@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDayLabel, formatTime } from "./taskFormat";
+import { formatDateTime, formatDayLabel, formatTime } from "./taskFormat";
 
 describe("formatDayLabel — korte NL-dag zoals 'ma 7 dec' (LST-0041)", () => {
   it("toont weekdag, dag en maand zonder jaar in het jaar van vandaag", () => {
@@ -66,5 +66,29 @@ describe("formatTime — lokale tijd HH:MM van een ISO-tijdstip", () => {
 
   it("geeft een lege tekst voor een ongeldig tijdstip", () => {
     expect(formatTime("geen tijd")).toBe("");
+  });
+});
+
+describe("formatDateTime — 'ma 7 dec 2026, 14:05' in lokale tijd (LST-0042)", () => {
+  it("toont weekdag, dag, maand, jaar en tijd", () => {
+    expect(formatDateTime(new Date(2026, 11, 7, 14, 5).toISOString())).toBe(
+      "ma 7 dec 2026, 14:05",
+    );
+  });
+
+  it("zet altijd het jaar erbij en een voorloopnul bij de tijd", () => {
+    expect(formatDateTime(new Date(2025, 0, 3, 9, 0).toISOString())).toBe(
+      "vr 3 jan 2025, 09:00",
+    );
+  });
+
+  it("rekent in lokale tijd: vlak na middernacht blijft op de lokale dag", () => {
+    expect(formatDateTime(new Date(2026, 11, 8, 0, 10).toISOString())).toBe(
+      "di 8 dec 2026, 00:10",
+    );
+  });
+
+  it("geeft een lege tekst voor een ongeldig tijdstip", () => {
+    expect(formatDateTime("geen tijd")).toBe("");
   });
 });
