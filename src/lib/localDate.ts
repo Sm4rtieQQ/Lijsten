@@ -35,3 +35,13 @@ export function addDays(date: string, days: number): string {
     result.getUTCDate(),
   )}`;
 }
+
+/**
+ * Milliseconden tot de volgende lokale middernacht. Rekent op de kalender (de
+ * lokale `Date`-constructor kent de zomertijd), dus een dag van 23 of 25 uur
+ * telt goed; een vaste 24 uur zou een uur te vroeg of te laat afgaan.
+ */
+export function msUntilNextLocalDay(now: Date = new Date()): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return Math.max(1, next.getTime() - now.getTime());
+}

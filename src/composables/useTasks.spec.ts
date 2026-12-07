@@ -35,6 +35,7 @@ vi.mock("./useSync", () => ({
 }));
 
 import { NETWORK_ERROR } from "../lib/errorMessages";
+import { localDateString } from "../lib/localDate";
 import { createOutboxEntry } from "../lib/outbox";
 import {
   loadTaskQueue,
@@ -48,6 +49,7 @@ import {
   TASK_NAME_TOO_LONG,
   TASK_POSITION_INVALID,
 } from "../lib/taskValidation";
+import { tasksForDay, unassignedTasks } from "../lib/taskSelectors";
 import { useTasks } from "./useTasks";
 
 const USER = "user-a";
@@ -494,5 +496,71 @@ describe("useTasks — een al opgeslagen wachtrij blijft intact", () => {
     ]);
     T.addTask({ name: "nieuw" });
     expect(opTypes()).toEqual(["task.delete", "task.create"]);
+  });
+});
+
+describe("useTasks + selectors — de afgeleide rollover (LST-0040)", () => {
+  const DAY = (day: number, hour = 9): Date => new Date(2026, 11, day, hour, 0);
+  const today = (): string => localDateString();
+  const opCount = (): number => loadTaskQueue(USER).length;
+
+  it("een rollover schrijft niets: geen outbox-op, geen markDirty, geen wijziging in de cache", () => {
+    vi.setSystemTime(DAY(7));
+    T.addTask({ name: "te laat", plannedDate: "2026-12-07" });
+    expect(unassignedTasks(T.tasks.value, today())).toEqual([]);
+    const queueBefore = JSON.stringify(loadTaskQueue(USER));
+    const cacheBefore = JSON.stringify(loadTasks(USER));
+    mocks.markDirty.mockClear();
+
+    vi.setSystemTime(DAY(8, 0)); // middernacht
+    expect(unassignedTasks(T.tasks.value, today())).toHaveLength(1);
+    vi.setSystemTime(DAY(20)); // en nog veel later
+
+    expect(unassignedTasks(T.tasks.value, today())).toHaveLength(1);
+    expect(JSON.stringify(loadTaskQueue(USER))).toBe(queueBefore);
+    expect(JSON.stringify(loadTasks(USER))).toBe(cacheBefore);
+    expect(mocks.markDirty).not.toHaveBeenCalled();
+    expect(T.tasks.value[0]!.plannedDate).toBe("2026-12-07"); // oude datum blijft
+  });
+
+  it("afgevinkt op een andere dag dan gepland: de taak staat op de afrondingsdag", () => {
+    vi.setSystemTime(DAY(7));
+    const added = T.addTask({ name: "maandag", plannedDate: "2026-12-07" });
+    const id = added.ok ? added.id : "";
+    vi.setSystemTime(DAY(9));
+    T.setTaskCompleted(id, true);
+
+    expect(tasksForDay(T.tasks.value, "2026-12-09").map((t) => t.id)).toEqual([
+      id,
+    ]);
+    expect(tasksForDay(T.tasks.value, "2026-12-07")).toEqual([]);
+    expect(unassignedTasks(T.tasks.value, today())).toEqual([]);
+  });
+
+  it("uitvinken van een taak van een verleden dag: hij landt in Niet ingepland, zonder extra bewerking", () => {
+    vi.setSystemTime(DAY(3));
+    const added = T.addTask({ name: "klaar", plannedDate: "2026-12-03" });
+    const id = added.ok ? added.id : "";
+    T.setTaskCompleted(id, true);
+    vi.setSystemTime(DAY(7));
+    expect(unassignedTasks(T.tasks.value, today())).toEqual([]);
+    expect(
+      tasksForDay(T.tasks.value, "2026-12-03", today()).map((t) => t.id),
+    ).toEqual([id]);
+
+    T.setTaskCompleted(id, false);
+
+    expect(unassignedTasks(T.tasks.value, today()).map((t) => t.id)).toEqual([
+      id,
+    ]);
+    // Een verleden dag toont alleen wat toen is afgerond: geen dubbele weergave.
+    expect(tasksForDay(T.tasks.value, "2026-12-03", today())).toEqual([]);
+    // Alleen de uitvink-bewerking zelf (create, afvinken, uitvinken):
+    expect(opCount()).toBe(3);
+    expect(T.tasks.value[0]).toMatchObject({
+      completedAt: null,
+      completedOn: null,
+      plannedDate: "2026-12-03",
+    });
   });
 });
