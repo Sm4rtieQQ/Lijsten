@@ -222,7 +222,7 @@ though the workflow has no PR trigger.
   screenshot.
 - **Flow files:** `layout-logged-out`, `back-logged-out`, `deeplink-fake`, `deeplink-reset`,
   `deeplink-verified`, `navigation-back`, `navigation-resume`, `navigation-deleted`, `sync-drag`,
-  `fill-list` + `layout-logged-in` (portrait and landscape via `adb` rotation),
+  `layout-logged-in` (portrait and landscape via `adb` rotation; the long list is seeded via the REST API since round 1),
   `forgot-open` + `forgot-check`; helpers in `.maestro/common/`. Screenshot folders:
   `00-apparaat`, `02-deeplink`, `03-navigatie`, `03-sync-slepen`, `04-notch`.
 - **Secret scrub:** at exit `run.sh` greps the output for the password and every token; on a hit
@@ -230,3 +230,31 @@ though the workflow has no PR trigger.
 - Maestro 2.13.0 could not be run locally (no Android SDK here, and the local download was not
   permitted), so the flow syntax was checked against Maestro's source (`cli-2.13.0`) only. The
   first `workflow_dispatch` run is the real check.
+
+## Round 1 (first run 47822937859 on `development`, 2026-12-07)
+
+Build, emulator and Maestro install worked; 5 of 15 flows passed (both fake-token runs, both
+real-token recovery runs, `navigation-deleted`). The rest failed on the test setup, not on the
+app. Findings and fixes:
+
+- **`-e` was overridden by the flows' `env:` defaults** (Maestro lets the flow's own `env` win), so
+  `ORIENT`/`SHOT` kept their defaults and same-named screenshots were dropped. The defaults are
+  gone; `run.sh` always passes them.
+- **Back with a focused input only closes the keyboard first** (logcat: `IME_INSETS_HIDE_ANIMATION`),
+  even with a hardware keyboard, as on a phone. Cases 1, 2b and 4 press Back once more when the
+  screen is still there.
+- **Green confirmation shows for 5 s** (`VERIFIED_BANNER_MS`): the flow now starts before
+  `run.sh` opens the `type=signup` link (background flow + failure marker file).
+- **Placeholders are not in the accessibility tree**; inputs are selected by `aria-label`
+  ("Nieuw item toevoegen") or label.
+- **A list card is one button** (`role="button"`), so its drag handle is not an element: the list
+  drag uses coordinates of the top card's handle (pixel_6 portrait). Item handles are elements.
+- **Typing is slow** (~1.6 s per character in the WebView): titles use the last four digits of the
+  run id, and the 25-line list for §4 is seeded via the REST API instead of typed.
+- **Landscape login:** "Inloggen" is below the fold; the flow waits for "WELKOM BIJ".
+- **Cutout:** the tall-cutout overlay is active (status bar 126 px in portrait, a 126 px strip on
+  the left in landscape), but `screencap` does not draw it black; `run.sh` now logs the cutout from
+  `dumpsys`.
+- Not a defect: the app is laid out inside the system bars (Capacitor insets), so content never
+  goes under the cutout or gesture bar in these screenshots.
+- The AVD cache is only saved on a green job; until then each run creates the snapshot again.

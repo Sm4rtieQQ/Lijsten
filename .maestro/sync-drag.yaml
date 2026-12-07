@@ -62,12 +62,13 @@ name: "§3 Swipe, pill en slepen"
     timeout: 30000
 - takeScreenshot: sync-07-pill-na-tik
 
-# Slepen in het overzicht: A (tweede handvat) omhoog, boven B.
+# Slepen in het overzicht: B (bovenste kaart) aan zijn handvat omlaag, onder A.
+# Een kaart is één knop in de toegankelijkheidsboom (role="button"), dus het
+# handvat is geen eigen element: het gebaar start op de plek van het handvat
+# van de bovenste kaart (pixel_6, staand: links naast de titel).
 - swipe:
-    from:
-      text: "Sleep lijst om te verplaatsen"
-      index: 1
-    direction: UP
+    start: "12%, 24%"
+    end: "12%, 70%"
     duration: 2000
 - assertVisible: "Mijn lijstjes"
 - assertNotVisible: "Alle lijstjes"

@@ -17,9 +17,15 @@ name: "§3 Terugknop ingelogd"
 - extendedWaitUntil:
     visible: "Hoe heet het lijstje\\?"
     timeout: 10000
-- runFlow: common/close-keyboard.yaml
 - takeScreenshot: terug-geval1-01-dialoog-open
+# Het veld heeft focus: de eerste 'terug' kan alleen het toetsenbord sluiten.
 - pressKey: back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Hoe heet het lijstje\\?"
+    commands:
+      - pressKey: back
 - assertNotVisible: "Hoe heet het lijstje\\?"
 - assertVisible: "Mijn lijstjes"
 - takeScreenshot: terug-geval1-02-dialoog-dicht
@@ -44,9 +50,15 @@ name: "§3 Terugknop ingelogd"
 - extendedWaitUntil:
     visible: "Pas item aan: .*"
     timeout: 10000
-- runFlow: common/close-keyboard.yaml
 - takeScreenshot: terug-geval2b-01-bewerken
+# Idem: de eerste 'terug' kan alleen het toetsenbord sluiten.
 - pressKey: back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Pas item aan: .*"
+    commands:
+      - pressKey: back
 - assertNotVisible: "Pas item aan: .*"
 - assertVisible: "Alle lijstjes"
 - takeScreenshot: terug-geval2b-02-bewerken-geannuleerd

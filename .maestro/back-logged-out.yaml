@@ -13,7 +13,15 @@ name: "§3 Terugknop uitgelogd"
     visible: "Wachtwoord herhalen"
     timeout: 10000
 - takeScreenshot: terug-geval4-01-registratie
+# Het e-mailveld heeft focus: net als op een telefoon sluit de eerste 'terug'
+# dan alleen het toetsenbord. Staat het scherm er nog, dan nog een keer.
 - pressKey: back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "ACCOUNT AANMAKEN"
+    commands:
+      - pressKey: back
 - extendedWaitUntil:
     visible: "Wachtwoord vergeten\\?"
     timeout: 10000
