@@ -1,4 +1,4 @@
-import { ref, type Ref } from "vue";
+import { ref, watch, type Ref } from "vue";
 
 import { createOutboxEntry, pruneQueueForList } from "../lib/outbox";
 import {
@@ -22,6 +22,7 @@ import {
   type ListItem,
 } from "../types/app";
 import { reorderedBy } from "../lib/utils";
+import { todoLists, todoListsKnown } from "./todoListState";
 import { markDirty, registerPuller, syncWithServer } from "./useSync";
 
 /**
@@ -40,6 +41,8 @@ const lists: Ref<List[]> = ref([]);
 const activeListId: Ref<string | null> = ref(null);
 /** Sectie van het beginscherm: Lijstjes of Taken (LST-0041). */
 const activeSection: Ref<Section> = ref("lists");
+/** De open takenlijst (LST-0051); alleen bij de sectie Taken. */
+const activeTodoListId: Ref<string | null> = ref(null);
 const hydrateToken: Ref<number> = ref(0);
 /** De gebruiker van wie de state nu geladen is; `null` = niemand (geen mutaties). */
 let boundUser: string | null = null;
@@ -80,6 +83,21 @@ function ensureActiveListExists(): void {
 }
 
 /**
+ * Valt terug op het takenoverzicht als de open takenlijst niet (meer) bestaat.
+ * Alleen als de takenlijsten bekend zijn: op een leeg apparaat vóór de eerste
+ * pull blijft het id staan (de lijst kan nog binnenkomen).
+ */
+function ensureActiveTodoListExists(): void {
+  const id = activeTodoListId.value;
+  if (!id || !todoListsKnown.value) return;
+  if (!todoLists.value.some((l) => l.id === id)) setActiveTodoList(null);
+}
+// Lokaal verwijderd, of een pull na een verwijdering elders (§8.13).
+watch([todoLists, todoListsKnown], ensureActiveTodoListExists, {
+  flush: "sync",
+});
+
+/**
  * Offline-first hydrate: cache laden → laatst bezochte pagina herstellen →
  * eigen outbox leegmaken → server pullen (AGENTS.md §8.13).
  */
@@ -92,7 +110,9 @@ async function hydrate(userId: string): Promise<void> {
   const view = loadView(userId, browserStorage);
   activeSection.value = view.section;
   activeListId.value = view.listId;
+  activeTodoListId.value = view.todoListId;
   ensureActiveListExists();
+  ensureActiveTodoListExists();
 
   await refreshData();
 }
@@ -154,6 +174,7 @@ function reset(options: { keepStoredData?: boolean } = {}): void {
   hydrateToken.value += 1;
   lists.value = [];
   activeListId.value = null;
+  activeTodoListId.value = null;
   activeSection.value = "lists";
 }
 
@@ -303,7 +324,19 @@ function reorderLists(listIds: string[]): void {
  */
 function setActiveList(listId: string | null): void {
   activeListId.value = listId;
+  activeTodoListId.value = null;
   if (listId !== null) activeSection.value = "lists";
+  saveCurrentView();
+}
+
+/**
+ * Opent een takenlijst (of `null` = het takenoverzicht) en onthoudt dat
+ * (LST-0051). Een takenlijst hoort bij Taken: terug komt op dat overzicht uit.
+ */
+function setActiveTodoList(todoListId: string | null): void {
+  activeSection.value = "tasks";
+  activeListId.value = null;
+  activeTodoListId.value = todoListId;
   saveCurrentView();
 }
 
@@ -311,6 +344,7 @@ function setActiveList(listId: string | null): void {
 function setActiveSection(section: Section): void {
   activeSection.value = section;
   activeListId.value = null;
+  activeTodoListId.value = null;
   saveCurrentView();
 }
 
@@ -318,7 +352,11 @@ function saveCurrentView(): void {
   if (!boundUser) return;
   saveView(
     boundUser,
-    { section: activeSection.value, listId: activeListId.value },
+    {
+      section: activeSection.value,
+      listId: activeListId.value,
+      todoListId: activeTodoListId.value,
+    },
     browserStorage,
   );
 }
@@ -328,6 +366,7 @@ export function useLists() {
     lists,
     activeListId,
     activeSection,
+    activeTodoListId,
     currentList,
     hydrate,
     refreshData,
@@ -343,6 +382,7 @@ export function useLists() {
     reorderItems,
     reorderLists,
     setActiveList,
+    setActiveTodoList,
     setActiveSection,
   };
 }
