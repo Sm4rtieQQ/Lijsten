@@ -9,6 +9,8 @@
 - Houd veranderingen klein en testbaar. Eén taak per keer, en zet een taak pas op `[x]` nadat deze aantoonbaar is afgerond en getest.
 - Nieuwe of gewijzigde **logica hoort getest te worden met vitest** (`npm run test`), naast handmatig testen in de browser.
 - Dit project gebruikt **TypeScript** strict + **Vue 3 Composition API** met `<script setup>`.
+- **Werk wordt bijgehouden in Kendo** (tenant `tinkerberg.kendo.dev`, project **Lijsten**, sleutel `LST`, bv. `LST-0026`). GitHub-issues tot en met #53 zijn historie (geïmporteerd als LST-0002 t/m LST-0025); nieuw werk komt **niet** meer in GitHub-issues maar in Kendo.
+- **Branchflow:** `development` is de standaard- en integratiebranch; `main` krijgt alleen merges vanuit `development` en wordt automatisch gedeployed (§10.3). Werkbranches heten `<type>/lst-<nnnn>-<slug>` (bv. `feat/lst-0026-sorteren`, `fix/…`, `chore/…`) en worden afgesplitst van `development`. Een PR gaat naar `development`; de PR-titel eindigt op de sleutel (bv. `Sorteer lijstjes op naam (LST-0026)`). Niet mergen zonder akkoord van de eigenaar.
 
 ## 2. Techstack
 
@@ -496,7 +498,7 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
 
 ### 10.3 PWA-publicatie (GitHub Pages)
 
-De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflows/deploy-pages.yml` bij elke push naar `master` (of handmatig via _workflow_dispatch_).
+De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflows/deploy-pages.yml` bij elke push naar `main` (of handmatig via _workflow_dispatch_).
 
 - **Eenmalig instellen:** repo → _Settings → Pages → Build and deployment → Source: **GitHub Actions**_.
 - **Secrets:** zet `VITE_SUPABASE_URL` en `VITE_SUPABASE_ANON_KEY` als repository-secrets, anders bouwt de PWA zonder Supabase-config en toont de app een melding. De anon-key is publiek van nature (RLS beschermt de data), maar secrets houden de workflow schoon.
@@ -504,7 +506,7 @@ De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflow
 - **Waarom dit werkt zonder base-aanpassing:** `vite.config.ts` staat op `base: "./"` (nodig voor de Capacitor-WebView), dus assets én de service worker worden **relatief** geladen en werken ook onder een subpad. Verwijs in `index.html` naar publieke bestanden met een **root-absoluut** pad (`/manifest.webmanifest`); Vite zet dat met `base: "./"` om naar een relatief pad.
 - **Supabase (dashboard):** zet `https://sm4rtieqq.github.io/Lijsten/` ook in **Site URL** en **Redirect URLs**, anders komt de bevestigings-/herstelmail niet terug in de PWA.
 - **Volgorde:** de workflow draait eerst `npm ci`, `npm run test` en `npm run build`; een falende test of typecheck blokkeert de deploy.
-- **PR-controles:** `.github/workflows/pr-checks.yml` draait op elke pull request naar `master`: `npm ci`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. Wil je dat een falende check het mergen blokkeert, zet dan in _Settings → Branches_ een regel op `master` met de check **PR-controles / checks** als verplicht; dat is een repo-instelling en staat niet in de code.
+- **PR-controles:** `.github/workflows/pr-checks.yml` draait op elke pull request naar `development` en `main`: `npm ci`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. Wil je dat een falende check het mergen blokkeert, zet dan in _Settings → Branches_ een regel op `development` (en `main`) met de check **PR-controles / checks** als verplicht; dat is een repo-instelling en staat niet in de code.
 
 ## 11. Lessons learned (niet opnieuw doen)
 
