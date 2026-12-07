@@ -1,0 +1,211 @@
+# Device-tests — één checklist voor de telefoon
+
+> Samenvoeging van de open device-tests van **LST-0028** (deep link en wachtwoord herstellen
+> op Android) en **LST-0029** (navigatie, notch en home-indicator in de PWA en de Android-app).
+> Eén zitting: eerst het Supabase-dashboard, dan de Android-app, dan de iOS-PWA.
+> Elke regel eindigt op een vakje `[ ]` en de bron. **Vink hier af tijdens de test; de vakjes in
+> de brondocumenten worden pas na afloop afgevinkt** (zie "Uitkomst").
+>
+> Bronnen: `task_02.md` (A6.7, H3a), `tasks_03.md` (1.4–1.6), `tasks_05.md` (N6, "Op het
+> toestel"), `tasks.md` (#24 "op een apparaat").
+
+## 0. Voorbereiding: de build kiezen
+
+### Let op: de CI-APK kan niet inloggen
+
+De debug-APK uit de workflow `android-debug.yml` wordt gebouwd **zonder** `VITE_SUPABASE_URL` en
+`VITE_SUPABASE_ANON_KEY` (geen secrets in die workflow). Die APK toont de melding "niet
+geconfigureerd" en is dus **alleen bruikbaar voor de lay-outtests** (notch, home-indicator,
+splash), **niet** voor de deep link, het herstellen van het wachtwoord of de terugknop op de
+ingelogde schermen. Voor die tests bouw je de APK lokaal mét `.env`.
+
+### Optie A — lokale debug-APK met Supabase (nodig voor sectie 2 en 3)
+
+1. Zorg dat `.env` in de werkmap staat met `VITE_SUPABASE_URL` en `VITE_SUPABASE_ANON_KEY`
+   (`.env.example` is de sjabloon; `.env` staat niet in git).
+2. Bouwen (AGENTS.md §10.2; JDK 21 is nodig, de systeem-Java 25 is te nieuw):
+
+   ```bash
+   npm run build
+   npm run android:sync
+   cd android
+   JAVA_HOME=/opt/android-studio-for-platform/jbr ./gradlew assembleDebug
+   ```
+
+3. De APK staat in `android/app/build/outputs/apk/debug/app-debug.apk`. Installeer hem op de
+   telefoon (`adb install -r …` of via bestandsoverdracht; sideloaden moet aan staan).
+
+### Optie B — debug-APK uit CI (alleen lay-out)
+
+```bash
+gh workflow run android-debug.yml -R Sm4rtieQQ/Lijsten --ref development
+gh run list -R Sm4rtieQQ/Lijsten --workflow android-debug.yml --limit 1   # run-id opzoeken
+gh run download <run-id> -R Sm4rtieQQ/Lijsten -n lijstjes-debug-apk
+```
+
+Het artifact `lijstjes-debug-apk` bevat `app-debug.apk` en blijft 14 dagen bewaard.
+
+### De PWA voor iOS
+
+- Adres: <https://sm4rtieqq.github.io/Lijsten/>. Installeren in Safari: **Delen → Zet op
+  beginscherm**.
+- **GitHub Pages deployt alleen vanaf `main`.** De PWA toont dus de **laatste release**, niet
+  `development`. Fixes die alleen in `development` staan (bv. de safe-area-fix voor de banner
+  en de splash-spinner, LST-0045) zitten daar nog niet in. Noteer bij de iOS-tests welke versie
+  je ziet.
+- `npm run preview:host` laat een lokale build op de telefoon zien (alleen lay-out; http, dus
+  geen PWA-installatie).
+
+- [ ] Build gekozen en geïnstalleerd (APK met Supabase op de telefoon; PWA op beginscherm) — _task_02 H3a_
+
+## 1. Supabase-dashboard (LST-0028 1.4 / 1.5 / 1.6)
+
+Alleen jij doet dit in het dashboard; deze regels beschrijven de stappen.
+
+### 1.4 URL-configuratie (Authentication → URL Configuration)
+
+- [ ] **Site URL** is `com.lijstjes.app://` — _tasks_03 1.4_
+- [ ] **Redirect URLs** bevat `com.lijstjes.app://` — _tasks_03 1.4_
+- [ ] **Redirect URLs** bevat `http://localhost:5173` (webtests met `npm run dev`) — _tasks_03 1.4_
+- [ ] **Redirect URLs** bevat `https://sm4rtieqq.github.io/Lijsten/` (de PWA; de web-redirect is
+      origin + pad, dus mét `/Lijsten/`) — _tasks_03 1.4, AGENTS.md §8.12_
+
+### 1.5 Template "Confirm signup" (Authentication → Email Templates)
+
+- [ ] Onderwerp en HTML-body met inline CSS in de app-kleuren (`#e66d35`, `#f7f1e8`) en
+      `{{ .ConfirmationURL }}` als knop/link; het sjabloon staat onderaan `supabase/verification.sql` —
+      _tasks_03 1.5_
+
+### 1.6 Staat het SQL-script erin?
+
+- [ ] `supabase/verification.sql` is uitgevoerd: `rpc/is_email_confirmed` bestaat en
+      `rpc/claim_invite` geeft 404 (op 2026-11-02 al zo gecontroleerd; bevestig het nog eens) —
+      _tasks_03 1.6_
+- [ ] Authentication → Providers → Email: "Confirm email" staat **aan**. Noteer of "Allow new
+      users to sign up" aan of uit staat (op 2026-11-02 **uit**: dan geeft registreren
+      `Nieuwe accounts aanmaken is op dit moment niet mogelijk.`) — _tasks_03 1.3/1.6_
+- [ ] Een testgebruiker aanmaken lukt (zonder `no_active_invite`). Alleen te testen als signup
+      tijdelijk aan staat; zet hem daarna terug — _tasks_03 1.6_
+
+## 2. Deep link en wachtwoord herstellen (LST-0028, Android, APK uit optie A)
+
+Gebruik een bestaand testaccount op een adres waar je de mail van kunt lezen.
+
+### Wachtwoord vergeten
+
+- [ ] Inlogscherm → **Wachtwoord vergeten?** met het e-mailadres → de melding over de herstelmail
+      verschijnt (zonder woorden als "rate limit" of "SMTP") — _task_02 A6.7_
+- [ ] **Komt de mail aan?** Noteer ja/nee en na hoeveel minuten, en of hij in de spam stond. Zo
+      niet: het vangnet (beheerder maakt een nieuw wachtwoord) is de route die telt — _task_02 H3a_
+- [ ] De link uit de mail op de telefoon openen → de app opent op het scherm voor een nieuw
+      wachtwoord (`ResetPasswordView`), niet op het inlogscherm — _task_02 A6.7_
+- [ ] Nieuw wachtwoord instellen → je komt op het overzicht, ingelogd — _task_02 H3a_
+- [ ] Uitloggen en inloggen met het nieuwe wachtwoord werkt — _task_02 H3a_
+
+### Cold start versus draaiende app
+
+- [ ] **Cold start via de link:** app volledig sluiten (uit de recente apps vegen), dan de
+      herstellink openen → de app start en toont het nieuwe-wachtwoordscherm
+      (`getLaunchUrl`) — _task_02 H3a_
+- [ ] **Al draaiende app:** app open laten staan op het inlogscherm, link openen vanuit de
+      mail-app → de app komt naar voren en toont het nieuwe-wachtwoordscherm (`appUrlOpen`) —
+      _task_02 H3a_
+- [ ] De link opent in de app en **niet** in de browser of een keuzescherm — _task_02 H3a_
+- [ ] Bevestigingslink (alleen als signup aan staat): nieuwe registratie → verificatiescherm →
+      link openen → je bent ingelogd en de **groene bevestiging "Je account is bevestigd."**
+      verschijnt — _tasks_03 taak 4_
+- [ ] **Groene bevestiging staat onder de notch/statusbalk**, niet erachter (LST-0045; alleen in
+      een build mét die fix) — _tasks.md #24_
+
+## 3. Navigatie (LST-0029, Android, APK uit optie A)
+
+Zorg dat je ingelogd bent en minstens één lijst met een paar items hebt.
+
+### De vijf terugknop-gevallen (AGENTS.md §8.13)
+
+Gebruik de Android-terugknop of het terug-gebaar.
+
+- [ ] **1. Dialoog open** (nieuw lijstje of verwijderbevestiging) → terug sluit de dialoog, het
+      scherm eronder blijft — _tasks_05 "Op het toestel"_
+- [ ] **2a. Accountmenu open** → terug sluit het menu — _tasks_05 "Op het toestel"_
+- [ ] **2b. Item aan het bewerken** in een lijst → terug annuleert het bewerken, de lijst blijft
+      open — _tasks_05 "Op het toestel"_
+- [ ] **3. Lijstdetail open** → terug gaat naar het overzicht — _tasks_05 "Op het toestel"_
+- [ ] **4. Registratie-, verificatie- of herstelscherm** → terug gaat naar inloggen
+      (uitgelogd; het herstelscherm bereik je via de link uit sectie 2) — _tasks_05 "Op het
+      toestel"_
+- [ ] **5. Overzicht of inlogscherm** → terug brengt je naar het Android-startscherm; de app
+      **sluit niet** en staat nog in de recente apps — _tasks_05 "Op het toestel"_
+
+### Terugkeren en opstarten
+
+- [ ] Open een lijst, ga naar een andere app en kom terug → je zit nog op **dezelfde lijst** —
+      _tasks_05 "Op het toestel"_
+- [ ] Open een lijst, sluit de app helemaal en start hem koud → je zit weer op **dezelfde lijst**;
+      het laadscherm verschijnt kort en verspringt niet naar het overzicht — _tasks_05 "Op het
+      toestel"_
+- [ ] Verwijder de lijst op een ander apparaat (of in Supabase), kom terug → de app valt terug op
+      het **overzicht** (geen lege lijst) — _AGENTS.md §8.13_
+
+### Synchroniseren en slepen
+
+- [ ] **Swipe omlaag** helemaal bovenaan in het overzicht én in een lijst → ronde indicator
+      volgt de vinger, loslaten voorbij de drempel start de sync, de pill toont spinner en dan
+      groen — _tasks_05 "Op het toestel"_
+- [ ] Onder de drempel loslaten → de indicator veert terug, geen sync — _AGENTS.md §8.14_
+- [ ] **Pill ingeklapt aantikken** → gedrag zoals bedoeld in `tasks_05.md` (noteer wat je ziet) — _tasks_05
+      "Op het toestel"_
+- [ ] **Slepen met de vinger** aan het handvat: een lijst in het overzicht en een item in het
+      detail → zwevende kopie volgt de vinger, oranje lijn toont de plek, na loslaten klopt de
+      volgorde en de lijst opent niet per ongeluk — _tasks_05 "Op het toestel"_
+
+## 4. Notch en home-indicator (LST-0029)
+
+Kijk in staand én, als de app dat toestaat, in liggend. Content mag nergens achter de notch,
+het cameragat, de statusbalk of de home-indicator verdwijnen.
+
+### Android-app (APK uit optie A of B)
+
+- [ ] **Header en titel** beginnen onder de statusbalk/camera-uitsnede — _tasks.md #24_
+- [ ] **Onderkant van een lange lijst:** de laatste regel is bereikbaar boven de
+      navigatiebalk/het gebaargebied — _tasks.md #24_
+- [ ] **Zijkanten (liggend):** tekst en knoppen staan niet achter de uitsnede — _tasks.md #24_
+- [ ] **Swipe-indicator** verschijnt onder de statusbalk, niet erachter — _tasks.md #24_
+- [ ] **Splash-spinner** (rechtsonder tijdens het laadscherm) blijft vrij van het gebaargebied
+      (LST-0045) — _tasks.md #24_
+
+### iOS-PWA (vanaf beginscherm geopend, geen Safari-balk)
+
+- [ ] **Header en titel** beginnen onder notch/Dynamic Island — _tasks.md #24_
+- [ ] **Onderkant van een lange lijst:** de laatste regel is bereikbaar boven de home-indicator —
+      _tasks.md #24_
+- [ ] **Zijkanten (liggend):** niets achter de notch — _tasks.md #24_
+- [ ] **Swipe-indicator** verschijnt onder de notch — _tasks.md #24_
+- [ ] **Splash-spinner** blijft vrij van de home-indicator (alleen zichtbaar als de PWA-build de
+      LST-0045-fix heeft; anders noteren als "oude versie") — _tasks.md #24_
+- [ ] **Groene bevestiging** (na een bevestigingslink, zie sectie 2) staat onder de notch
+      (idem: alleen met LST-0045) — _tasks.md #24_
+- [ ] Safari-balk komt niet terug en de pagina herlaadt niet bij swipe omlaag
+      (`overscroll-behavior`) — _AGENTS.md §8.14_
+
+## Uitkomst
+
+Datum: …………………… Toestel(len) en Android/iOS-versie: ……………………………………………
+
+Geteste build: ☐ lokale APK met Supabase ☐ CI-APK (alleen lay-out) ☐ PWA (versie/release: ………)
+
+| Onderdeel                             | Geslaagd | Mislukt | Opmerking |
+| ------------------------------------- | -------- | ------- | --------- |
+| 1. Supabase-dashboard (1.4/1.5/1.6)   | ☐        | ☐       |           |
+| 2. Deep link en herstellen (LST-0028) | ☐        | ☐       |           |
+| 2. Mail komt aan                      | ☐ ja     | ☐ nee   |           |
+| 3. Navigatie, terugknop (LST-0029)    | ☐        | ☐       |           |
+| 3. Swipe, pill, slepen                | ☐        | ☐       |           |
+| 4. Notch/home-indicator Android       | ☐        | ☐       |           |
+| 4. Notch/home-indicator iOS-PWA       | ☐        | ☐       |           |
+
+Fouten en vervolgacties: …………………………………………………………………………………………………………
+
+Na afloop: vink de bijbehorende vakjes af in `task_02.md` (A6.7, H3a, "Deep link en herstelflow
+getest"), `tasks_03.md` (1.4–1.6), `tasks_05.md` (N6, "Op het toestel") en `tasks.md` (#24 "op een
+apparaat"), en zet de uitkomst bij LST-0028 en LST-0029 in Kendo.
