@@ -15,6 +15,7 @@ import {
 } from "./useDeepLink";
 import { useAuth } from "./useAuth";
 import {
+  authLinkKind,
   isRecoveryUrl,
   isSignupConfirmationUrl,
   readParams,
@@ -49,6 +50,21 @@ describe("urlParams — pure URL-parser (AGENTS.md §8.11)", () => {
     );
     // Een herstel-link mag nooit als bevestiging doorgaan.
     expect(isSignupConfirmationUrl(RECOVERY_URL)).toBe(false);
+  });
+
+  it("benoemt het soort auth-link, ook zonder tokenpaar en bij een foutlink", () => {
+    expect(authLinkKind(RECOVERY_URL)).toBe("recovery");
+    expect(authLinkKind(SIGNUP_URL)).toBe("signup");
+    // Een link zonder tokens is nog steeds een link van dat soort.
+    expect(authLinkKind("com.lijstjes.app://#type=signup")).toBe("signup");
+    expect(authLinkKind("com.lijstjes.app://#type=recovery")).toBe("recovery");
+    // Supabase stuurt bij een verlopen link een fout in de hash, zonder type.
+    expect(
+      authLinkKind(
+        "com.lijstjes.app://#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired",
+      ),
+    ).toBe("unknown");
+    expect(authLinkKind("http://localhost:5173/")).toBeNull();
   });
 
   it("haalt de hash (met tokens) uit de URL", () => {
@@ -101,19 +117,68 @@ describe("useDeepLink.handleIncomingUrl (AGENTS.md §8.11)", () => {
     expect(AUTH.justVerified.value).toBe(false);
   });
 
-  it("doet niets als het tokenpaar ontbreekt", async () => {
+  it("meldt een link zonder tokenpaar als ongeldig, zonder sessie", async () => {
     await handleIncomingUrl("com.lijstjes.app://#type=signup");
-
     expect(mockSetSession).not.toHaveBeenCalled();
     expect(AUTH.justVerified.value).toBe(false);
+    expect(AUTH.deepLinkProblem.value).toBe("signup");
+
+    await handleIncomingUrl("com.lijstjes.app://#type=recovery");
+    expect(mockSetSession).not.toHaveBeenCalled();
+    expect(AUTH.recovery.value).toBe(false);
+    expect(AUTH.deepLinkProblem.value).toBe("recovery");
   });
 
-  it("negeert een fout van setSession (geen vlag, geen crash)", async () => {
+  it("meldt de foutlink van Supabase (verlopen) als ongeldig", async () => {
+    await handleIncomingUrl(
+      "com.lijstjes.app://#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired",
+    );
+
+    expect(mockSetSession).not.toHaveBeenCalled();
+    expect(AUTH.deepLinkProblem.value).toBe("unknown");
+  });
+
+  it.each([
+    ["recovery", RECOVERY_URL],
+    ["signup", SIGNUP_URL],
+  ])(
+    "meldt een %s-link die setSession weigert, zonder vlag of crash",
+    async (kind, url) => {
+      mockSetSession.mockResolvedValue({ error: { message: "invalid" } });
+
+      await handleIncomingUrl(url);
+
+      expect(AUTH.justVerified.value).toBe(false);
+      expect(AUTH.recovery.value).toBe(false);
+      expect(AUTH.deepLinkProblem.value).toBe(kind);
+    },
+  );
+
+  it("meldt een link waarbij setSession een uitzondering gooit", async () => {
+    mockSetSession.mockRejectedValue(new Error("boom"));
+
+    await handleIncomingUrl(RECOVERY_URL);
+
+    expect(AUTH.deepLinkProblem.value).toBe("recovery");
+  });
+
+  it("wist de melding zodra een volgende link wel lukt", async () => {
+    mockSetSession.mockResolvedValueOnce({ error: { message: "invalid" } });
+    await handleIncomingUrl(RECOVERY_URL);
+    expect(AUTH.deepLinkProblem.value).toBe("recovery");
+
+    mockSetSession.mockResolvedValueOnce({ error: null });
+    await handleIncomingUrl(RECOVERY_URL);
+    expect(AUTH.deepLinkProblem.value).toBeNull();
+  });
+
+  it("laat een gewone URL de melding met rust", async () => {
     mockSetSession.mockResolvedValue({ error: { message: "invalid" } });
+    await handleIncomingUrl(RECOVERY_URL);
 
-    await handleIncomingUrl(SIGNUP_URL);
+    await handleIncomingUrl("http://localhost:5173/");
 
-    expect(AUTH.justVerified.value).toBe(false);
+    expect(AUTH.deepLinkProblem.value).toBe("recovery");
   });
 
   it("kan in een component worden gebruikt en ruimt bij unmount op", () => {

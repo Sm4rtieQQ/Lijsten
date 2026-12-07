@@ -40,6 +40,13 @@ export const SIGNUP_DISABLED =
   "Nieuwe accounts aanmaken is op dit moment niet mogelijk.";
 
 /** Vangnet voor onbekende auth-fouten (past beter dan de sync-tekst). */
+/**
+ * Een e-maillink (herstel of bevestiging) die niet meer werkt. Nooit de ruwe
+ * Supabase-fout tonen (§7.5, §8.11).
+ */
+export const LINK_EXPIRED =
+  "Deze link is verlopen of al gebruikt. Vraag een nieuwe aan.";
+
 export const AUTH_GENERIC_ERROR = "Er ging iets mis. Probeer het opnieuw.";
 
 /** Netwerk/transportfouten tijdens de sync. */
