@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 
 import { useTasks, type TaskPatch } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
 import { formatDateTime } from "../lib/taskFormat";
-import { TASK_DESCRIPTION_MAX, TASK_NAME_MAX } from "../lib/taskValidation";
+import {
+  TASK_DESCRIPTION_MAX,
+  TASK_NAME_MAX,
+  TASK_NAME_REQUIRED,
+  TASK_NAME_TOO_LONG,
+} from "../lib/taskValidation";
 import type { Task } from "../types/app";
 import UiButton from "./ui/UiButton.vue";
 import UiDateField from "./ui/UiDateField.vue";
@@ -40,6 +45,14 @@ const description = ref(initial.description ?? "");
 const plannedDate = ref(initial.plannedDate ?? "");
 const todoListId = ref(initial.todoListId);
 const error = ref<string | null>(null);
+const errorId = useId();
+
+// De melding kan ook over de datum of lijst gaan: alleen een naamfout wijst
+// het naamveld aan (`aria-invalid`, `aria-describedby`, §8.19).
+const nameInvalid = computed(
+  () =>
+    error.value === TASK_NAME_REQUIRED || error.value === TASK_NAME_TOO_LONG,
+);
 
 // Inline foutmelding wissen zodra de gebruiker iets wijzigt.
 watch([name, description, plannedDate, todoListId], () => {
@@ -93,6 +106,8 @@ function onSubmit(): void {
           :maxlength="TASK_NAME_MAX"
           autocomplete="off"
           autofocus
+          :aria-invalid="nameInvalid ? 'true' : undefined"
+          :aria-describedby="nameInvalid ? errorId : undefined"
         />
       </UiField>
       <UiField label="Beschrijving" tone="muted">
@@ -126,6 +141,7 @@ function onSubmit(): void {
 
     <p
       v-if="error"
+      :id="errorId"
       class="mt-[14px] text-sm font-medium text-negative"
       role="alert"
     >

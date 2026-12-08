@@ -15,7 +15,8 @@ import UiIconButton from "./ui/UiIconButton.vue";
  *
  * - Doorgerold (open, plandag vóór vandaag): `data-rolled-over` en
  *   `was: 04-12`. Afgerond: `data-done` en het tijdstip van afronden.
- * - Tikken op de naam meldt `open`: de haak voor het detailvenster (LST-0042).
+ * - Tikken op de naam (een knop: ook Enter en spatie) meldt `open`: de haak
+ *   voor het detailvenster (LST-0042, LST-0057).
  * - Het sleephandvat staat vóór het vinkje (LST-0043, §8.15); de sleep zelf
  *   regelt `TasksSection`. `data-dragging` en `data-drop` als bij een item.
  *   Ook gebruikt als zwevende kopie (`ghost`).
@@ -76,9 +77,13 @@ const rowGhost = "m-0 border-line bg-surface shadow-md";
 const handleClasses =
   "relative block w-[22px] flex-none touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:-left-[5px] after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
 
-/** Afgevinkt grijs en doorgestreept, net als een item (§8.5). */
+/**
+ * Afgevinkt grijs en doorgestreept, net als een item (§8.5). Een `<button>`
+ * (LST-0057): focusbaar en met Enter of spatie te openen; `text-left` en
+ * `cursor-pointer` houden het uiterlijk van de tekst die het was.
+ */
 const nameClasses =
-  "min-w-0 flex-1 cursor-pointer px-[2px] py-[7px] text-base leading-[1.35] break-words text-ink group-data-done:text-done group-data-done:line-through";
+  "min-w-0 flex-1 cursor-pointer px-[2px] py-[7px] text-left text-base leading-[1.35] break-words text-ink group-data-done:text-done group-data-done:line-through";
 </script>
 
 <template>
@@ -107,16 +112,21 @@ const nameClasses =
       :label="done ? 'Afvinken ongedaan maken' : 'Taak afvinken'"
       @click="emit('toggle')"
     />
-    <span :class="nameClasses" data-testid="task-name" @click="emit('open')">{{
-      task.name
-    }}</span>
-    <span
-      v-if="meta"
-      class="flex-none text-xs text-muted"
-      data-testid="task-meta"
-      :aria-label="meta.label"
-      >{{ meta.text }}</span
+    <button
+      :class="nameClasses"
+      type="button"
+      aria-haspopup="dialog"
+      data-testid="task-name"
+      @click="emit('open')"
     >
+      {{ task.name }}
+    </button>
+    <!-- Zichtbaar `was: 04-12`; een schermlezer krijgt de volle zin als
+         sr-only tekst (een aria-label op een span wordt vaak overgeslagen). -->
+    <span v-if="meta" class="flex-none text-xs text-muted">
+      <span aria-hidden="true" data-testid="task-meta">{{ meta.text }}</span>
+      <span class="sr-only" data-testid="task-meta-sr">{{ meta.label }}</span>
+    </span>
     <UiIconButton
       variant="ghost"
       reveal

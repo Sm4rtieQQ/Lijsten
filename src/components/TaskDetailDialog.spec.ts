@@ -280,7 +280,7 @@ describe("TaskDetailDialog — opslaan", () => {
     });
   });
 
-  it("toont een geweigerde invoer als melding en blijft open", async () => {
+  it("toont een geweigerde naam als melding, blijft open en wijst de naam aan (LST-0057)", async () => {
     mocks.updateTask.mockReturnValue({
       ok: false,
       error: "Geef de taak een naam.",
@@ -292,8 +292,37 @@ describe("TaskDetailDialog — opslaan", () => {
     expect(alert.text()).toBe("Geef de taak een naam.");
     expect(wrapper!.emitted("close")).toBeUndefined();
     expect(wrapper!.get("dialog").attributes("open")).toBeDefined();
-    // De melding kan ook over de datum of lijst gaan: niet de naam aanwijzen.
+    expect(name().attributes("aria-invalid")).toBe("true");
+    expect(name().attributes("aria-describedby")).toBe(alert.attributes("id"));
+    expect(alert.attributes("id")).toBeTruthy();
+    // Typen wist de melding en daarmee ook de verwijzing.
+    await name().setValue("a");
     expect(name().attributes("aria-invalid")).toBeUndefined();
+    expect(name().attributes("aria-describedby")).toBeUndefined();
+  });
+
+  it("een te lange naam wijst ook de naam aan; een melding over iets anders niet", async () => {
+    mocks.updateTask.mockReturnValue({
+      ok: false,
+      error: "De naam mag hooguit 160 tekens hebben.",
+    });
+    mountDialog();
+    await name().setValue("x");
+    await submit();
+    expect(name().attributes("aria-invalid")).toBe("true");
+
+    mocks.updateTask.mockReturnValue({
+      ok: false,
+      error: "Kies een geldige datum.",
+    });
+    await name().setValue("y");
+    await submit();
+    expect(wrapper!.get('[role="alert"]').text()).toBe(
+      "Kies een geldige datum.",
+    );
+    // De melding gaat over de datum: de naam is niet ongeldig.
+    expect(name().attributes("aria-invalid")).toBeUndefined();
+    expect(name().attributes("aria-describedby")).toBeUndefined();
   });
 
   it("de melding verdwijnt zodra de gebruiker verder typt", async () => {
