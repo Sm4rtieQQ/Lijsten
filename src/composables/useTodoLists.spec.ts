@@ -159,11 +159,18 @@ describe("useTodoLists — aanmaken en hernoemen", () => {
     expect(mocks.markDirty).toHaveBeenCalledTimes(2);
   });
 
-  it("weigert een lege of te lange titel (zoals todo_lists in tasks.sql)", () => {
-    expect(L.createTodoList("  ")).toEqual({
-      ok: false,
-      error: TODO_LIST_TITLE_REQUIRED,
-    });
+  it("een lege of witte naam maakt 'Nieuwe takenlijst' (zoals 'Nieuw lijstje', LST-0055)", () => {
+    for (const blank of ["", "   "]) {
+      const result = L.createTodoList(blank);
+      expect(result.ok).toBe(true);
+    }
+    expect(L.todoLists.value.map((l) => l.title)).toEqual([
+      "Nieuwe takenlijst",
+      "Nieuwe takenlijst",
+    ]);
+  });
+
+  it("weigert een te lange titel (zoals todo_lists in tasks.sql)", () => {
     expect(L.createTodoList("x".repeat(61))).toEqual({
       ok: false,
       error: TODO_LIST_TITLE_TOO_LONG,
