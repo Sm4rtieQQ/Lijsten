@@ -94,7 +94,7 @@ function createTodoList(title: string): TaskResult {
 function renameTodoList(id: string, title: string): TaskResult {
   const current = todoLists.value.find((l) => l.id === id);
   if (!boundUser || !current) return { ok: false, error: null };
-  const clean = normalizeListTitle(title);
+  const clean = normalizeListTitle(title, current.title);
   if (!clean.ok) return clean;
   if (clean.value === current.title) return { ok: true, id };
   const todoList: TodoList = {

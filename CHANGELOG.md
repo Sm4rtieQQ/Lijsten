@@ -10,7 +10,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Een item leegmaken en bevestigen verwijdert het niet meer: de oude tekst blijft staan. Verwijderen doe je met de prullenbak.
 - Op een leeg toestel staat er `Lijstjes ophalen…` tot je lijstjes binnen zijn, in plaats van `Nog geen lijstjes`.
 - De Android-terugknop heft eerst een gewapende verwijderknop op, daarna ga je terug naar het overzicht.
-- Lijstjes en takenlijsten hebben dezelfde regels voor de naam (1 tot 24 tekens) en dezelfde meldingen. Een naam die niet verandert, wordt niet opnieuw verstuurd.
+- Hernoemen volgt voor lijstjes en takenlijsten dezelfde regels (1 tot 24 tekens). Een naam die niet verandert, wordt niet opnieuw verstuurd.
 
 ## [1.6.0] — 2026-12-07
 

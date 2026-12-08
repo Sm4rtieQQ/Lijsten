@@ -97,6 +97,16 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
     expect(L.renameList(id, "x".repeat(24)).ok).toBe(true);
   });
 
+  it("renameList: een oude titel van meer dan 24 tekens mag worden ingekort of gecorrigeerd, niet verlengd", () => {
+    const id = L.createNewList("x".repeat(24));
+    L.lists.value = L.lists.value.map((l) => ({ ...l, title: "y".repeat(40) }));
+    expect(L.renameList(id, "z".repeat(30)).ok).toBe(true);
+    expect(L.renameList(id, "z".repeat(31))).toEqual({
+      ok: false,
+      error: LIST_TITLE_TOO_LONG,
+    });
+  });
+
   it("renameList: dezelfde titel stuurt geen list.update", () => {
     const id = L.createNewList("Oud");
     expect(L.renameList(id, " Oud ")).toEqual({ ok: true, id });

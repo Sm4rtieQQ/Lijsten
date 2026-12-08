@@ -41,11 +41,19 @@ export const LIST_TITLE_MAX = MAX_TITLE_LENGTH;
 export const LIST_TITLE_REQUIRED = "Geef de lijst een naam.";
 export const LIST_TITLE_TOO_LONG = `De naam mag hooguit ${LIST_TITLE_MAX} tekens hebben.`;
 
-/** Getrimde titel van 1 tot en met 24 tekens. */
-export function normalizeListTitle(title: string): Normalized<string> {
+/**
+ * Getrimde titel van 1 tot en met 24 tekens. Heeft het lijstje al een oudere,
+ * langere titel (`current`, tot 60 tekens), dan mag een hernoeming daar niet
+ * langer dan uitkomen: een typefout herstellen of inkorten blijft kunnen.
+ */
+export function normalizeListTitle(
+  title: string,
+  current?: string,
+): Normalized<string> {
   const value = title.trim();
   if (!value) return { ok: false, error: LIST_TITLE_REQUIRED };
-  if (charLength(value) > LIST_TITLE_MAX) {
+  const max = Math.max(LIST_TITLE_MAX, current ? charLength(current) : 0);
+  if (charLength(value) > max) {
     return { ok: false, error: LIST_TITLE_TOO_LONG };
   }
   return { ok: true, value };
