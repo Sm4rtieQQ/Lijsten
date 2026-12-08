@@ -266,9 +266,10 @@ verleden dagen en het gedrag van de zwevende kopie onder een echte vinger.
 
 **Automatisch (map `06-weergave`, ingelogd):** Donker kiezen onder `Account en acties` →
 `Weergave` (de emulator staat op licht), het overzicht en een takenlijst in het donker,
-koude start (de keuze blijft staan), en terug naar Systeem (zonder screenshot van het menu: dat toont het e-mailadres). Maestro meet geen kleuren: de keuze
-wordt gecontroleerd via `aria-checked`, de kleuren beoordeel je op de screenshots. Flow:
-`theme-dark`.
+koude start (de keuze blijft staan), en terug naar Systeem. Maestro meet geen kleuren: de keuze
+wordt door `run.sh` gecontroleerd via `aria-checked` in de UI-boom (de dump blijft in de shell: het
+menu toont het e-mailadres, dus nooit een screenshot of rapportdump met het menu open); de kleuren
+beoordeel je op de screenshots. Flows: `theme-dark`, `theme-dark-view`, `theme-dark-reset`.
 **Handmatig:** echt systeemthema van het toestel (Systeem volgt het mee, ook als je het
 tijdens het gebruik wisselt), en of de statusbalk en navigatiebalk bij donker passen.
 

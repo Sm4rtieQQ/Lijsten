@@ -271,6 +271,28 @@ node_bounds() { # $1 = label, $2 = index
   return 1
 }
 
+# Staat de optie met dit label (Licht, Donker, Systeem) van het thema aangevinkt
+# (aria-checked)? De dump blijft in deze shell: het menu toont het e-mailadres
+# van het testaccount. De log krijgt alleen de attributen van de drie opties.
+radio_checked() { # $1 = label
+  local _ xml
+  for _ in 1 2 3; do
+    if adb shell uiautomator dump /sdcard/e2e-boom.xml > /dev/null 2>&1; then
+      xml="$(adb exec-out cat /sdcard/e2e-boom.xml)"
+      adb shell rm -f /sdcard/e2e-boom.xml
+      if grep -qE "text=\"$1\"" <<< "$xml"; then
+        grep -oE "text=\"(Licht|Donker|Systeem)\"[^>]*" <<< "$xml" |
+          sed -E 's/^text="([^"]*)".* (checkable="[a-z]*") (checked="[a-z]*").*/radio \1: \2 \3/' >&2
+        grep -qE "text=\"$1\"[^>]*checked=\"true\"" <<< "$xml"
+        return
+      fi
+    fi
+    sleep 2
+  done
+  echo "::warning::Optie \"$1\" niet gevonden in de UI-boom." >&2
+  return 1
+}
+
 # CSS-pixels naar schermpixels.
 px() { echo $(($1 * DENSITY / 160)); }
 
@@ -488,7 +510,12 @@ if [ "$HAS_LOGIN" = true ]; then
     # Weergave (§6) staat na de notch-flows en vóór forgot-open (dat uitlogt): de
     # voorkeur Donker blijft op het toestel staan als de flow halverwege mislukt,
     # en daarna loopt geen flow die op licht rekent. De flow zet zelf terug naar Systeem.
-    run_flow 06-weergave theme-dark -e "TASK_LIST=$TASK_LIST"
+    run_flow 06-weergave theme-dark
+    check "06-weergave / Donker aangevinkt" radio_checked Donker
+    run_flow 06-weergave theme-dark-view -e "TASK_LIST=$TASK_LIST"
+    check "06-weergave / Donker aangevinkt na koude start" radio_checked Donker
+    run_flow 06-weergave theme-dark-reset
+    check "06-weergave / Systeem aangevinkt" radio_checked Systeem
 
     if [ "${RESET_MAIL:-false}" = "true" ]; then
       run_flow 02-deeplink forgot-open
