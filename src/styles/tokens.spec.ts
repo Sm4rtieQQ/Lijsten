@@ -76,6 +76,7 @@ describe("tokens.css", () => {
     ["--color-accent", "#e66d35"],
     ["--color-accent-dark", "#ce5925"],
     ["--color-accent-soft", "#f9dfd0"],
+    ["--color-on-accent", "#fff"],
     ["--radius-md", "12px"],
     ["--radius-xl", "20px"],
     ["--text-base", "16px"],
@@ -89,6 +90,66 @@ describe("tokens.css", () => {
     expect(tokensCss).toContain("@keyframes fade {");
     expect(tokensCss).toContain("--animate-spin-fast: spin ");
     expect(tokensCss).toContain("@keyframes spin {");
+  });
+});
+
+/** De inhoud van het eerste blok `<selector> {` … `}` (zonder geneste blokken). */
+function block(css: string, selector: string): string {
+  const start = css.indexOf(`${selector} {`);
+  if (start === -1) return "";
+  const end = css.indexOf("}", start);
+  return css.slice(start + selector.length + 2, end);
+}
+
+/** Namen van de custom properties met een prefix in een blok. */
+function names(css: string, prefix: string): string[] {
+  return [...css.matchAll(new RegExp(`(${prefix}[a-z0-9-]+):`, "g"))].map(
+    (match) => match[1] ?? "",
+  );
+}
+
+describe("donker thema (LST-0053)", () => {
+  const lightTheme = block(tokensCss, "@theme");
+  const dark = block(tokensCss, ':root[data-theme="dark"]');
+
+  it("staat in de themalaag, met color-scheme dark", () => {
+    expect(tokensCss).toMatch(
+      /@layer theme\s*\{[^@]*:root\[data-theme="dark"\]/,
+    );
+    expect(dark).toMatch(/color-scheme:\s*dark;/);
+  });
+
+  it("het lichte thema zet color-scheme light (een donker toestel wint niet)", () => {
+    expect(block(tokensCss, ":root")).toMatch(/color-scheme:\s*light;/);
+  });
+
+  it("elk kleurtoken heeft een donkere waarde, en er komt er geen bij", () => {
+    const light = names(lightTheme, "--color-").sort();
+    expect(light.length).toBeGreaterThan(30);
+    expect(names(dark, "--color-").sort()).toEqual(light);
+  });
+
+  it("elke schaduw heeft een donkere waarde", () => {
+    expect(names(dark, "--shadow-").sort()).toEqual(
+      names(lightTheme, "--shadow-").sort(),
+    );
+  });
+
+  it.each([
+    ["--color-paper", "#1b1815"],
+    ["--color-surface", "#25211d"],
+    ["--color-ink", "#f3ece2"],
+    ["--color-muted", "#a69b8e"],
+    ["--color-line", "#3a332c"],
+    ["--color-accent", "#f0804a"],
+    ["--color-accent-soft", "#40271a"],
+    ["--color-on-accent", "#1b1815"],
+  ])("%s is donker %s", (name, value) => {
+    expect(token(dark, name)).toBe(value);
+  });
+
+  it("een kleur in het donkere blok is een waarde, geen verwijzing naar een ander token", () => {
+    expect(dark).not.toMatch(/--color-[a-z0-9-]+:\s*var\(/);
   });
 });
 
