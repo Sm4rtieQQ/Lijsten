@@ -175,3 +175,46 @@ describe("alle meldingen eindigen op een punt", () => {
     }
   });
 });
+
+describe("foutteksten — randgevallen (LST-0062)", () => {
+  it.each([
+    ["een JWT die verlopen is", { message: "JWT expired" }],
+    [
+      "een token die verlopen is",
+      { message: "Token has expired or is invalid" },
+    ],
+  ])("auth-laag: %s krijgt de verlopen-tekst", (_name, err) => {
+    expect(toAuthErrorMessage(err)).toBe("Deze link is ongeldig of verlopen.");
+  });
+
+  it.each([
+    [
+      "42501 met een RLS-tekst",
+      { code: "42501", message: "new row violates row-level security policy" },
+      ACCESS_DENIED,
+    ],
+    [
+      "22P02 (ongeldige uuid)",
+      {
+        code: "22P02",
+        message: 'invalid input syntax for type uuid: "x"',
+      },
+      SYNC_GENERIC_ERROR,
+    ],
+  ])("sync-laag: %s", (_name, err, expected) => {
+    expect(toUserFacingError(err)).toBe(expected);
+  });
+
+  // S5 (docs/research/06-repo-review.md): zodra de regels op code en
+  // woordgrens matchen, moeten deze twee rijen slagen; `it.fails` schakelt dan
+  // om en meldt dat de markering weg kan.
+  it.fails("sync-laag: 42501 alleen als code geeft de toegangstekst", () => {
+    expect(toUserFacingError({ code: "42501" })).toBe(ACCESS_DENIED);
+  });
+
+  it.fails("sync-laag: 'urls' in een melding is geen RLS-fout", () => {
+    expect(toUserFacingError({ message: "Invalid redirect urls" })).toBe(
+      SYNC_GENERIC_ERROR,
+    );
+  });
+});

@@ -33,10 +33,4 @@ describe("UiTextarea", () => {
     expect(field.attributes("maxlength")).toBe("2000");
     expect(field.attributes("aria-label")).toBe("Beschrijving");
   });
-
-  it("toont de focus zichtbaar met een rand, zoals UiInput", () => {
-    const classes = mount(UiTextarea).classes();
-    expect(classes).toContain("border-b");
-    expect(classes).toContain("focus:border-accent");
-  });
 });

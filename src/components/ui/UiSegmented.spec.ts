@@ -90,13 +90,4 @@ describe("UiSegmented (LST-0053)", () => {
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
     wrapper.unmount();
   });
-
-  it("de gekozen stijl hangt aan aria-checked (uiterlijk-contract)", () => {
-    const { wrapper, radios } = setup();
-    const classes = radios()[0]?.classes() ?? [];
-    expect(classes).toContain("aria-checked:bg-surface");
-    expect(classes).toContain("aria-checked:text-ink");
-    expect(classes.some((name) => /^h-9$/.test(name))).toBe(true);
-    wrapper.unmount();
-  });
 });

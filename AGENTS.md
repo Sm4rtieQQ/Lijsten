@@ -156,7 +156,7 @@ Lijsten/
 │       ├── authLog.ts          # Ring buffer van auth-events (diagnose onverwacht uitloggen, §7.1)
 │       ├── sync.ts             # Offline-first sync logica
 │       ├── errorMessages.ts    # Fout -> leesbare NL-tekst (§7.5)
-│       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts; `rejectNonUuidIds` weigert niet-UUID-ids met `22P02`)
+│       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts; weigert standaard niet-UUID-ids met `22P02`, ook in updates en filters; `allowNonUuidIds` zet dat uit)
 │       ├── theme.ts            # Weergave: voorkeur Licht/Donker/Systeem → thema, key, theme-color (§8.20)
 │       └── utils.ts
 ├── dist/               # Build output (Vite) — NIET handmatig bewerken
