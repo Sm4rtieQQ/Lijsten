@@ -29,7 +29,7 @@
   --color-negative-soft: #f6dddd;
   /* Knoppen (GitHub-issue #15): tekst op de accentkleur, de hoverrand van
      de accountknop, de iconen op een item en de uitgeschakelde tekstknop. */
-  --color-white: #fff;
+  --color-on-accent: #fff;
   --color-accent-line: #e7b69d;
   --color-icon: #aa9e91;
   --color-disabled: #c6bdb3;

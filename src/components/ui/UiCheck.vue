@@ -16,7 +16,7 @@ defineProps<{
 <template>
   <button
     type="button"
-    class="relative grid size-5 flex-none place-items-center rounded-sm border-[1.6px] border-check-line p-0 text-white transition-all duration-180 ease-[ease] after:absolute after:-inset-3 after:content-[''] data-checked:border-accent data-checked:bg-accent [&_svg]:w-3 [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[2.4] [&_svg]:opacity-0 [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] data-checked:[&_svg]:opacity-100"
+    class="relative grid size-5 flex-none place-items-center rounded-sm border-[1.6px] border-check-line p-0 text-on-accent transition-all duration-180 ease-[ease] after:absolute after:-inset-3 after:content-[''] data-checked:border-accent data-checked:bg-accent [&_svg]:w-3 [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[2.4] [&_svg]:opacity-0 [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] data-checked:[&_svg]:opacity-100"
     :aria-label="label"
     :data-checked="checked || undefined"
   >

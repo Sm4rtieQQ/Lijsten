@@ -42,7 +42,7 @@ const slots = useSlots();
 
 const variants: Record<Variant, string> = {
   primary:
-    "flex justify-center gap-[10px] rounded-md bg-accent p-[14px] font-bold text-white hover:bg-accent-dark",
+    "flex justify-center gap-[10px] rounded-md bg-accent p-[14px] font-bold text-on-accent hover:bg-accent-dark",
   secondary:
     "min-h-touch rounded-md border border-line p-[11px] font-bold text-accent enabled:hover:border-accent enabled:hover:bg-accent-soft disabled:cursor-default disabled:opacity-60",
   text: "font-bold text-accent hover:text-accent-dark disabled:cursor-default disabled:text-disabled",
@@ -52,7 +52,7 @@ const variants: Record<Variant, string> = {
   outline:
     "min-h-touch rounded-md border border-line px-[18px] py-[10px] text-sm font-bold text-ink hover:border-accent hover:bg-accent-soft",
   danger:
-    "min-h-touch rounded-md border border-transparent bg-accent px-[18px] py-[10px] text-sm font-bold text-white hover:bg-accent-dark",
+    "min-h-touch rounded-md border border-transparent bg-accent px-[18px] py-[10px] text-sm font-bold text-on-accent hover:bg-accent-dark",
 };
 
 const sizes: Record<Size, string> = {
@@ -65,7 +65,7 @@ const textWithIcon = "inline-flex items-center gap-1.5 py-1";
 
 /** Gewapend (§8.6): oranje met witte tekst, ook bij hover. */
 const armedLook =
-  "transition-[background-color,color,opacity,padding] duration-180 ease-[ease] aria-pressed:rounded-md aria-pressed:bg-accent aria-pressed:px-2 aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white";
+  "transition-[background-color,color,opacity,padding] duration-180 ease-[ease] aria-pressed:rounded-md aria-pressed:bg-accent aria-pressed:px-2 aria-pressed:text-on-accent aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-on-accent";
 
 const classes = computed(() => [
   "[&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]",

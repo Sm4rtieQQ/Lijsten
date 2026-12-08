@@ -188,7 +188,7 @@ const menu = {
   email: "overflow-hidden px-2 pt-[2px] pb-1 text-xs text-ellipsis text-muted",
   note: "mx-2 mt-1 text-xs leading-[1.4] text-accent-dark",
   logout:
-    "text-xs text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white",
+    "text-xs text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-on-accent aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-on-accent",
 } as const;
 
 // --- Slepen (lijsten herschikken, §8.15): pointer-events + zwevende kopie ---

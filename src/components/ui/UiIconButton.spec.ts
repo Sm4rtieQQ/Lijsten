@@ -31,7 +31,7 @@ describe("UiIconButton", () => {
     });
     const classes = wrapper.classes();
     expect(classes).toContain("aria-pressed:bg-accent");
-    expect(classes).toContain("aria-pressed:text-white");
+    expect(classes).toContain("aria-pressed:text-on-accent");
     // Een verborgen (reveal) knop wordt zichtbaar zodra hij gewapend is.
     const revealed = mount(UiIconButton, {
       props: { label: "x", variant: "ghost", armed: true, reveal: true },
