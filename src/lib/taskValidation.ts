@@ -4,6 +4,8 @@
  * operatie nooit weigert (een weigering zou na drie keer geparkeerd worden).
  */
 
+import { MAX_TITLE_LENGTH } from "./titleSize";
+
 export const TASK_NAME_MAX = 160;
 export const TASK_DESCRIPTION_MAX = 2000;
 
@@ -29,17 +31,22 @@ export function normalizeTaskName(name: string): Normalized<string> {
   return { ok: true, value };
 }
 
-/** Titel van een takenlijst: dezelfde grens als `lists.title` (LST-0050). */
-export const TODO_LIST_TITLE_MAX = 60;
-export const TODO_LIST_TITLE_REQUIRED = "Geef de takenlijst een naam.";
-export const TODO_LIST_TITLE_TOO_LONG = `De naam mag hooguit ${TODO_LIST_TITLE_MAX} tekens hebben.`;
+/**
+ * Titel van een lijstje én van een takenlijst (LST-0060): één normalizer,
+ * dezelfde grens als de `maxlength` van het veld (24, `MAX_TITLE_LENGTH`) en
+ * dezelfde meldingen. De database-check blijft 60 (`lists.title`), zodat oude
+ * langere titels en oudere app-versies blijven werken.
+ */
+export const LIST_TITLE_MAX = MAX_TITLE_LENGTH;
+export const LIST_TITLE_REQUIRED = "Geef de lijst een naam.";
+export const LIST_TITLE_TOO_LONG = `De naam mag hooguit ${LIST_TITLE_MAX} tekens hebben.`;
 
-/** Getrimde titel van een takenlijst, 1 tot en met 60 tekens (`todo_lists`). */
-export function normalizeTodoListTitle(title: string): Normalized<string> {
+/** Getrimde titel van 1 tot en met 24 tekens. */
+export function normalizeListTitle(title: string): Normalized<string> {
   const value = title.trim();
-  if (!value) return { ok: false, error: TODO_LIST_TITLE_REQUIRED };
-  if (charLength(value) > TODO_LIST_TITLE_MAX) {
-    return { ok: false, error: TODO_LIST_TITLE_TOO_LONG };
+  if (!value) return { ok: false, error: LIST_TITLE_REQUIRED };
+  if (charLength(value) > LIST_TITLE_MAX) {
+    return { ok: false, error: LIST_TITLE_TOO_LONG };
   }
   return { ok: true, value };
 }

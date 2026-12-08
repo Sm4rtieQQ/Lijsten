@@ -353,6 +353,7 @@ describe("HomeView — de koppeling onder het overzicht (LST-0052, §8.8)", () =
     restore();
     L.setActiveSection("lists");
     L.lists.value = [];
+    L.listsKnown.value = false;
     TODO.todoLists.value = [];
     AUTH.user.value = null;
     TODO.todoListsKnown.value = false;
@@ -397,9 +398,39 @@ describe("HomeView — de koppeling onder het overzicht (LST-0052, §8.8)", () =
   });
 
   it("zonder kaarten is alleen de knop van de lege staat er, geen tweede koppeling", () => {
+    L.listsKnown.value = true;
     wrapper = mount(HomeView, { attachTo: document.body });
     expect(wrapper.findAll('[data-testid="new-list"]')).toHaveLength(0);
     expect(wrapper.text()).toContain("Maak een lijstje");
     expect(wrapper.text()).toContain("Maak een takenlijst");
+  });
+});
+
+describe("HomeView — lijstjes laden (LST-0060)", () => {
+  const L = useLists();
+  let wrapper: VueWrapper | undefined;
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    L.lists.value = [];
+    L.listsKnown.value = false;
+  });
+
+  it("leeg apparaat vóór de eerste sync: geen lege staat, wel 'Lijstjes ophalen…'", () => {
+    L.listsKnown.value = false;
+    wrapper = mount(HomeView);
+    const panel = wrapper.get("#section-panel-lists");
+    expect(panel.text()).not.toContain("Nog geen lijstjes");
+    expect(panel.get('[data-testid="lists-loading"]').text()).toBe(
+      "Lijstjes ophalen…",
+    );
+  });
+
+  it("leeg en bekend: de lege staat, zonder laadtekst", () => {
+    L.listsKnown.value = true;
+    wrapper = mount(HomeView);
+    const panel = wrapper.get("#section-panel-lists");
+    expect(panel.text()).toContain("Nog geen lijstjes");
+    expect(panel.find('[data-testid="lists-loading"]').exists()).toBe(false);
   });
 });

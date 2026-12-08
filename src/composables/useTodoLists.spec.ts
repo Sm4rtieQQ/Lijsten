@@ -42,8 +42,8 @@ import {
   saveTodoLists,
 } from "../lib/storage";
 import {
-  TODO_LIST_TITLE_REQUIRED,
-  TODO_LIST_TITLE_TOO_LONG,
+  LIST_TITLE_REQUIRED,
+  LIST_TITLE_TOO_LONG,
 } from "../lib/taskValidation";
 import { useTasks } from "./useTasks";
 import { useTodoLists } from "./useTodoLists";
@@ -162,13 +162,13 @@ describe("useTodoLists — aanmaken en hernoemen", () => {
   it("weigert een lege of te lange titel (zoals todo_lists in tasks.sql)", () => {
     expect(L.createTodoList("  ")).toEqual({
       ok: false,
-      error: TODO_LIST_TITLE_REQUIRED,
+      error: LIST_TITLE_REQUIRED,
     });
-    expect(L.createTodoList("x".repeat(61))).toEqual({
+    expect(L.createTodoList("x".repeat(25))).toEqual({
       ok: false,
-      error: TODO_LIST_TITLE_TOO_LONG,
+      error: LIST_TITLE_TOO_LONG,
     });
-    expect(L.createTodoList("x".repeat(60)).ok).toBe(true);
+    expect(L.createTodoList("x".repeat(24)).ok).toBe(true);
     expect(opTypes()).toEqual(["todo_list.create"]);
   });
 
@@ -193,7 +193,7 @@ describe("useTodoLists — aanmaken en hernoemen", () => {
     expect(L.renameTodoList("A", "A")).toEqual({ ok: true, id: "A" });
     expect(L.renameTodoList("A", "")).toEqual({
       ok: false,
-      error: TODO_LIST_TITLE_REQUIRED,
+      error: LIST_TITLE_REQUIRED,
     });
     expect(L.renameTodoList("X", "y")).toEqual({ ok: false, error: null });
     expect(opTypes()).toEqual([]);

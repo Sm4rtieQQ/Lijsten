@@ -28,6 +28,7 @@ import type { ThemePreference } from "../lib/theme";
 const { user, signOut } = useAuth();
 const {
   lists,
+  listsKnown,
   activeListId,
   activeSection,
   activeTodoListId,
@@ -370,13 +371,24 @@ const ghostStyle = computed(() =>
 
       <!-- Met kaarten staat de koppeling eronder (LST-0052); zonder kaarten is
            de knop van de lege staat de koppeling, dus geen tweede. -->
-      <OverviewEmpty
-        v-if="lists.length === 0"
-        title="Nog geen lijstjes"
-        text="Maak je eerste lijstje en houd alles heerlijk overzichtelijk."
-        action="Maak een lijstje"
-        @create="openNewListDialog"
-      />
+      <!-- Een leeg apparaat vóór de eerste sync weet nog niet of er lijstjes
+           zijn: dan geen lege staat die zich daarna vult (LST-0060). -->
+      <template v-if="lists.length === 0">
+        <OverviewEmpty
+          v-if="listsKnown"
+          title="Nog geen lijstjes"
+          text="Maak je eerste lijstje en houd alles heerlijk overzichtelijk."
+          action="Maak een lijstje"
+          @create="openNewListDialog"
+        />
+        <p
+          v-else
+          class="text-center text-sm text-muted"
+          data-testid="lists-loading"
+        >
+          Lijstjes ophalen…
+        </p>
+      </template>
       <OverviewCreateLink
         v-else
         data-testid="new-list"

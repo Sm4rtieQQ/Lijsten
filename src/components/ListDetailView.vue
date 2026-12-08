@@ -110,6 +110,7 @@ function clearCompletedItems(): void {
 function onBack(): boolean {
   if (!activeListId.value) return false;
   if (editingItemId.value) cancelEdit();
+  else if (armedId.value) disarm();
   else goBack();
   return true;
 }
@@ -152,14 +153,11 @@ function goBack(): void {
 }
 
 function onTitleChange(): void {
-  const title = titleDraft.value.trim();
   const id = activeListId.value;
   if (!id) return;
-  if (title) {
-    renameList(id, title);
-  } else {
-    titleDraft.value = list.value?.title ?? "";
-  }
+  // Leeg of ongeldig: terug naar de oude titel (zoals een takenlijst).
+  const result = renameList(id, titleDraft.value);
+  if (!result.ok) titleDraft.value = list.value?.title ?? "";
 }
 
 function onAddItem(): void {
@@ -186,9 +184,10 @@ function startEdit(item: ListItem): void {
 function commitEdit(itemId: string): void {
   if (editingItemId.value !== itemId) return;
   editingItemId.value = null;
+  // Leeg gemaakt: de oude tekst blijft staan. Verwijderen doet alleen de
+  // prullenbak (twee-staps knop, §8.6).
   const text = editingText.value.trim();
   if (text) renameItem(itemId, text);
-  else deleteItem(itemId);
 }
 
 function cancelEdit(): void {

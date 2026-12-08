@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan Lijstjes, nieuwste bovenaan.
 Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
+## [Unreleased]
+
+### Lijstjes
+
+- Een item leegmaken en bevestigen verwijdert het niet meer: de oude tekst blijft staan. Verwijderen doe je met de prullenbak.
+- Op een leeg toestel staat er `Lijstjes ophalen…` tot je lijstjes binnen zijn, in plaats van `Nog geen lijstjes`.
+- De Android-terugknop heft eerst een gewapende verwijderknop op, daarna ga je terug naar het overzicht.
+- Lijstjes en takenlijsten hebben dezelfde regels voor de naam (1 tot 24 tekens) en dezelfde meldingen. Een naam die niet verandert, wordt niet opnieuw verstuurd.
+
 ## [1.6.0] — 2026-12-07
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)

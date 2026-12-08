@@ -115,6 +115,52 @@ describe("ListDetailView — item bewerken", () => {
     await flushPromises();
     expect(document.activeElement).toBe(wrapper.get(EDIT_INPUT).element);
   });
+
+  it("een leeggemaakte tekst bewaart de oude tekst in plaats van het item te verwijderen (LST-0060)", async () => {
+    seed([item("Melk", false)]);
+    wrapper = mount(ListDetailView, { attachTo: document.body });
+    for (const commit of ["blur", "enter"] as const) {
+      await wrapper.get('button[aria-label="Item aanpassen"]').trigger("click");
+      await flushPromises();
+      const input = wrapper.get(EDIT_INPUT);
+      (input.element as HTMLInputElement).value = "   ";
+      await input.trigger("input");
+      if (commit === "blur") await input.trigger("blur");
+      else await input.trigger("keydown", { key: "Enter" });
+      await flushPromises();
+      expect(wrapper.find(EDIT_INPUT).exists()).toBe(false);
+      expect(wrapper.text()).toContain("Melk");
+      expect(lists.value[0]?.items).toHaveLength(1);
+    }
+  });
+});
+
+describe("ListDetailView — terugknop en gewapend verwijderen (LST-0060)", () => {
+  let wrapper: VueWrapper | undefined;
+  afterEach(() => {
+    wrapper?.unmount();
+    lists.value = [];
+    setActiveList(null);
+  });
+
+  it("Android-terug ontwapent eerst een gewapende prullenbak, daarna pas naar het overzicht", async () => {
+    seed([item("Melk", false)]);
+    wrapper = mount(ListDetailView, { attachTo: document.body });
+    const trash = () => wrapper!.get('button[aria-label*="verwijderen"]');
+    await trash().trigger("click");
+    expect(trash().attributes("aria-label")).toBe(
+      "Bevestigen: item verwijderen",
+    );
+
+    expect(handleBack()).toBe(true);
+    await flushPromises();
+    expect(trash().attributes("aria-label")).toBe("Item verwijderen");
+    expect(activeListId.value).not.toBeNull();
+    expect(lists.value[0]?.items).toHaveLength(1);
+
+    expect(handleBack()).toBe(true);
+    expect(activeListId.value).toBeNull();
+  });
 });
 
 describe("ListDetailView — titel", () => {

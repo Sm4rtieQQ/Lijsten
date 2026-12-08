@@ -21,8 +21,10 @@ import {
   type List,
   type ListItem,
 } from "../types/app";
+import { normalizeListTitle } from "../lib/taskValidation";
 import { reorderedBy } from "../lib/utils";
 import { todoLists, todoListsKnown } from "./todoListState";
+import type { TaskResult } from "./useTasks";
 import { markDirty, registerPuller, syncWithServer } from "./useSync";
 
 /**
@@ -43,6 +45,12 @@ const activeListId: Ref<string | null> = ref(null);
 const activeSection: Ref<Section> = ref("lists");
 /** De open takenlijst (LST-0051); alleen bij de sectie Taken. */
 const activeTodoListId: Ref<string | null> = ref(null);
+/**
+ * Zijn de lijstjes van deze gebruiker op dit apparaat bekend: er is een
+ * cache, een pull is gelukt of er is lokaal een lijstje gemaakt? Een leeg
+ * apparaat vóór de eerste sync weet nog niet of er lijstjes zijn (LST-0060).
+ */
+const listsKnown: Ref<boolean> = ref(false);
 const hydrateToken: Ref<number> = ref(0);
 /** De gebruiker van wie de state nu geladen is; `null` = niemand (geen mutaties). */
 let boundUser: string | null = null;
@@ -64,7 +72,9 @@ function enqueue(op: OutboxOpPayload): void {
 }
 
 function persistLists(): void {
-  if (boundUser) saveLists(boundUser, lists.value, browserStorage);
+  if (!boundUser) return;
+  saveLists(boundUser, lists.value, browserStorage);
+  listsKnown.value = true;
 }
 
 /** Vervangt de items van één lijst (immutable, voor reactiviteit). */
@@ -107,6 +117,7 @@ async function hydrate(userId: string): Promise<void> {
 
   const cached = loadLists(userId, browserStorage);
   lists.value = cached ?? [];
+  listsKnown.value = cached !== null;
   const view = loadView(userId, browserStorage);
   activeSection.value = view.section;
   activeListId.value = view.listId;
@@ -137,7 +148,11 @@ function refreshData(): Promise<void> {
  */
 async function pullFromServer(): Promise<string | null> {
   const user = boundUser;
-  if (!user || !supabase) return null;
+  if (!user) return null;
+  if (!supabase) {
+    listsKnown.value = true; // zonder server komt er niets meer binnen
+    return null;
+  }
   const token = hydrateToken.value;
   if (loadQueue(user, browserStorage).length > 0) return null;
   const mutationsBefore = mutationCount;
@@ -152,6 +167,7 @@ async function pullFromServer(): Promise<string | null> {
     return null; // lokale state blijft leidend; de volgende sync haalt in
   }
   lists.value = data;
+  listsKnown.value = true;
   saveLists(user, data, browserStorage);
   // Op een ander apparaat verwijderd → terug naar het overzicht.
   ensureActiveListExists();
@@ -173,6 +189,7 @@ function reset(options: { keepStoredData?: boolean } = {}): void {
   boundUser = null;
   hydrateToken.value += 1;
   lists.value = [];
+  listsKnown.value = false;
   activeListId.value = null;
   activeTodoListId.value = null;
   activeSection.value = "lists";
@@ -199,14 +216,19 @@ function createNewList(title: string): string {
   return list.id;
 }
 
-function renameList(listId: string, title: string): void {
-  const clean = title.trim();
-  if (!boundUser || !clean) return;
+/** Hernoemt een lijstje; dezelfde titel stuurt niets (zoals een takenlijst). */
+function renameList(listId: string, title: string): TaskResult {
+  const current = findList(listId);
+  if (!boundUser || !current) return { ok: false, error: null };
+  const clean = normalizeListTitle(title);
+  if (!clean.ok) return clean;
+  if (clean.value === current.title) return { ok: true, id: listId };
   lists.value = lists.value.map((list) =>
-    list.id === listId ? { ...list, title: clean } : list,
+    list.id === listId ? { ...list, title: clean.value } : list,
   );
   persistLists();
-  enqueue({ type: "list.update", listId, title: clean });
+  enqueue({ type: "list.update", listId, title: clean.value });
+  return { ok: true, id: listId };
 }
 
 function deleteList(listId: string): void {
@@ -364,6 +386,7 @@ function saveCurrentView(): void {
 export function useLists() {
   return {
     lists,
+    listsKnown,
     activeListId,
     activeSection,
     activeTodoListId,

@@ -29,6 +29,10 @@ vi.mock("./useSync", () => ({
 
 import { createOutboxEntry } from "../lib/outbox";
 import {
+  LIST_TITLE_REQUIRED,
+  LIST_TITLE_TOO_LONG,
+} from "../lib/taskValidation";
+import {
   loadLists,
   loadQueue,
   loadView,
@@ -73,12 +77,38 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
     expect(mockMarkDirty).toHaveBeenCalled();
   });
 
-  it("renameList: trimt en negeert een lege titel", () => {
+  it("renameList: trimt en weigert een lege titel met dezelfde melding als takenlijsten", () => {
     const id = L.createNewList("Oud");
-    L.renameList(id, "  Nieuw  ");
-    L.renameList(id, "   ");
+    expect(L.renameList(id, "  Nieuw  ")).toEqual({ ok: true, id });
+    expect(L.renameList(id, "   ")).toEqual({
+      ok: false,
+      error: LIST_TITLE_REQUIRED,
+    });
     expect(L.lists.value[0]?.title).toBe("Nieuw");
     expect(opTypes()).toEqual(["list.create", "list.update"]);
+  });
+
+  it("renameList: een titel van meer dan 24 tekens wordt geweigerd", () => {
+    const id = L.createNewList("Oud");
+    expect(L.renameList(id, "x".repeat(25))).toEqual({
+      ok: false,
+      error: LIST_TITLE_TOO_LONG,
+    });
+    expect(L.renameList(id, "x".repeat(24)).ok).toBe(true);
+  });
+
+  it("renameList: dezelfde titel stuurt geen list.update", () => {
+    const id = L.createNewList("Oud");
+    expect(L.renameList(id, " Oud ")).toEqual({ ok: true, id });
+    expect(opTypes()).toEqual(["list.create"]);
+  });
+
+  it("listsKnown: pas waar na een cache, een pull of een eigen lijst", async () => {
+    expect(L.listsKnown.value).toBe(false);
+    L.createNewList("Eerste");
+    expect(L.listsKnown.value).toBe(true);
+    L.reset();
+    expect(L.listsKnown.value).toBe(false);
   });
 
   it("addItem: nieuwste bovenaan, één lager dan de bovenste; geen herschikking (§7.3)", () => {
