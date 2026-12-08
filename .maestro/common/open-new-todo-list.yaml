@@ -1,0 +1,16 @@
+# Open de dialoog 'Nieuwe takenlijst' op het Taken-overzicht: met kaarten via de
+# koppeling onder de laatste kaart, zonder kaarten via de knop van de lege staat.
+appId: com.lijstjes.app.debug
+---
+- runFlow:
+    when:
+      visible: "Maak een takenlijst"
+    commands:
+      - tapOn: "Maak een takenlijst"
+- runFlow:
+    when:
+      notVisible: "Maak een takenlijst"
+    commands:
+      - scrollUntilVisible:
+          element: "\\+ Nieuwe takenlijst"
+      - tapOn: "\\+ Nieuwe takenlijst"

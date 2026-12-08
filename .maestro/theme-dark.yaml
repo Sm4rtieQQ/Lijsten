@@ -1,0 +1,54 @@
+# device-tests.md §6 "Weergave" (LST-0053): Donker kiezen in het accountmenu
+# (de emulator staat op licht), de keuze blijft na een koude start, en het
+# overzicht en een takenlijst in het donker. Op het eind weer Systeem. Maestro
+# kan kleuren niet meten: de keuze controleren we via aria-checked, de kleuren
+# beoordeelt het screenshot (map 06-weergave).
+appId: com.lijstjes.app.debug
+name: "§6 Weergave donker"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Mijn lijstjes|Mijn taken"
+    timeout: 30000
+- runFlow: common/to-tasks.yaml
+- tapOn: "Account en acties"
+- assertVisible: "Donker"
+- takeScreenshot: weergave-01-menu-licht
+- tapOn: "Donker"
+- assertVisible:
+    text: "Donker"
+    checked: true
+- takeScreenshot: weergave-02-menu-donker
+- tapOn: "Account en acties"
+- takeScreenshot: weergave-03-overzicht-donker
+- tapOn: "Takenlijst ${TASK_LIST} openen"
+- extendedWaitUntil:
+    visible: "Alle taken"
+    timeout: 10000
+- takeScreenshot: weergave-04-takenlijst-donker
+- tapOn: "Alle taken"
+- extendedWaitUntil:
+    visible: "Mijn taken"
+    timeout: 10000
+
+# Koude start: de keuze is per toestel bewaard en geldt vóór de eerste paint.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Mijn lijstjes|Mijn taken"
+    timeout: 30000
+- takeScreenshot: weergave-05-koude-start-donker
+- tapOn: "Account en acties"
+- assertVisible:
+    text: "Donker"
+    checked: true
+- takeScreenshot: weergave-06-menu-na-koude-start
+
+# Terug naar Systeem, zodat de flows hierna weer op de emulator-stand lopen.
+- tapOn: "Systeem"
+- assertVisible:
+    text: "Systeem"
+    checked: true
+- takeScreenshot: weergave-07-systeem
+- tapOn: "Account en acties"

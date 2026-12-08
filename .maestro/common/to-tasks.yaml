@@ -1,0 +1,13 @@
+# Zet het overzicht op Taken als de app op Lijstjes staat (zie to-lists.yaml:
+# de app bewaart de laatste sectie). De sectieknop heeft dan het label
+# "Naar Mijn taken".
+appId: com.lijstjes.app.debug
+---
+- runFlow:
+    when:
+      visible: "Naar Mijn taken"
+    commands:
+      - tapOn: "Naar Mijn taken"
+      - extendedWaitUntil:
+          visible: "Mijn taken"
+          timeout: 10000

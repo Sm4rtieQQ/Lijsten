@@ -33,6 +33,8 @@ LIST_MAIN="$RUN_TAG"
 LIST_A="$RUN_TAG A"
 LIST_B="$RUN_TAG B"
 LIST_LONG="$RUN_TAG lang"
+# Takenlijst (tabel todo_lists) voor de flows tasks-basic, tasks-drag, theme-dark.
+TASK_LIST="$RUN_TAG taken"
 
 HAS_SUPABASE=false
 if [ "${SUPABASE_BUILT:-}" = "true" ] && [ -n "${VITE_SUPABASE_URL:-}" ] && [ -n "${VITE_SUPABASE_ANON_KEY:-}" ]; then
@@ -214,9 +216,18 @@ seed_long_list() { # $1 = titel
 # Verwijder lijsten van het testaccount via de REST-API (RLS beperkt dit tot
 # zijn eigen lijsten). $1 = PostgREST-filter op de titel.
 delete_lists() {
+  delete_rows lists "$1"
+}
+
+# Idem voor takenlijsten (tabel todo_lists; hun taken verdwijnen mee).
+delete_todo_lists() {
+  delete_rows todo_lists "$1"
+}
+
+delete_rows() { # $1 = tabel, $2 = PostgREST-filter op de titel
   mint_session || return 1
   curl -sS --fail -o /dev/null -X DELETE \
-    "$VITE_SUPABASE_URL/rest/v1/lists?title=$1" \
+    "$VITE_SUPABASE_URL/rest/v1/$1?title=$2" \
     -H "apikey: $VITE_SUPABASE_ANON_KEY" \
     -H "Authorization: Bearer $ACCESS_TOKEN"
 }
@@ -284,12 +295,13 @@ drag_list() { # $1 = titel die versleept wordt, $2 = titel van het doel
 }
 
 # Sleep item-handvat nr. $1 naar de hoogte van handvat nr. $2 (vanaf 0, van
-# boven). In een item is het handvat wel een eigen element.
-drag_item() { # $1 = index die versleept wordt, $2 = index van het doel
-  local b from to
-  b="$(node_bounds "Sleep item om te verplaatsen" "$1")" || return 1
+# boven). In een item is het handvat wel een eigen element. $3 = label van het
+# handvat (standaard dat van een item; een taak heeft een eigen label).
+drag_item() { # $1 = index die versleept wordt, $2 = index van het doel, $3 = label
+  local b from to label="${3:-Sleep item om te verplaatsen}"
+  b="$(node_bounds "$label" "$1")" || return 1
   read -r -a from <<< "$b"
-  b="$(node_bounds "Sleep item om te verplaatsen" "$2")" || return 1
+  b="$(node_bounds "$label" "$2")" || return 1
   read -r -a to <<< "$b"
   drag $(((from[0] + from[2]) / 2)) $(((from[1] + from[3]) / 2)) \
     $(((from[0] + from[2]) / 2)) $(((to[1] + to[3]) / 2))
@@ -307,8 +319,11 @@ finish() {
   local code=$?
   if [ "$HAS_LOGIN" = true ]; then
     delete_lists "like.$(urlencode "$RUN_TAG")*" || echo "::warning::Opruimen van de E2E-lijsten van deze run mislukte."
+    delete_todo_lists "like.$(urlencode "$RUN_TAG")*" || echo "::warning::Opruimen van de E2E-takenlijsten van deze run mislukte."
     delete_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
       echo "::warning::Opruimen van oude E2E-lijsten mislukte."
+    delete_todo_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
+      echo "::warning::Opruimen van oude E2E-takenlijsten mislukte."
   fi
   local i file tags leaked=false
   for i in "${!SECRETS[@]}"; do
@@ -444,6 +459,19 @@ if [ "$HAS_LOGIN" = true ]; then
       record "03-sync-slepen / item slepen" "**mislukt** (handvat niet gevonden)"
       FAILED=1
     fi
+
+    # Taken (§5): takenlijst maken, taken toevoegen, afvinken, verwijderen en een
+    # dag verder; dan Drie (nr. 2) boven Een (nr. 0) slepen. Weergave (§6):
+    # Donker kiezen, koude start, terug naar Systeem.
+    run_flow 05-taken tasks-basic -e "TASK_LIST=$TASK_LIST"
+    sleep 3
+    if drag_item 2 0 "Sleep taak om te verplaatsen"; then
+      run_flow 05-taken tasks-drag -e "TASK_LIST=$TASK_LIST"
+    else
+      record "05-taken / taak slepen" "**mislukt** (handvat niet gevonden)"
+      FAILED=1
+    fi
+    run_flow 06-weergave theme-dark -e "TASK_LIST=$TASK_LIST"
 
     if ! seed_long_list "$LIST_LONG"; then
       record "04-notch / lange lijst klaarzetten" "**mislukt** (API)"
