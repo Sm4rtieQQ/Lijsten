@@ -220,7 +220,7 @@ function createNewList(title: string): string {
 function renameList(listId: string, title: string): TaskResult {
   const current = findList(listId);
   if (!boundUser || !current) return { ok: false, error: null };
-  const clean = normalizeListTitle(title, current.title);
+  const clean = normalizeListTitle(title, "list", current.title);
   if (!clean.ok) return clean;
   if (clean.value === current.title) return { ok: true, id: listId };
   lists.value = lists.value.map((list) =>

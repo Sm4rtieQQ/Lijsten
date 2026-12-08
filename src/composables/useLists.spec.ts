@@ -77,7 +77,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
     expect(mockMarkDirty).toHaveBeenCalled();
   });
 
-  it("renameList: trimt en weigert een lege titel met dezelfde melding als takenlijsten", () => {
+  it("renameList: trimt en weigert een lege titel", () => {
     const id = L.createNewList("Oud");
     expect(L.renameList(id, "  Nieuw  ")).toEqual({ ok: true, id });
     expect(L.renameList(id, "   ")).toEqual({

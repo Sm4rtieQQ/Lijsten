@@ -34,11 +34,12 @@ export function normalizeTaskName(name: string): Normalized<string> {
 /**
  * Titel van een lijstje én van een takenlijst (LST-0060): één normalizer,
  * dezelfde grens als de `maxlength` van het veld (24, `MAX_TITLE_LENGTH`) en
- * dezelfde meldingen. De database-check blijft 60 (`lists.title`), zodat oude
+ * dezelfde lengtemelding (de melding voor een lege naam noemt het soort). De database-check blijft 60 (`lists.title`), zodat oude
  * langere titels en oudere app-versies blijven werken.
  */
 export const LIST_TITLE_MAX = MAX_TITLE_LENGTH;
-export const LIST_TITLE_REQUIRED = "Geef de lijst een naam.";
+export const LIST_TITLE_REQUIRED = "Geef het lijstje een naam.";
+export const TODO_LIST_TITLE_REQUIRED = "Geef de takenlijst een naam.";
 export const LIST_TITLE_TOO_LONG = `De naam mag hooguit ${LIST_TITLE_MAX} tekens hebben.`;
 
 /**
@@ -48,10 +49,16 @@ export const LIST_TITLE_TOO_LONG = `De naam mag hooguit ${LIST_TITLE_MAX} tekens
  */
 export function normalizeListTitle(
   title: string,
+  kind: "list" | "todo",
   current?: string,
 ): Normalized<string> {
   const value = title.trim();
-  if (!value) return { ok: false, error: LIST_TITLE_REQUIRED };
+  if (!value) {
+    return {
+      ok: false,
+      error: kind === "todo" ? TODO_LIST_TITLE_REQUIRED : LIST_TITLE_REQUIRED,
+    };
+  }
   const max = Math.max(LIST_TITLE_MAX, current ? charLength(current) : 0);
   if (charLength(value) > max) {
     return { ok: false, error: LIST_TITLE_TOO_LONG };
