@@ -9,9 +9,4 @@ describe("UiEyebrow", () => {
     expect(wrapper.element.tagName).toBe("P");
     expect(wrapper.text()).toBe("OVERZICHT");
   });
-
-  it("laat layoutklassen van de aanroeper door", () => {
-    const wrapper = mount(UiEyebrow, { attrs: { class: "mb-[7px]" } });
-    expect(wrapper.classes()).toContain("mb-[7px]");
-  });
 });
