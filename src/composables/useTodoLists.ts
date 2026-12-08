@@ -70,17 +70,12 @@ function persist(): void {
   todoListsKnown.value = true;
 }
 
-const DEFAULT_TODO_LIST_TITLE = "Nieuwe takenlijst";
-
 // --- Acties ---
 
-/**
- * Nieuwe takenlijst bovenaan; de titel wordt gevalideerd (1–60 tekens). Een
- * lege of witte naam wordt "Nieuwe takenlijst", zoals "Nieuw lijstje" (LST-0055).
- */
+/** Nieuwe takenlijst bovenaan; de titel wordt gevalideerd (1–60 tekens). */
 function createTodoList(title: string): TaskResult {
   if (!boundUser) return { ok: false, error: null };
-  const clean = normalizeTodoListTitle(title.trim() || DEFAULT_TODO_LIST_TITLE);
+  const clean = normalizeTodoListTitle(title);
   if (!clean.ok) return clean;
   const now = new Date().toISOString();
   const todoList: TodoList = {
