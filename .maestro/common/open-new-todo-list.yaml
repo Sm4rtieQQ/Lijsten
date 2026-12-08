@@ -1,16 +1,20 @@
-# Open de dialoog 'Nieuwe takenlijst' op het Taken-overzicht: met kaarten via de
+# Open de dialoog 'Nieuwe takenlijst' op het overzicht (LST-0052): met kaarten via de
 # koppeling onder de laatste kaart, zonder kaarten via de knop van de lege staat.
+# Volgorde is belangrijk: een `when` wordt pas bij zijn eigen stap geëvalueerd. Na
+# de knop van de lege staat staat de dialoog open en is de achtergrond inert, dus
+# "knop niet zichtbaar" zou dan alsnog de koppeling zoeken (en falen). Eerst de
+# tak voor kaarten: daarna is de knop van de lege staat sowieso niet zichtbaar.
 appId: com.lijstjes.app.debug
 ---
+- runFlow:
+    when:
+      notVisible: "Maak een takenlijst"
+    commands:
+      - scrollUntilVisible:
+          element: "\\+ Nieuwe takenlijst"
+      - tapOn: "\\+ Nieuwe takenlijst"
 - runFlow:
     when:
       visible: "Maak een takenlijst"
     commands:
       - tapOn: "Maak een takenlijst"
-- runFlow:
-    when:
-      visible: "\\+ Nieuwe takenlijst"
-    commands:
-      - scrollUntilVisible:
-          element: "\\+ Nieuwe takenlijst"
-      - tapOn: "\\+ Nieuwe takenlijst"
