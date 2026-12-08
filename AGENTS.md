@@ -530,7 +530,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **`dist/`** — productie-build van Vite. Dit wordt de `webDir` voor Capacitor. **NIET handmatig bewerken.**
 - **`android/app/src/main/assets/public/`** — wordt door Capacitor gesynchroniseerd vanuit `webDir`. **NIET handmatig bewerken.** Alleen via `npx cap sync android` na build.
 - ~~`www/`~~ — legacy output, **verwijderd** in fase 4. Komt niet meer voor.
-- **Android-splash:** `android/app/src/main/res/drawable*/splash.png` (11 bestanden, via `AppTheme.NoActionBarLaunch`) heeft achtergrond beige `#D9C6B0`, gelijk aan het launcher-icoon; het gecentreerde logo is ongewijzigd (LST-0032).
+- **Android-splash:** `android/app/src/main/res/drawable*/splash.png` (11 bestanden, via `AppTheme.NoActionBarLaunch`) heeft achtergrond beige `#D9C6B0`, gelijk aan het launcher-icoon; het gecentreerde logo is ongewijzigd (LST-0032). Daarnaast staan er 11 donkere varianten in `drawable-night`, `drawable-port-night-*` en `drawable-land-night-*` (hetzelfde logo op `#1B1815`), voor een toestel in donkere modus (§8.20, LST-0053). Wijzig je het logo, maak dan beide reeksen opnieuw.
 
 ### 10.2 Android-export (alleen na akkoord)
 

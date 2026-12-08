@@ -8,9 +8,9 @@ Lean plan (handoff flow "short plan, then implement"). Sources: the issue's Done
 - **One attribute.** `<html data-theme="light|dark">` always holds the _resolved_ theme. The preference (`light | dark | system`) lives in `localStorage` and in a small composable.
 - **Before first paint.** A tiny inline script in `index.html` (before the CSS) reads the preference, resolves `system` with `matchMedia("(prefers-color-scheme: dark)")`, sets `data-theme` and the `theme-color` meta. No flash, also on the login screen and the web splash.
 - **Live.** `useTheme()` (composable, `src/composables/useTheme.ts`) holds the preference, writes it, re-resolves on `matchMedia` `change` while on Systeem, and applies the result (attribute, `theme-color` meta, Android system bars). Pure parts (parse the stored value, resolve) live in `src/lib/theme.ts` so they're testable and shared in spirit with the inline script.
-- **Drawer.** A `Weergave` block in the account menu with a three-way segmented control `Licht / Donker / Systeem` (default Systeem): `role="radiogroup"` with three `role="radio"` buttons and `aria-checked`, styled on `aria-checked:`. New primitive `UiSegmented.vue` (its own spec may check its class map).
+- **Drawer.** A `Weergave` block in the account menu with a three-way segmented control `Licht / Donker / Systeem` (default Systeem): `role="radiogroup"` with three `role="radio"` buttons and `aria-checked`, styled on `aria-checked:`. New primitive `UiSegmented.vue` (its own spec may check its class map). The menu panel grows from 210px to 232px so `Systeem` fits.
 - **Android.**
-  - Status and navigation bar icons: Capacitor 9's core `SystemBars.setStyle` (from `@capacitor/core`, no new dependency): Licht → `LIGHT` (dark icons), Donker → `DARK` (light icons), Systeem → `DEFAULT` (follows the device). Only called on the native platform.
+  - Status and navigation bar icons: Capacitor 9's core `SystemBars.setStyle` (from `@capacitor/core`, no new dependency): the resolved theme decides: dark → `DARK` (light icons), light → `LIGHT` (dark icons). On Systeem the resolved theme follows the WebView's `prefers-color-scheme`, so the bars follow the device too. Only called on the native platform.
   - The WebView already follows the device's dark mode (`AppTheme.NoActionBar` is DayNight); the app's own choice overrides it through `data-theme`, so nothing else native.
   - Splash (native, shown before any JS): beige today. Proposal: a dark variant in `drawable-night-*` (same logo, background = dark `paper`), which follows the **device** setting (the app's choice is not known before the WebView starts). The web `SplashView` already uses `bg-paper`, so it follows the app's choice.
 - **PWA.** `theme-color` meta follows the resolved theme (light `#f7f1e8`, dark `#1b1815`). `manifest.webmanifest` stays light (a manifest cannot switch).
@@ -78,7 +78,7 @@ Dark meets AA for every text and control pair. The **light** theme as it is toda
 | `src/composables/useTheme.ts` (+ spec)       | preference ref, `setThemePreference`, apply (attribute, meta, SystemBars), media listener |
 | `src/components/ui/UiSegmented.vue` (+ spec) | radiogroup primitive                                                                      |
 | `src/components/HomeView.vue` (+ spec)       | `Weergave` block in the drawer                                                            |
-| `src/App.vue` / `main.ts`                    | start `useTheme` (listener + system bars)                                                 |
+| `src/App.vue`                                | start `useTheme` in `onMounted`, stop it in `onBeforeUnmount` (§5)                        |
 | `index.html`                                 | inline pre-paint script, `theme-color`                                                    |
 | components using `text-white` (6 files)      | → `text-on-accent`                                                                        |
 | `android/app/src/main/res/drawable-night-*`  | dark splash (if approved)                                                                 |
