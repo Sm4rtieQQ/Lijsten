@@ -12,7 +12,7 @@
 export const MAX_TITLE_LENGTH = 24;
 
 /** `lg` = normaal, `md` = middel, `sm` = klein. */
-export type TitleSize = "lg" | "md" | "sm";
+type TitleSize = "lg" | "md" | "sm";
 
 /** Tot en met zoveel tekens blijft de titel op normale grootte. */
 const LG_MAX = 16;

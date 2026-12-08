@@ -6,7 +6,7 @@
  * systeemmenu gebruikt. Alle andere attributen (`id`, `aria-*`, …) komen op
  * de `<select>`.
  */
-export interface UiSelectOption {
+interface UiSelectOption {
   value: string;
   label: string;
 }

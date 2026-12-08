@@ -183,6 +183,10 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
       }
       case "todo_list.delete": {
         drop(`todo_list.update:${entry.todoListId}`);
+        // Vangnet: `deleteTodoList` haalt de wachtende create zelf al uit de
+        // wachtrij (`pruneQueueForTodoList`), dus deze tak draait nu niet. Hij
+        // blijft staan zodat compactie ook klopt voor een queue die dat niet
+        // deed; `outbox.todoLists.spec.ts` dekt hem.
         if (lookup(`todo_list.create:${entry.todoListId}`) !== undefined) {
           drop(`todo_list.create:${entry.todoListId}`);
           break; // nooit op de server geweest: niets te verwijderen
@@ -276,7 +280,7 @@ export function createOutboxEntry(
 }
 
 /** Hoort deze operatie bij lijst `listId` (de lijst zelf of een van haar items)? */
-export function touchesList(entry: OutboxEntry, listId: string): boolean {
+function touchesList(entry: OutboxEntry, listId: string): boolean {
   switch (entry.type) {
     case "item.create":
     case "item.update":

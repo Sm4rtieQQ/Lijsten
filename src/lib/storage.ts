@@ -210,7 +210,7 @@ export type Section = "lists" | "tasks";
  * Laatst bezochte pagina: `listId` is de open lijst (alleen bij `lists`),
  * `todoListId` de open takenlijst (alleen bij `tasks`, LST-0051).
  */
-export interface StoredView {
+interface StoredView {
   section: Section;
   listId: string | null;
   todoListId: string | null;
@@ -270,7 +270,7 @@ export function saveView(
  * `lib/flushLock.ts`): welke instantie verstuurt nu, en tot wanneer geldt dat
  * als er geen verlenging komt.
  */
-export interface FlushLease {
+interface FlushLease {
   owner: string;
   /** Epoch-ms; daarna mag een andere instantie de lease overnemen. */
   expiresAt: number;

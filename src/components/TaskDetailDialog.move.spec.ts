@@ -31,7 +31,7 @@ import { localDateString } from "../lib/localDate";
 import { useTasks } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
 import TasksSection from "./TasksSection.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 
 const USER = "user-a";
 const TODAY = localDateString();

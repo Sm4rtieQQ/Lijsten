@@ -89,7 +89,7 @@ export interface FlushResult {
   queue: OutboxEntry[];
 }
 
-export interface FlushOptions {
+interface FlushOptions {
   /**
    * Ook de geparkeerde operaties opnieuw proberen (#10), elk één keer. Bij
    * een volledige sync (de pill `Probeer opnieuw`, de swipe, terugkeren naar
@@ -912,7 +912,7 @@ async function applyToClient(
 }
 
 /** De vorm die Supabase teruggeeft bij het opvragen van lijsten + items. */
-export interface ServerList {
+interface ServerList {
   id: string;
   title: string;
   created_at: string;
@@ -927,7 +927,7 @@ export interface ServerList {
 }
 
 /** Server-rij → domeinmodel; items gesorteerd op `position`. */
-export function toDomainList(row: ServerList): List {
+function toDomainList(row: ServerList): List {
   return {
     id: row.id,
     title: row.title,
@@ -988,7 +988,7 @@ const TASK_COLUMNS =
   "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";
 
 /** Resultaat van een taak-pull; reject nooit. */
-export interface TaskPullResult {
+interface TaskPullResult {
   data: Task[];
   /** Leesbare NL-tekst (§7.5), of `null`. */
   error: string | null;
@@ -999,7 +999,7 @@ export interface TaskPullResult {
 type TaskRowShape = Omit<TasksRow, "owner_id">;
 
 /** Server-rij → domeinmodel. */
-export function toDomainTask(row: TaskRowShape): Task {
+function toDomainTask(row: TaskRowShape): Task {
   return {
     id: row.id,
     todoListId: row.todo_list_id,
@@ -1089,7 +1089,7 @@ export function pullTasksForDay(
 }
 
 /** Resultaat van een takenlijst-pull (LST-0050); reject nooit. */
-export interface TodoListPullResult {
+interface TodoListPullResult {
   data: TodoList[];
   /** Leesbare NL-tekst (§7.5), of `null`. */
   error: string | null;
@@ -1100,7 +1100,7 @@ export interface TodoListPullResult {
 type TodoListRowShape = Omit<TodoListsRow, "owner_id">;
 
 /** Server-rij → domeinmodel (de volgorde wordt de volgorde in de array). */
-export function toDomainTodoList(row: TodoListRowShape): TodoList {
+function toDomainTodoList(row: TodoListRowShape): TodoList {
   return {
     id: row.id,
     title: row.title,

@@ -19,9 +19,9 @@ import { useToday } from "./useToday";
 /** Melding als een dag buiten het 90-dagenvenster offline opgevraagd wordt. */
 export const OLDER_DAY_OFFLINE = "Oudere dagen zijn alleen online te bekijken.";
 
-export type OlderDayState = "idle" | "loading" | "error";
+type OlderDayState = "idle" | "loading" | "error";
 
-export interface TaskDay {
+interface TaskDay {
   /** De getoonde dag, `YYYY-MM-DD`; begint op vandaag. */
   shownDate: Ref<string>;
   today: Readonly<Ref<string>>;

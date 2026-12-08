@@ -25,7 +25,7 @@ export type SyncStatus = "synced" | "pending" | "syncing" | "error";
  * of `null` bij succes (of als er niets te halen viel). Wordt door `useLists`
  * geregistreerd; zo kent deze module de lijst-data niet (geen circulaire import).
  */
-export type Puller = () => Promise<string | null>;
+type Puller = () => Promise<string | null>;
 
 /**
  * Per wachtrij: is hij na de flush leeg en zonder fout, zodat zijn pull mag?

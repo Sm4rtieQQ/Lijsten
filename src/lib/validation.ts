@@ -4,7 +4,7 @@
  */
 
 /** Minimumlengte van het wachtwoord; hetzelfde beleid als Supabase hanteert. */
-export const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 6;
 
 export const EMAIL_REQUIRED = "Vul je e-mailadres in.";
 export const PASSWORD_REQUIRED = "Kies een wachtwoord.";

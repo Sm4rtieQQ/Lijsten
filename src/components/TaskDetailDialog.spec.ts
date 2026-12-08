@@ -19,7 +19,7 @@ vi.mock("../composables/useTodoLists", () => ({
 import { handleBack } from "../composables/useBackNavigation";
 import { formatDateTime } from "../lib/taskFormat";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 
 const CREATED = new Date(2026, 11, 1, 8, 0).toISOString();
 const UPDATED = new Date(2026, 11, 5, 17, 30).toISOString();
