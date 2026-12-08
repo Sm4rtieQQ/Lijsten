@@ -276,6 +276,7 @@ node_bounds() { # $1 = label, $2 = index
 # niet door: aria-checked op de opties staat daar als checkable=false. De
 # screencap blijft in een tijdelijk bestand (het menu toont het e-mailadres) en
 # wordt gewist. De kop is 12 of 16 bytes (breedte, hoogte, formaat[, kleurruimte]).
+# shellcheck disable=SC2329 # alleen bereikbaar via theme_is, dat via check() draait
 bg_luma() {
   local f w h size hdr off r g b
   f="$(mktemp)"
