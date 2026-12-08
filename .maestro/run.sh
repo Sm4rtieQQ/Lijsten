@@ -304,6 +304,27 @@ theme_is() { # $1 = dark of light
   if [ "$1" = dark ]; then [ "$l" -lt 90 ]; else [ "$l" -gt 170 ]; fi
 }
 
+# Tijdelijke diagnose (LST-0063): wat staat er op het scherm na een flow? Alleen
+# tekst en content-desc uit de UI-boom, e-mailadressen en token-achtige strings
+# gemaskeerd; geen screenshot en geen ruwe dump. Mislukt nooit zelf.
+redact() { sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/<e-mail>/g; s/[A-Za-z0-9_+\/=.-]{32,}/<token>/g'; }
+
+diag_screen() { # $1 = label
+  echo "::group::Diagnose scherm: $1"
+  echo "Voorgrond:"
+  { adb shell dumpsys window | grep -m1 mCurrentFocus; } 2>&1 | redact || true
+  echo "UI-tekst:"
+  if adb shell uiautomator dump /sdcard/e2e-diag.xml > /dev/null 2>&1; then
+    { adb exec-out cat /sdcard/e2e-diag.xml | grep -oE '(text|content-desc)="[^"]+"' | head -60; } 2>&1 | redact || true
+    adb shell rm -f /sdcard/e2e-diag.xml || true
+  else
+    echo "(uiautomator dump mislukt)"
+  fi
+  echo "Logcat (Capacitor/Console, chromium; warn en error):"
+  { adb logcat -d -v brief '*:W' | grep -iE 'capacitor|chromium|console' | tail -n 40; } 2>&1 | redact || true
+  echo "::endgroup::"
+}
+
 # CSS-pixels naar schermpixels.
 px() { echo $(($1 * DENSITY / 160)); }
 
@@ -524,8 +545,10 @@ if [ "$HAS_LOGIN" = true ]; then
     run_flow 06-weergave theme-dark
     check "06-weergave / pagina is donker na kiezen" theme_is dark
     run_flow 06-weergave theme-dark-view -e "TASK_LIST=$TASK_LIST"
+    diag_screen "na koude start met Donker"
     check "06-weergave / pagina is donker na koude start" theme_is dark
     run_flow 06-weergave theme-dark-reset
+    diag_screen "na terug naar Systeem"
     check "06-weergave / pagina is weer licht bij Systeem" theme_is light
 
     if [ "${RESET_MAIL:-false}" = "true" ]; then
