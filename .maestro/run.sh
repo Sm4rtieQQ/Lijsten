@@ -220,6 +220,7 @@ delete_lists() {
 }
 
 # Idem voor takenlijsten (tabel todo_lists; hun taken verdwijnen mee).
+# shellcheck disable=SC2329 # aangeroepen via finish() (EXIT-trap)
 delete_todo_lists() {
   delete_rows todo_lists "$1"
 }
