@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { List, Task, TodoList } from "../types/app";
+import type { List, ListItem, Task, TodoList } from "../types/app";
 import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
 import { migrateLocalIds } from "./idMigration";
 import { createOutboxEntry } from "./outbox";
@@ -302,6 +302,164 @@ describe("migrateLocalIds — veilig", () => {
     migrateLocalIds(USER, mem);
 
     expect(loadTaskQueue(USER, mem)[0]).toEqual(parked);
+  });
+});
+
+const BAD_ITEM = "1796726847002-itemitem";
+const BAD_B = "1796726847003-second00";
+
+const item = (id: string, listId: string): ListItem => ({
+  id,
+  listId,
+  text: "Melk",
+  done: false,
+  position: 0,
+  createdAt: T0,
+});
+
+/** Elk op-type met een niet-UUID-id in elk id-veld, en de ids die erin horen. */
+const OP_CASES: Array<[string, OutboxOpPayload, string[]]> = [
+  [
+    "list.create",
+    { type: "list.create", listId: BAD_LIST, title: "x" },
+    [BAD_LIST],
+  ],
+  [
+    "list.update",
+    { type: "list.update", listId: BAD_LIST, title: "x" },
+    [BAD_LIST],
+  ],
+  ["list.delete", { type: "list.delete", listId: BAD_LIST }, [BAD_LIST]],
+  [
+    "item.create",
+    { type: "item.create", item: item(BAD_ITEM, BAD_LIST) },
+    [BAD_ITEM, BAD_LIST],
+  ],
+  [
+    "item.update",
+    { type: "item.update", item: item(BAD_ITEM, BAD_LIST) },
+    [BAD_ITEM, BAD_LIST],
+  ],
+  [
+    "item.delete",
+    { type: "item.delete", itemId: BAD_ITEM, listId: BAD_LIST },
+    [BAD_ITEM, BAD_LIST],
+  ],
+  [
+    "list.reorder",
+    { type: "list.reorder", listIds: [BAD_LIST, BAD_B] },
+    [BAD_LIST, BAD_B],
+  ],
+  [
+    "item.reorder",
+    { type: "item.reorder", listId: BAD_LIST, itemIds: [BAD_ITEM, BAD_B] },
+    [BAD_LIST, BAD_ITEM, BAD_B],
+  ],
+  [
+    "task.create",
+    { type: "task.create", task: task(BAD_TASK, BAD_LIST) },
+    [BAD_TASK, BAD_LIST],
+  ],
+  [
+    "task.update",
+    { type: "task.update", task: task(BAD_TASK, BAD_LIST) },
+    [BAD_TASK, BAD_LIST],
+  ],
+  ["task.delete", { type: "task.delete", taskId: BAD_TASK }, [BAD_TASK]],
+  [
+    "task.reorder",
+    { type: "task.reorder", todoListId: BAD_LIST, taskIds: [BAD_TASK, BAD_B] },
+    [BAD_LIST, BAD_TASK, BAD_B],
+  ],
+  [
+    "todo_list.create",
+    { type: "todo_list.create", todoList: todoList(BAD_LIST) },
+    [BAD_LIST],
+  ],
+  [
+    "todo_list.update",
+    { type: "todo_list.update", todoList: todoList(BAD_LIST) },
+    [BAD_LIST],
+  ],
+  [
+    "todo_list.delete (met waitForTaskIds)",
+    {
+      type: "todo_list.delete",
+      todoListId: BAD_LIST,
+      waitForTaskIds: [BAD_TASK, BAD_B],
+    },
+    [BAD_LIST, BAD_TASK, BAD_B],
+  ],
+  [
+    "todo_list.reorder",
+    { type: "todo_list.reorder", todoListIds: [BAD_LIST, BAD_B] },
+    [BAD_LIST, BAD_B],
+  ],
+];
+
+describe("migrateLocalIds — elk op-type in de wachtrij", () => {
+  it.each(OP_CASES)("%s", (_name, op, badIds) => {
+    const mem = memoryStorage();
+    // Dezelfde entry in beide wachtrijen: de reparatie loopt over allebei.
+    const queued = entry(op, rejected);
+    saveQueue(USER, [queued], mem);
+    saveTaskQueue(USER, [queued], mem);
+
+    expect(migrateLocalIds(USER, mem)).toBe(badIds.length);
+
+    const [listEntry] = loadQueue(USER, mem);
+    const [taskEntry] = loadTaskQueue(USER, mem);
+    expect(listEntry).toEqual(taskEntry);
+    const raw = JSON.stringify(listEntry);
+    for (const id of badIds) expect(raw).not.toContain(id);
+    // Elk id-veld is nu een UUID; opId bleef zoals hij was.
+    const ids = [...raw.matchAll(/"([^"]*)"/g)]
+      .map((m) => m[1]!)
+      .filter((v) => /^\d{13}-/.test(v));
+    expect(ids).toEqual([]);
+    expect(listEntry).toMatchObject({ attempts: 0, lastError: null });
+  });
+
+  it("een delete met waitForTaskIds houdt zijn verwijzingen gelijk aan de cache", () => {
+    const mem = memoryStorage();
+    saveTasks(USER, [task(BAD_TASK, BAD_LIST)], mem);
+    saveTaskQueue(
+      USER,
+      [
+        entry({
+          type: "todo_list.delete",
+          todoListId: BAD_LIST,
+          waitForTaskIds: [BAD_TASK],
+        }),
+      ],
+      mem,
+    );
+
+    migrateLocalIds(USER, mem);
+
+    const [cached] = loadTasks(USER, mem)!;
+    expect(loadTaskQueue(USER, mem)[0]).toMatchObject({
+      todoListId: cached!.todoListId,
+      waitForTaskIds: [cached!.id],
+    });
+  });
+
+  it("faalt ook het terugzetten, dan gaat de fout naar de aanroeper", () => {
+    const mem = memoryStorage();
+    seedTaskDevice(mem);
+    let writes = 0;
+    const failing: StorageBackend = {
+      getItem: mem.getItem,
+      removeItem: mem.removeItem,
+      setItem: (key, value) => {
+        writes += 1;
+        // De derde write (taakwachtrij) faalt, en daarna ook het terugzetten.
+        if (writes >= 3) throw new DOMException("vol", "QuotaExceededError");
+        mem.setItem(key, value);
+      },
+    };
+
+    expect(() => migrateLocalIds(USER, failing)).toThrow("vol");
   });
 });
 
