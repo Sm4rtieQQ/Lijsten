@@ -7,9 +7,9 @@ name: "§3 Swipe in een lijst"
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: "Lijst ${LIST_A} openen"
+    visible: "Lijstje ${LIST_A} openen"
     timeout: 30000
-- tapOn: "Lijst ${LIST_A} openen"
+- tapOn: "Lijstje ${LIST_A} openen"
 - extendedWaitUntil:
     visible: "Alle lijstjes"
     timeout: 10000

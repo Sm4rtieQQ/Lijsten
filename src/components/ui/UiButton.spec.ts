@@ -87,6 +87,12 @@ describe("UiButton", () => {
     expect(others).not.toContain(own.join(" "));
   });
 
+  it("de tekstknop heeft een onzichtbaar klikvlak van 44 px (after:h-touch)", () => {
+    expect(mount(UiButton, { props: { variant: "text" } }).classes()).toContain(
+      "after:h-touch",
+    );
+  });
+
   it("text-muted heeft een onzichtbaar klikvlak van 44px hoog (§9, LST-0041)", () => {
     const classes = mount(UiButton, {
       props: { variant: "text-muted" },

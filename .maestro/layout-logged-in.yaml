@@ -17,9 +17,9 @@ name: "§4 Notch ingelogd"
     commands:
       # run.sh stopt de app na het klaarzetten: de koude start synchroniseert.
       - extendedWaitUntil:
-          visible: "Lijst ${LIST} openen"
+          visible: "Lijstje ${LIST} openen"
           timeout: 30000
-      - tapOn: "Lijst ${LIST} openen"
+      - tapOn: "Lijstje ${LIST} openen"
 - extendedWaitUntil:
     visible: "Regel 1"
     timeout: 30000

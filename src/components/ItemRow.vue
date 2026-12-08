@@ -137,7 +137,11 @@ watch(
       variant="ghost"
       reveal
       :armed="armed"
-      :label="armed ? 'Bevestigen: item verwijderen' : 'Item verwijderen'"
+      :label="
+        armed
+          ? `Bevestigen: item verwijderen: ${item.text}`
+          : `Item verwijderen: ${item.text}`
+      "
       @click.stop="emit('delete')"
     >
       <IconTrash class="stroke-[1.7]" />

@@ -129,7 +129,7 @@ function onSubmit(): void {
           data-testid="detail-date"
         />
       </UiField>
-      <UiField label="Lijst" tone="muted">
+      <UiField label="Takenlijst" tone="muted">
         <UiSelect
           v-model="todoListId"
           :options="listOptions"

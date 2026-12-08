@@ -46,7 +46,7 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     TODO.todoListsKnown.value = false;
   });
 
-  it("de titel, dan '< Alle taken' en de pill, dan de dagweergave van deze lijst", () => {
+  it("de titel, dan '< Mijn taken' en de pill, dan de dagweergave van deze lijst", () => {
     wrapper = mount(TodoListDetailView);
     const title = wrapper.get(TITLE);
     expect((title.element as HTMLInputElement).value).toBe("Werk");
@@ -54,7 +54,7 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     expect(title.attributes("data-title-size")).toBe("lg");
 
     const back = wrapper.get('[data-testid="back-row"] button');
-    expect(back.text()).toBe("Alle taken");
+    expect(back.text()).toBe("Mijn taken");
 
     const section = wrapper.getComponent({ name: "TasksSection" });
     expect(section.props("todoListId")).toBe("A");
@@ -63,7 +63,7 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     expect(wrapper.find('[data-testid="section-toggle"]').exists()).toBe(false);
   });
 
-  it("'< Alle taken' gaat naar het takenoverzicht", async () => {
+  it("'< Mijn taken' gaat naar het takenoverzicht", async () => {
     wrapper = mount(TodoListDetailView);
     await wrapper.get('[data-testid="back-row"] button').trigger("click");
     expect(L.activeTodoListId.value).toBeNull();

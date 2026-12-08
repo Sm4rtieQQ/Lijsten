@@ -45,7 +45,8 @@ const variants: Record<Variant, string> = {
     "flex justify-center gap-[10px] rounded-md bg-accent p-[14px] font-bold text-on-accent hover:bg-accent-dark",
   secondary:
     "min-h-touch rounded-md border border-line p-[11px] font-bold text-accent enabled:hover:border-accent enabled:hover:bg-accent-soft disabled:cursor-default disabled:opacity-60",
-  text: "font-bold text-accent hover:text-accent-dark disabled:cursor-default disabled:text-disabled",
+  /* Onzichtbaar klikvlak van 44px hoog: het uiterlijk en de indeling blijven. */
+  text: "relative font-bold text-accent after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-[''] hover:text-accent-dark disabled:cursor-default disabled:text-disabled",
   /* 32px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). */
   "text-muted":
     "relative flex items-center gap-[3px] py-[5px] text-sm font-semibold text-muted after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:text-ink",

@@ -121,7 +121,7 @@ describe("TaskDetailDialog — velden (LST-0042)", () => {
       [name().element, "Naam"],
       [description().element, "Beschrijving"],
       [dateButton().element, "Datum"],
-      [listSelect().element, "Lijst"],
+      [listSelect().element, "Takenlijst"],
     ];
     for (const [field, label] of fields) {
       expect(field.labels).toHaveLength(1);

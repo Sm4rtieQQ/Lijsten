@@ -12,7 +12,7 @@ name: "§3 Terugkeren en opstarten"
 - takeScreenshot: hervatten-01-terug-uit-achtergrond
 
 # Lijst open, naar het startscherm en terug → dezelfde lijst.
-- tapOn: "Lijst ${LIST} openen"
+- tapOn: "Lijstje ${LIST} openen"
 - extendedWaitUntil:
     visible: "Alle lijstjes"
     timeout: 10000
