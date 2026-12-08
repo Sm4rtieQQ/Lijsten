@@ -128,7 +128,7 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
     expect(wrapper.get("dialog").attributes("open")).toBeUndefined();
   });
 
-  it("een geweigerde naam opent niets en sluit niets", async () => {
+  it("een geweigerde naam opent niets", async () => {
     mocks.createTodoList.mockReturnValue({ ok: false, error: null });
     wrapper = mount(TodoListsOverview, { attachTo: document.body });
     (wrapper.vm as unknown as { openCreate(): void }).openCreate();
