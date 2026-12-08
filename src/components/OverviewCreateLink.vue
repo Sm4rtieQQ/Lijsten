@@ -9,7 +9,11 @@ const emit = defineEmits<{ click: [] }>();
 </script>
 
 <template>
-  <UiButton variant="text" class="mt-[14px] text-sm" @click="emit('click')">
+  <UiButton
+    variant="text"
+    class="mt-[14px] min-h-touch text-sm"
+    @click="emit('click')"
+  >
     <slot />
   </UiButton>
 </template>

@@ -10,7 +10,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - De terugknop op de pagina van een takenlijst heet nu `Mijn taken` (was `Alle taken`).
 - In het taakdetail heet het veld `Takenlijst` (was `Lijst`).
 - Het tijdstip van de laatste synchronisatie ziet er uit als bij een taak: `08/12/2026, 14:05`, of alleen `14:05` als het vandaag was. Zonder seconden.
-- Tekstknoppen (zoals `Verwijder afgevinkt` en de knop in een leeg overzicht) hebben een tikvlak van minstens 44 px hoog. Ze zien er hetzelfde uit.
+- Tekstknoppen (zoals `Verwijder afgevinkt` en de knop in een leeg overzicht) hebben een tikvlak van minstens 44 px hoog. Ze zien er hetzelfde uit en niets verschuift.
 - Schermlezers horen `Lijstje … openen` en `Lijstje … verwijderen` bij een lijstjeskaart, en `Item verwijderen: …` bij een item.
 
 ## [1.6.0] — 2026-12-07
