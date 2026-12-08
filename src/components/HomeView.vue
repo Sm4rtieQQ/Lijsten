@@ -7,6 +7,7 @@ import { flushBeforeSignOut } from "../composables/useSync";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import { useTheme } from "../composables/useTheme";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
@@ -19,7 +20,9 @@ import UiInput from "./ui/UiInput.vue";
 import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
+import UiSegmented from "./ui/UiSegmented.vue";
 import type { List } from "../types/app";
+import type { ThemePreference } from "../lib/theme";
 
 const { user, signOut } = useAuth();
 const {
@@ -33,6 +36,18 @@ const {
   reorderLists,
   deleteList,
 } = useLists();
+
+/** Weergave (LST-0053): per toestel, het menu blijft open na een keuze. */
+const { preference: themePreference, setThemePreference } = useTheme();
+const themeChoice = computed<ThemePreference>({
+  get: () => themePreference.value,
+  set: setThemePreference,
+});
+const themeOptions = [
+  { value: "light", label: "Licht" },
+  { value: "dark", label: "Donker" },
+  { value: "system", label: "Systeem" },
+] as const;
 
 const accountOpen = ref(false);
 const accountRef = ref<HTMLElement | null>(null);
@@ -258,6 +273,16 @@ const ghostStyle = computed(() =>
             >
               {{ onTasks ? "+ Nieuwe takenlijst" : "+ Nieuw lijstje" }}
             </button>
+            <div :class="menu.divider">
+              <UiEyebrow>Weergave</UiEyebrow>
+            </div>
+            <UiSegmented
+              v-model="themeChoice"
+              label="Weergave"
+              :options="themeOptions"
+              class="mx-2 mt-[6px] mb-1"
+              data-testid="theme-setting"
+            />
             <div :class="menu.divider">
               <UiEyebrow>Account</UiEyebrow>
             </div>
