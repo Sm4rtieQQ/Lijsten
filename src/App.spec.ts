@@ -257,3 +257,17 @@ describe("App — wisselen van app/tabblad (AGENTS.md §7.3/§7.4)", () => {
     expect(mockSyncIfStale).toHaveBeenCalledOnce();
   });
 });
+
+describe("App — Weergave (LST-0053)", () => {
+  afterEach(() => {
+    localStorage.removeItem("lijstjes:theme");
+    delete document.documentElement.dataset.theme;
+  });
+
+  it("past bij het starten het onthouden thema van dit toestel toe", () => {
+    localStorage.setItem("lijstjes:theme", "dark");
+    const wrapper = shallowMount(App);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    wrapper.unmount();
+  });
+});

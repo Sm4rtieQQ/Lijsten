@@ -318,7 +318,7 @@ const ghostStyle = computed(() =>
  * gevuld als hij erboven hangt, en heel even gevuld na de drop (keuze E).
  */
 const arrowClasses =
-  "transition-[background-color,border-color,color,box-shadow] duration-180 ease-[ease] data-drop-target:border-accent data-drop-target:text-accent data-drop-target:ring-2 data-drop-target:ring-accent-line data-drop-active:bg-accent data-drop-active:text-white data-flash:border-accent data-flash:bg-accent data-flash:text-white";
+  "transition-[background-color,border-color,color,box-shadow] duration-180 ease-[ease] data-drop-target:border-accent data-drop-target:text-accent data-drop-target:ring-2 data-drop-target:ring-accent-line data-drop-active:bg-accent data-drop-active:text-on-accent data-flash:border-accent data-flash:bg-accent data-flash:text-on-accent";
 
 /** Een blok als doel, achteraan (keuze D): gestippelde oranje omlijning. */
 const zoneClasses =

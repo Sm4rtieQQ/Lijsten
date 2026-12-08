@@ -10,6 +10,8 @@ import { stubDialog } from "./ui/dialogStub";
 import { useAuth } from "../composables/useAuth";
 import { handleBack } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
+import { startTheme, useTheme } from "../composables/useTheme";
+import { THEME_STORAGE_KEY } from "../lib/theme";
 import { useTodoLists } from "../composables/useTodoLists";
 import { createList } from "../types/app";
 
@@ -41,7 +43,13 @@ describe("HomeView (accountmenu, AGENTS.md §8.8)", () => {
       .findAll("#account-panel > *")
       .map((el) => el.text().trim())
       .filter(Boolean);
-    expect(items).toEqual(["Account", "piet@voorbeeld.nl", "Uitloggen"]);
+    expect(items).toEqual([
+      "Weergave",
+      "LichtDonkerSysteem",
+      "Account",
+      "piet@voorbeeld.nl",
+      "Uitloggen",
+    ]);
   });
 
   it("zet aria-expanded op de accountknop (de oranje stijl hangt daaraan)", async () => {
@@ -62,6 +70,68 @@ describe("HomeView (accountmenu, AGENTS.md §8.8)", () => {
     await button.trigger("click");
     expect(button.attributes("aria-expanded")).toBe("false");
     expect(wrapper.get("#account-panel").attributes("hidden")).toBeDefined();
+  });
+});
+
+describe("HomeView — Weergave in het menu (LST-0053)", () => {
+  let wrapper: VueWrapper | undefined;
+  let stopTheme: (() => void) | null = null;
+
+  beforeEach(() => {
+    localStorage.removeItem(THEME_STORAGE_KEY);
+    stopTheme = startTheme();
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    stopTheme?.();
+    useTheme().setThemePreference("system");
+    localStorage.removeItem(THEME_STORAGE_KEY);
+    delete document.documentElement.dataset.theme;
+  });
+
+  const group = () => wrapper!.get('#account-panel [role="radiogroup"]');
+  const checked = () =>
+    group()
+      .findAll('[role="radio"][aria-checked="true"]')
+      .map((radio) => radio.text());
+
+  it("toont Licht / Donker / Systeem, standaard Systeem", async () => {
+    wrapper = mount(HomeView);
+    await wrapper.get(ACCOUNT_BUTTON).trigger("click");
+    expect(group().attributes("aria-label")).toBe("Weergave");
+    expect(
+      group()
+        .findAll('[role="radio"]')
+        .map((r) => r.text()),
+    ).toEqual(["Licht", "Donker", "Systeem"]);
+    expect(checked()).toEqual(["Systeem"]);
+  });
+
+  it("een keuze zet het thema meteen, onthoudt het per toestel en laat het menu open", async () => {
+    wrapper = mount(HomeView, { attachTo: document.body });
+    await wrapper.get(ACCOUNT_BUTTON).trigger("click");
+    await group().get('[data-value="dark"]').trigger("click");
+
+    expect(checked()).toEqual(["Donker"]);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    expect(wrapper.get(ACCOUNT_BUTTON).attributes("aria-expanded")).toBe(
+      "true",
+    );
+
+    await group().get('[data-value="light"]').trigger("click");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+  });
+
+  it("toont de onthouden keuze van dit toestel", async () => {
+    stopTheme?.();
+    localStorage.setItem(THEME_STORAGE_KEY, "light");
+    stopTheme = startTheme();
+    wrapper = mount(HomeView);
+    await wrapper.get(ACCOUNT_BUTTON).trigger("click");
+    expect(checked()).toEqual(["Licht"]);
   });
 });
 

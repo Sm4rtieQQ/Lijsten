@@ -34,7 +34,12 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 ### Weergave
 
-- Het opstartscherm van de Android-app is beige, net als het app-icoon.
+- Donkere modus: kies in het menu onder `Weergave` voor `Licht`, `Donker` of `Systeem`. Op
+  `Systeem` volgt de app je telefoon, ook als die onderweg wisselt. De keuze geldt per apparaat.
+- Het opstartscherm van de Android-app is beige, net als het app-icoon. Staat je telefoon in
+  donkere modus, dan is het opstartscherm donker.
+- `+ Nieuw lijstje` en `+ Nieuwe takenlijst` staan niet meer in het menu, maar onder het
+  overzicht, onder de laatste kaart.
 - De tekst in de sync-pill is groter en beter leesbaar.
 - Afrondingen, lettergroottes en schaduwen zijn gelijkgetrokken; sommige elementen zien er
   daardoor iets anders uit.

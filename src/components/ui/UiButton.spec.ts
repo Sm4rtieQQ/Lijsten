@@ -42,7 +42,7 @@ describe("UiButton", () => {
     });
     const classes = wrapper.classes();
     expect(classes).toContain("aria-pressed:bg-accent");
-    expect(classes).toContain("aria-pressed:text-white");
+    expect(classes).toContain("aria-pressed:text-on-accent");
   });
 
   it("zet het icoon vóór de tekst en de #trailing-inhoud erachter", () => {

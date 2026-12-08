@@ -7,6 +7,7 @@ import { flushBeforeSignOut } from "../composables/useSync";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import { useTheme } from "../composables/useTheme";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
@@ -20,7 +21,9 @@ import UiInput from "./ui/UiInput.vue";
 import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
+import UiSegmented from "./ui/UiSegmented.vue";
 import type { List } from "../types/app";
+import type { ThemePreference } from "../lib/theme";
 
 const { user, signOut } = useAuth();
 const {
@@ -34,6 +37,18 @@ const {
   reorderLists,
   deleteList,
 } = useLists();
+
+/** Weergave (LST-0053): per toestel, het menu blijft open na een keuze. */
+const { preference: themePreference, setThemePreference } = useTheme();
+const themeChoice = computed<ThemePreference>({
+  get: () => themePreference.value,
+  set: setThemePreference,
+});
+const themeOptions = [
+  { value: "light", label: "Licht" },
+  { value: "dark", label: "Donker" },
+  { value: "system", label: "Systeem" },
+] as const;
 
 const accountOpen = ref(false);
 const accountRef = ref<HTMLElement | null>(null);
@@ -167,14 +182,16 @@ async function onLogout(): Promise<void> {
 /** Accountmenu (§8.8): paneel en menu-items. Uitloggen gewapend volgt §8.6. */
 const menu = {
   panel:
-    "absolute top-12 right-0 z-5 grid w-[210px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
+    "absolute top-12 right-0 z-5 grid w-[232px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
   action:
     "rounded-sm px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
-  divider: "mx-2",
+  /* Kopje van een blok; het tweede blok (Account) krijgt een dunne lijn erboven. */
+  heading: "mx-2",
+  divider: "mx-2 mt-[10px] border-t border-line pt-[10px]",
   email: "overflow-hidden px-2 pt-[2px] pb-1 text-xs text-ellipsis text-muted",
   note: "mx-2 mt-1 text-xs leading-[1.4] text-accent-dark",
   logout:
-    "text-xs text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white",
+    "text-xs text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-on-accent aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-on-accent",
 } as const;
 
 // --- Slepen (lijsten herschikken, §8.15): pointer-events + zwevende kopie ---
@@ -236,6 +253,16 @@ const ghostStyle = computed(() =>
             </svg>
           </UiIconButton>
           <div id="account-panel" :class="menu.panel" :hidden="!accountOpen">
+            <div :class="menu.heading">
+              <UiEyebrow>Weergave</UiEyebrow>
+            </div>
+            <UiSegmented
+              v-model="themeChoice"
+              label="Weergave"
+              :options="themeOptions"
+              class="mx-2 mt-[6px] mb-1"
+              data-testid="theme-setting"
+            />
             <div :class="menu.divider">
               <UiEyebrow>Account</UiEyebrow>
             </div>

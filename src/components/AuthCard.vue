@@ -16,7 +16,7 @@ defineProps<{ eyebrow: string }>();
           <h1 class="mb-[13px]">Lijstjes</h1>
         </div>
         <div
-          class="grid size-12 place-items-center rounded-lg bg-accent text-2xl font-bold text-white"
+          class="grid size-12 place-items-center rounded-lg bg-accent text-2xl font-bold text-on-accent"
           aria-hidden="true"
         >
           &#10003;

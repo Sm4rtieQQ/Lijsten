@@ -46,19 +46,19 @@ const props = withDefaults(
 const hitArea = "after:absolute after:content-['']";
 
 const variants: Record<Variant, string> = {
-  outline: `relative grid size-[38px] place-items-center rounded-md border border-line p-2 text-muted hover:border-accent-line hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent aria-expanded:text-white [&_svg]:block [&_svg]:size-full ${hitArea} after:inset-[-4px]`,
+  outline: `relative grid size-[38px] place-items-center rounded-md border border-line p-2 text-muted hover:border-accent-line hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent aria-expanded:text-on-accent [&_svg]:block [&_svg]:size-full ${hitArea} after:inset-[-4px]`,
   ghost: `relative size-[30px] flex-none rounded-sm p-[7px] text-icon hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${hitArea} after:inset-[-7px]`,
   "ghost-round":
     "size-11 rounded-pill p-3 text-subtle transition-all duration-180 ease-[ease] hover:bg-accent-soft hover:text-accent-dark focus-visible:bg-accent-soft focus-visible:text-accent-dark [&_svg]:size-full",
   close: `size-[31px] rounded-pill text-2xl leading-none text-muted hover:bg-paper hover:text-ink ${hitArea} after:inset-[-6.5px]`,
   solid:
-    "grid w-[45px] place-items-center rounded-md bg-accent text-white hover:bg-accent-dark [&_svg]:w-6",
+    "grid w-[45px] place-items-center rounded-md bg-accent text-on-accent hover:bg-accent-dark [&_svg]:w-6",
   field: `size-[31px] rounded-sm p-[7px] text-muted hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${hitArea} after:inset-[-6.5px]`,
 };
 
 /** Gewapend (§8.6): oranje met wit icoon, ook bij hover en zonder hover. */
 const armedLook =
-  "transition-[background-color,color,opacity,padding] duration-180 ease-[ease] aria-pressed:bg-accent aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white";
+  "transition-[background-color,color,opacity,padding] duration-180 ease-[ease] aria-pressed:bg-accent aria-pressed:text-on-accent aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-on-accent";
 
 const revealLook =
   "opacity-0 group-hover:opacity-100 focus:opacity-100 aria-pressed:opacity-100 max-sm:opacity-100 pointer-coarse:opacity-100";

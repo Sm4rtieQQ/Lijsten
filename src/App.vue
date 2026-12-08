@@ -18,6 +18,7 @@ import {
 import { initDeepLink, useDeepLink } from "./composables/useDeepLink";
 import { useLists } from "./composables/useLists";
 import { useSplash } from "./composables/useSplash";
+import { startTheme } from "./composables/useTheme";
 import {
   bindSyncUser,
   flushNow,
@@ -173,7 +174,12 @@ function onUnhandledBack(): boolean {
   return false;
 }
 
+// Weergave (LST-0053): index.html zette het thema al; dit volgt het toestel
+// live en zet de Android-systeembalken.
+let stopTheme: (() => void) | null = null;
+
 onMounted(() => {
+  stopTheme = startTheme();
   // Eén plek die de auth initialiseert (A2.2): de composable blijft testbaar.
   void init();
   void initBackButton(onUnhandledBack);
@@ -185,6 +191,7 @@ onMounted(() => {
   startMinSplash();
 });
 onBeforeUnmount(() => {
+  stopTheme?.();
   disposeBackButton();
   document.removeEventListener("visibilitychange", onVisibilityChange);
   if (pullTimer) clearTimeout(pullTimer);
