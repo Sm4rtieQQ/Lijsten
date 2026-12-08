@@ -194,7 +194,7 @@ async function onLogout(): Promise<void> {
 /** Accountmenu (§8.8): paneel en menu-items. Uitloggen gewapend volgt §8.6. */
 const menu = {
   panel:
-    "absolute top-12 right-0 z-5 grid w-[210px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
+    "absolute top-12 right-0 z-5 grid w-[232px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
   action:
     "rounded-sm px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
   add: "text-sm font-bold text-accent",
