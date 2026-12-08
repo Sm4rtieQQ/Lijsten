@@ -43,6 +43,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 - De database krijgt de tabellen voor taken en takenlijsten (`supabase/tasks.sql`). Oudere
   app-versies blijven gewoon werken.
+- De Android-app draait op Capacitor 9 en vraagt nu minimaal Android 8.0. Op Android 7.x kun
+  je deze versie niet meer installeren; een eerder geïnstalleerde versie blijft werken.
 - Een testversie van de Android-app installeert naast de echte app, als `Lijstjes (debug)`.
 - Nieuwe controles bij elke wijziging (lint, tests, de SQL-scripts, en de Android-app op een
   emulator) en automatische updates van afhankelijkheden.
