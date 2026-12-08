@@ -176,7 +176,7 @@ Lijsten/
 - **Composables blijven testbaar:** `onMounted` hoort in de component die ze gebruikt, niet in de composable zelf. `useAuth` exposeert daarom `init()` en `App.vue` roept die aan.
 - Toegankelijkheid: gebruik semantische HTML, `aria-*` waar van toepassing (modal/dialog), focusbeheer in dialogs.
 - UI-teksten in het **Nederlands**, identifiers (vars/functies/props) in het **Engels**.
-- Gebruik `crypto.randomUUID()` waar mogelijk, met fallback.
+- Ids altijd via `createId()` (`lib/utils.ts`): een UUID v4, want elke id-kolom is `uuid`. `crypto.randomUUID()` bestaat alleen in een secure context (https/localhost); op een http-adres op het LAN valt `createId()` terug op `crypto.getRandomValues` (LST-0054).
 
 ## 6. Omgevingsvariabelen
 

@@ -46,6 +46,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 ### Onder de motorkap
 
+- Lijstjes en taken die je in een browser op een niet-beveiligd adres (http) maakt,
+  synchroniseren nu. Wijzigingen die daardoor bleven hangen, worden bij de volgende start
+  hersteld.
 - De database krijgt de tabellen voor taken en takenlijsten (`supabase/tasks.sql`). Oudere
   app-versies blijven gewoon werken.
 - De Android-app draait op Capacitor 9 en vraagt nu minimaal Android 8.0. Op Android 7.x kun

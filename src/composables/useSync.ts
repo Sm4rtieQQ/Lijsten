@@ -3,6 +3,7 @@ import { ref, type Ref } from "vue";
 import { nextRetryAttempt } from "../lib/outbox";
 import { flushOutbox, backoffMs, type FlushResult } from "../lib/sync";
 import { withFlushLock } from "../lib/flushLock";
+import { migrateLocalIds } from "../lib/idMigration";
 import { toUserFacingError, NETWORK_ERROR } from "../lib/errorMessages";
 import {
   loadSyncMeta,
@@ -196,6 +197,15 @@ function loadAllQueues(userId: string): OutboxEntry[] {
 
 /** Bindt de huidige gebruiker; bij wisselen wordt alle sync-state gereset. */
 export function bindSyncUser(userId: string | null): void {
+  // Vóór alles wat de opslag leest: lokale ids die geen UUID zijn repareren
+  // (LST-0054). Best effort: een volle opslag mag het binden niet breken.
+  if (userId) {
+    try {
+      migrateLocalIds(userId, browserStorage);
+    } catch {
+      // Volgende start opnieuw (idempotent).
+    }
+  }
   boundUser = userId;
   // Leg 'offline' ook bij koud starten vast (het offline-event was dan al voorbij).
   offlineMode = typeof navigator !== "undefined" && navigator.onLine === false;

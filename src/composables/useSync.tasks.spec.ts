@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Task } from "../types/app";
-import type { OutboxOpPayload } from "../types/sync";
+import type { CreateTaskOp, OutboxOpPayload } from "../types/sync";
 import { createOutboxEntry } from "../lib/outbox";
 import {
   loadQueue,
@@ -48,13 +48,17 @@ import {
 } from "./useSync";
 
 const USER = "user-a";
+// UUIDs: `bindSyncUser` geeft elk ander lokaal id een nieuwe UUID (LST-0054).
+const L1 = "6f1e2d3c-4b5a-4968-8776-655443322110";
+const A = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+const B = "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
 const { status, queueLength, lastError, lastSyncedAt } = useSync();
 const listPuller = vi.fn(() => Promise.resolve<string | null>(null));
 const taskPuller = vi.fn(() => Promise.resolve<string | null>(null));
 
 const task = (id: string): Task => ({
   id,
-  todoListId: "L1",
+  todoListId: L1,
   name: id,
   description: null,
   plannedDate: null,
@@ -94,10 +98,10 @@ afterEach(() => {
 describe("useSync — lijsten en taken naast elkaar (LST-0039)", () => {
   it("de pill en de wachtrijlengte tellen beide wachtrijen", () => {
     useServer();
-    listOps({ type: "list.delete", listId: "L1" });
+    listOps({ type: "list.delete", listId: L1 });
     taskOps(
-      { type: "task.create", task: task("A") },
-      { type: "task.delete", taskId: "B" },
+      { type: "task.create", task: task(A) },
+      { type: "task.delete", taskId: B },
     );
 
     bindSyncUser(USER);
@@ -108,20 +112,20 @@ describe("useSync — lijsten en taken naast elkaar (LST-0039)", () => {
 
   it("alleen taakoperaties in de wachtrij: In wachtrij, en een flush verstuurt ze", async () => {
     const server = useServer();
-    taskOps({ type: "task.create", task: task("A") });
+    taskOps({ type: "task.create", task: task(A) });
     bindSyncUser(USER);
     expect(status.value).toBe("pending");
 
     await expect(flushNow()).resolves.toBe(true);
 
-    expect(server.rows("tasks").map((r) => r.id)).toEqual(["A"]);
+    expect(server.rows("tasks").map((r) => r.id)).toEqual([A]);
     expect(status.value).toBe("synced");
   });
 
   it("een volledige sync verstuurt beide en haalt beide binnen", async () => {
     const server = useServer();
-    listOps({ type: "list.create", listId: "L1", title: "x" });
-    taskOps({ type: "task.create", task: task("A") });
+    listOps({ type: "list.create", listId: L1, title: "x" });
+    taskOps({ type: "task.create", task: task(A) });
     bindSyncUser(USER);
 
     await syncWithServer();
@@ -137,13 +141,13 @@ describe("useSync — lijsten en taken naast elkaar (LST-0039)", () => {
       errorFor: (r) =>
         r.table === "tasks" ? { code: "PGRST000", message: "db down" } : null,
     });
-    listOps({ type: "list.create", listId: "L1", title: "x" });
-    taskOps({ type: "task.create", task: task("A") });
+    listOps({ type: "list.create", listId: L1, title: "x" });
+    taskOps({ type: "task.create", task: task(A) });
     bindSyncUser(USER);
 
     await syncWithServer();
 
-    expect(server.rows("lists").map((r) => r.id)).toEqual(["L1"]);
+    expect(server.rows("lists").map((r) => r.id)).toEqual([L1]);
     expect(loadQueue(USER)).toEqual([]);
     expect(listPuller).toHaveBeenCalledTimes(1);
     expect(taskPuller).not.toHaveBeenCalled();
@@ -156,13 +160,13 @@ describe("useSync — lijsten en taken naast elkaar (LST-0039)", () => {
       errorFor: (r) =>
         r.table === "lists" ? { code: "PGRST000", message: "db down" } : null,
     });
-    listOps({ type: "list.create", listId: "L1", title: "x" });
-    taskOps({ type: "task.create", task: task("A") });
+    listOps({ type: "list.create", listId: L1, title: "x" });
+    taskOps({ type: "task.create", task: task(A) });
     bindSyncUser(USER);
 
     await syncWithServer();
 
-    expect(server.rows("tasks").map((r) => r.id)).toEqual(["A"]);
+    expect(server.rows("tasks").map((r) => r.id)).toEqual([A]);
     expect(loadTaskQueue(USER)).toEqual([]);
     expect(taskPuller).toHaveBeenCalledTimes(1);
     expect(listPuller).not.toHaveBeenCalled();
@@ -185,13 +189,13 @@ describe("useSync — lijsten en taken naast elkaar (LST-0039)", () => {
 describe("useSync — zonder tasks-tabel (deploy-gat, LST-0039)", () => {
   it("lijsten synchroniseren gewoon; taken blijven staan; de pill wordt amber, nooit rood", async () => {
     const server = useServer({ missingTables: ["tasks"] });
-    listOps({ type: "list.create", listId: "L1", title: "x" });
-    taskOps({ type: "task.create", task: task("A") });
+    listOps({ type: "list.create", listId: L1, title: "x" });
+    taskOps({ type: "task.create", task: task(A) });
     bindSyncUser(USER);
 
     await syncWithServer();
 
-    expect(server.rows("lists").map((r) => r.id)).toEqual(["L1"]);
+    expect(server.rows("lists").map((r) => r.id)).toEqual([L1]);
     expect(listPuller).toHaveBeenCalledTimes(1);
     expect(taskPuller).not.toHaveBeenCalled();
     expect(loadTaskQueue(USER)[0]).toMatchObject({
@@ -207,7 +211,7 @@ describe("useSync — zonder tasks-tabel (deploy-gat, LST-0039)", () => {
   it("geen retry-lus: pas de volgende flush probeert het weer, en nooit geparkeerd", async () => {
     vi.useFakeTimers();
     const server = useServer({ missingTables: ["tasks"] });
-    taskOps({ type: "task.create", task: task("A") });
+    taskOps({ type: "task.create", task: task(A) });
     bindSyncUser(USER);
 
     await flushNow();
@@ -234,7 +238,7 @@ describe("useSync — zonder tasks-tabel (deploy-gat, LST-0039)", () => {
 describe("useSync — uitloggen met niet-verstuurde taken (LST-0039, §7.3)", () => {
   it("alleen taken in de wachtrij en geen verbinding → niet veilig ('Toch uitloggen')", async () => {
     useServer({ offline: () => true });
-    taskOps({ type: "task.update", task: task("A") });
+    taskOps({ type: "task.update", task: task(A) });
     bindSyncUser(USER);
 
     await expect(flushBeforeSignOut()).resolves.toBe(false);
@@ -242,7 +246,7 @@ describe("useSync — uitloggen met niet-verstuurde taken (LST-0039, §7.3)", ()
 
   it("taken die op de tabel wachten tellen ook als niet verstuurd", async () => {
     useServer({ missingTables: ["tasks"] });
-    taskOps({ type: "task.create", task: task("A") });
+    taskOps({ type: "task.create", task: task(A) });
     bindSyncUser(USER);
 
     await expect(flushBeforeSignOut()).resolves.toBe(false);
@@ -250,8 +254,8 @@ describe("useSync — uitloggen met niet-verstuurde taken (LST-0039, §7.3)", ()
 
   it("lukt het versturen van beide, dan is uitloggen veilig", async () => {
     useServer();
-    listOps({ type: "list.delete", listId: "L1" });
-    taskOps({ type: "task.delete", taskId: "A" });
+    listOps({ type: "list.delete", listId: L1 });
+    taskOps({ type: "task.delete", taskId: A });
     bindSyncUser(USER);
 
     await expect(flushBeforeSignOut()).resolves.toBe(true);
@@ -292,6 +296,21 @@ describe("useSync — wisselen van gebruiker en andere tabbladen (LST-0039)", ()
     expect(status.value).toBe("error");
   });
 
+  it("bindSyncUser repareert eerst lokale ids die geen UUID zijn (LST-0054)", () => {
+    useServer();
+    taskOps({ type: "task.create", task: task("1796726846955-qzucqr43") });
+    const seen: string[] = [];
+    const stop = onSyncUserChange(() => {
+      seen.push(...loadTaskQueue(USER).map((e) => (e as CreateTaskOp).task.id));
+    });
+
+    bindSyncUser(USER);
+    stop();
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/);
+  });
+
   it("onSyncUserChange meldt elke binding; getSyncUser geeft de huidige", () => {
     const seen: Array<string | null> = [];
     const stop = onSyncUserChange((id) => seen.push(id));
@@ -309,7 +328,7 @@ describe("useSync — wisselen van gebruiker en andere tabbladen (LST-0039)", ()
     bindSyncUser(USER);
     expect(status.value).toBe("synced");
 
-    taskOps({ type: "task.delete", taskId: "A" });
+    taskOps({ type: "task.delete", taskId: A });
     window.dispatchEvent(
       new StorageEvent("storage", { key: taskQueueKey(USER) }),
     );
