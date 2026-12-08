@@ -35,12 +35,12 @@ export interface FakeSupabaseOptions {
   /** Geen verbinding: elk request gooit `TypeError: Failed to fetch`. */
   offline?: () => boolean;
   /**
-   * Weiger een id dat geen UUID is, zoals Postgres doet (`22P02`, LST-0054):
-   * `id` en elke `*_id`-kolom bij insert/upsert, en de id-lijst van een
-   * `reorder_*`. Staat nu nog uit omdat oudere specs ids als `"L1"` gebruiken;
-   * een later issue kan de standaard omzetten.
+   * Standaard weigert de nep-server een id dat geen UUID is, zoals Postgres
+   * doet (`22P02`, LST-0054): `id` en elke `*_id`-kolom bij insert/upsert en
+   * in een update-patch, `eq`/`in`-filters op die kolommen, en de id-lijst van
+   * een `reorder_*`. Zet dit op `true` om dat uit te schakelen.
    */
-  rejectNonUuidIds?: boolean;
+  allowNonUuidIds?: boolean;
 }
 
 const invalidUuidError = (value: string): PgError => ({
@@ -51,12 +51,21 @@ const invalidUuidError = (value: string): PgError => ({
 /** Het eerste id in dit request dat de `uuid`-kolom zou weigeren. */
 function firstNonUuid(request: FakeRequest): string | null {
   const values: unknown[] = [];
-  if (request.op === "insert" || request.op === "upsert") {
-    for (const row of request.rows) {
-      for (const [column, value] of Object.entries(row)) {
-        if (column === "id" || column.endsWith("_id")) values.push(value);
-      }
+  const isIdColumn = (column: string) =>
+    column === "id" || column.endsWith("_id");
+  const addColumns = (record: Record<string, unknown>) => {
+    for (const [column, value] of Object.entries(record)) {
+      if (isIdColumn(column)) values.push(value);
     }
+  };
+  for (const [column, , value] of request.filters) {
+    if (isIdColumn(column))
+      values.push(...(Array.isArray(value) ? value : [value]));
+  }
+  if (request.op === "insert" || request.op === "upsert") {
+    for (const row of request.rows) addColumns(row);
+  } else if (request.op === "update") {
+    addColumns(request.patch ?? {});
   } else if (request.op === "rpc") {
     const spec = REORDER[request.table];
     if (spec) values.push(...((request.args?.[spec.ids] ?? []) as unknown[]));
@@ -135,7 +144,7 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         error: missingTableError(request.table),
       });
     }
-    if (options.rejectNonUuidIds) {
+    if (!options.allowNonUuidIds) {
       const bad = firstNonUuid(request);
       if (bad !== null) {
         return Promise.resolve({ data: null, error: invalidUuidError(bad) });

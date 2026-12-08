@@ -45,7 +45,10 @@ describe("TaskRow (LST-0041)", () => {
     expect(check.attributes("aria-label")).toBe("Afvinken ongedaan maken");
     const meta = wrapper.get("[data-testid=task-meta]");
     expect(meta.text()).toBe("14:02");
-    expect(meta.attributes("aria-label")).toBe("Afgerond om 14:02");
+    expect(meta.attributes("aria-hidden")).toBe("true");
+    expect(wrapper.get("[data-testid=task-meta-sr]").text()).toBe(
+      "Afgerond om 14:02",
+    );
   });
 
   it("doorgerold: data-rolled-over en de oorspronkelijke dag", () => {
@@ -53,7 +56,10 @@ describe("TaskRow (LST-0041)", () => {
     expect(wrapper.attributes("data-rolled-over")).toBeDefined();
     const meta = wrapper.get("[data-testid=task-meta]");
     expect(meta.text()).toBe("was: 04-12");
-    expect(meta.attributes("aria-label")).toBe("Was gepland op vrijdag 04-12");
+    expect(meta.attributes("aria-hidden")).toBe("true");
+    expect(wrapper.get("[data-testid=task-meta-sr]").text()).toBe(
+      "Was gepland op vrijdag 04-12",
+    );
   });
 
   it("doorgerold uit een vorig jaar: de dag met jaar", () => {
@@ -89,6 +95,24 @@ describe("TaskRow (LST-0041)", () => {
     await wrapper.get("[data-testid=task-name]").trigger("click");
     expect(wrapper.emitted("open")).toHaveLength(1);
     expect(wrapper.emitted("toggle")).toHaveLength(1);
+  });
+
+  it("de naam is een focusbare knop met de naam als toegankelijke naam (LST-0057)", async () => {
+    const wrapper = mountRow(task());
+    const name = wrapper.get("[data-testid=task-name]");
+    expect(name.element.tagName).toBe("BUTTON");
+    expect(name.attributes("type")).toBe("button");
+    expect(name.attributes("tabindex")).toBeUndefined();
+    expect(name.attributes("aria-haspopup")).toBe("dialog");
+    expect(name.text()).toBe("Tandarts bellen");
+  });
+
+  it("de meta is voor een schermlezer sr-only tekst, niet een aria-label op een span (LST-0057)", () => {
+    const wrapper = mountRow(task({ plannedDate: "2026-12-04" }));
+    expect(wrapper.get("[data-testid=task-meta-sr]").classes("sr-only")).toBe(
+      true,
+    );
+    expect(wrapper.find("[aria-label^='Was gepland']").exists()).toBe(false);
   });
 
   it("verwijderen: twee stappen via armed (aria-pressed en label, §8.6)", async () => {
