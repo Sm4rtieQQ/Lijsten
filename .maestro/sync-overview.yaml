@@ -27,9 +27,9 @@ name: "§3 Swipe en pill"
     visible: "Mijn lijstjes"
     timeout: 10000
 - assertVisible:
-    text: "Lijst ${LIST_B} openen"
+    text: "Lijstje ${LIST_B} openen"
     above:
-      text: "Lijst ${LIST_A} openen"
+      text: "Lijstje ${LIST_A} openen"
 - takeScreenshot: sync-01-overzicht
 
 # Swipe omlaag voorbij de drempel → sync, de pill eindigt groen.

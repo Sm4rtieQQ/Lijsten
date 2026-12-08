@@ -67,7 +67,8 @@ function syncTime(iso: string): string {
 
 function fullTimestamp(iso: string | null): string {
   if (!iso) return "nog niet gesynchroniseerd";
-  return syncTime(iso);
+  // Tooltip en schermlezer houden de datum, ook voor vandaag.
+  return formatDateTime(iso) || "—";
 }
 
 /** Tijd voor naast de pill. */

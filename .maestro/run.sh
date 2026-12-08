@@ -275,9 +275,9 @@ drag() { # x1 y1 x2 y2
 # hoog) op 1 + 21 + 14 = 36 CSS-px vanaf boven.
 drag_list() { # $1 = titel die versleept wordt, $2 = titel van het doel
   local b from to
-  b="$(node_bounds "Lijst $1 openen" 0)" || return 1
+  b="$(node_bounds "Lijstje $1 openen" 0)" || return 1
   read -r -a from <<< "$b"
-  b="$(node_bounds "Lijst $2 openen" 0)" || return 1
+  b="$(node_bounds "Lijstje $2 openen" 0)" || return 1
   read -r -a to <<< "$b"
   drag $((from[0] + $(px 33))) $((from[1] + $(px 36))) \
     $((from[0] + $(px 33))) $(((to[1] + to[3]) / 2))
