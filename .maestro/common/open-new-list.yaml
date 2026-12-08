@@ -1,0 +1,16 @@
+# Open de dialoog 'Nieuw lijstje' op het overzicht (LST-0052): met kaarten via de
+# koppeling onder de laatste kaart, zonder kaarten via de knop van de lege staat.
+appId: com.lijstjes.app.debug
+---
+- runFlow:
+    when:
+      visible: "Maak een lijstje"
+    commands:
+      - tapOn: "Maak een lijstje"
+- runFlow:
+    when:
+      notVisible: "Maak een lijstje"
+    commands:
+      - scrollUntilVisible:
+          element: "\\+ Nieuw lijstje"
+      - tapOn: "\\+ Nieuw lijstje"
