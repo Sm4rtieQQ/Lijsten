@@ -3,22 +3,52 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { toUserFacingError } from "./errorMessages";
 import {
   PARK_AFTER_ATTEMPTS,
+  UNKNOWN_OPERATION_CODE,
   blockKeys,
   compactOutbox,
   isPermanentError,
   nextBatch,
   readyEntries,
 } from "./outbox";
-import { isParked, type OutboxEntry } from "../types/sync";
-import type { List } from "../types/app";
-import type { Database } from "./database.types";
+import { isParked, type OutboxEntry, type QueueKind } from "../types/sync";
+import type { List, Task, TodoList } from "../types/app";
+import type { Database, TasksRow, TodoListsRow } from "./database.types";
+import { addDays } from "./localDate";
 import {
   loadQueue,
   saveQueue,
   loadSyncMeta,
   saveSyncMeta,
+  loadTaskQueue,
+  saveTaskQueue,
+  loadTaskSyncMeta,
+  saveTaskSyncMeta,
   type StorageBackend,
+  type SyncMeta,
 } from "./storage";
+
+/** Waar een wachtrij en zijn sync-meta staan (§7.1). */
+interface QueueStore {
+  load(userId: string, backend: StorageBackend): OutboxEntry[];
+  save(userId: string, queue: OutboxEntry[], backend: StorageBackend): void;
+  loadMeta(userId: string, backend: StorageBackend): SyncMeta;
+  saveMeta(userId: string, meta: SyncMeta, backend: StorageBackend): void;
+}
+
+const QUEUE_STORES: Record<QueueKind, QueueStore> = {
+  lists: {
+    load: loadQueue,
+    save: saveQueue,
+    loadMeta: loadSyncMeta,
+    saveMeta: saveSyncMeta,
+  },
+  tasks: {
+    load: loadTaskQueue,
+    save: saveTaskQueue,
+    loadMeta: loadTaskSyncMeta,
+    saveMeta: saveTaskSyncMeta,
+  },
+};
 
 /**
  * Verwerkt de outbox van één gebruiker in FIFO-volgorde met per-entiteit
@@ -49,17 +79,29 @@ export interface FlushResult {
   queuedCount: number;
   /** Aantal geparkeerde operaties in de wachtrij na de run (#10). */
   parkedCount: number;
+  /**
+   * De `tasks`-tabel bestaat (nog) niet op de server (LST-0039): de run stopte
+   * bij de eerste taakoperatie zonder iets te markeren. Een deploy-gat, geen
+   * weigering: de operaties blijven ongemoeid staan, en geen retry-lus.
+   */
+  missingTable: boolean;
   /** Outbox na de run (voor statusopbouw). */
   queue: OutboxEntry[];
 }
 
-export interface FlushOptions {
+interface FlushOptions {
   /**
    * Ook de geparkeerde operaties opnieuw proberen (#10), elk één keer. Bij
    * een volledige sync (de pill `Probeer opnieuw`, de swipe, terugkeren naar
    * de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
    */
   retryParked?: boolean;
+  /**
+   * Welke wachtrij (LST-0039): `lists` (standaard, `lijstjes:queue:<userId>`)
+   * of `tasks` (`lijstjes:task-queue:<userId>`). Dezelfde engine; alleen de
+   * opslag verschilt, en bij taken telt een ontbrekende tabel als deploy-gat.
+   */
+  queue?: QueueKind;
 }
 
 export async function flushOutbox(
@@ -68,12 +110,14 @@ export async function flushOutbox(
   backend: StorageBackend,
   options: FlushOptions = {},
 ): Promise<FlushResult> {
-  const stored = loadQueue(userId, backend);
+  const kind: QueueKind = options.queue ?? "lists";
+  const store = QUEUE_STORES[kind];
+  const stored = store.load(userId, backend);
   // Wachtende operaties eerst samenvoegen (§7.3): minder requests. De
   // samengevoegde wachtrij wordt meteen opgeslagen, zodat een afgebroken run
   // niet opnieuw met de oude, langere wachtrij begint.
   const queue = compactOutbox(stored);
-  if (queue.length !== stored.length) saveQueue(userId, queue, backend);
+  if (queue.length !== stored.length) store.save(userId, queue, backend);
   if (queue.length === 0) {
     return {
       ok: true,
@@ -81,6 +125,7 @@ export async function flushOutbox(
       syncedCount: 0,
       queuedCount: 0,
       parkedCount: 0,
+      missingTable: false,
       queue,
     };
   }
@@ -113,10 +158,11 @@ export async function flushOutbox(
    */
   const settle = (): OutboxEntry[] => {
     const doneIds = new Set(done.map((entry) => entry.opId));
-    const next = loadQueue(userId, backend)
+    const next = store
+      .load(userId, backend)
       .filter((entry) => !doneIds.has(entry.opId))
       .map((entry) => updated.get(entry.opId) ?? entry);
-    saveQueue(userId, next, backend);
+    store.save(userId, next, backend);
     return next;
   };
 
@@ -170,7 +216,10 @@ export async function flushOutbox(
    * sync: de reden van de eerste geparkeerde wordt de fout en het tijdstip
    * van de laatste sync blijft staan.
    */
-  const finish = (failure: string | null): FlushResult => {
+  const finish = (
+    failure: string | null,
+    missingTable = false,
+  ): FlushResult => {
     const nextQueue = settle();
     const parked = nextQueue.filter(isParked);
     const error =
@@ -178,12 +227,12 @@ export async function flushOutbox(
       (parked.length > 0
         ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
         : null);
-    saveSyncMeta(
+    store.saveMeta(
       userId,
-      error === null
+      error === null && !missingTable
         ? { lastSyncedAt: new Date().toISOString(), lastError: null }
         : {
-            lastSyncedAt: loadSyncMeta(userId, backend).lastSyncedAt,
+            lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,
             lastError: error,
           },
       backend,
@@ -196,9 +245,19 @@ export async function flushOutbox(
       // tijdens het versturen iets is gewijzigd (gaat met de volgende run mee).
       queuedCount: nextQueue.length,
       parkedCount: parked.length,
+      missingTable,
       queue: nextQueue,
     };
   };
+
+  /**
+   * Bestaat de `tasks`- of `todo_lists`-tabel nog niet (LST-0039/0050)?
+   * Alleen voor de taakwachtrij:
+   * dan stopt de run zonder iets te markeren (geen poging, geen weigering,
+   * nooit parkeren) en zonder fout. De lijsten merken er niets van.
+   */
+  const waitsForTable = (result: ApplyResult): boolean =>
+    kind === "tasks" && isMissingTable(result.code);
 
   const succeeded = (entries: readonly OutboxEntry[]): void => {
     done.push(...entries);
@@ -220,6 +279,7 @@ export async function flushOutbox(
       succeeded(batch);
       continue;
     }
+    if (waitsForTable(result)) return finish(null, true);
 
     if (batch.length > 1 && result.code === UNIQUE_VIOLATION) {
       // Eén bestaande rij laat de hele insert mislukken. Los opnieuw versturen:
@@ -230,6 +290,7 @@ export async function flushOutbox(
           succeeded([entry]);
           continue;
         }
+        if (waitsForTable(single)) return finish(null, true);
         // Alleen deze markeren; de nog niet geprobeerde blijven ongemoeid.
         if (markFailed([entry], single)) return finish(single.error);
       }
@@ -330,7 +391,18 @@ const UNIQUE_VIOLATION = "23505";
 function primaryKeyOf(entry: OutboxEntry): string | null {
   if (entry.type === "item.create") return "list_items_pkey";
   if (entry.type === "list.create") return "lists_pkey";
+  if (entry.type === "task.create") return "tasks_pkey";
+  if (entry.type === "todo_list.create") return "todo_lists_pkey";
   return null;
+}
+
+/**
+ * De tabel bestaat niet (PostgREST `PGRST205`: niet in de schema-cache;
+ * Postgres `42P01`: undefined_table). Voor taken een deploy-gat (LST-0039):
+ * `supabase/tasks.sql` is nog niet uitgevoerd.
+ */
+function isMissingTable(code: string | null): boolean {
+  return code === "PGRST205" || code === "42P01";
 }
 
 /**
@@ -362,6 +434,23 @@ async function applyEntry(
   return guarded(client, (signal) =>
     applyToClient(entry, userId, client, signal),
   );
+}
+
+/** De rij van een `task.create` zoals `tasks` hem verwacht (met eigenaar). */
+function taskRow(task: Task, userId: string) {
+  return {
+    id: task.id,
+    owner_id: userId,
+    todo_list_id: task.todoListId,
+    name: task.name,
+    description: task.description,
+    planned_date: task.plannedDate,
+    position: task.position,
+    completed_at: task.completedAt,
+    completed_on: task.completedOn,
+    created_at: task.createdAt,
+    updated_at: task.updatedAt,
+  };
 }
 
 /** De rij van een `item.create` zoals `list_items` hem verwacht. */
@@ -417,6 +506,29 @@ async function applyBatch(
         .delete()
         .in("id", ids)
         .eq("list_id", first.listId)
+        .abortSignal(signal);
+      return res.error;
+    }
+    if (first.type === "task.create") {
+      const rows = batch.flatMap((entry) =>
+        entry.type === "task.create" ? [taskRow(entry.task, userId)] : [],
+      );
+      const res = await client
+        .from("tasks")
+        .upsert(rows, IGNORE_EXISTING)
+        .abortSignal(signal);
+      return res.error;
+    }
+    if (first.type === "task.delete") {
+      const ids = batch.flatMap((entry) =>
+        entry.type === "task.delete" ? [entry.taskId] : [],
+      );
+      // Altijd met id-filter (geen bulk-wipe) én op de eigenaar.
+      const res = await client
+        .from("tasks")
+        .delete()
+        .in("id", ids)
+        .eq("owner_id", userId)
         .abortSignal(signal);
       return res.error;
     }
@@ -486,12 +598,17 @@ async function guarded(
 type RawError = { message: string; code?: string } | null;
 
 /**
- * Per client: bestaan de reorder-functies uit `supabase/reorder.sql`? `false`
- * zodra de server meldt dat ze er niet zijn; dan direct de terugval, zonder
- * eerst elke keer een mislukte aanroep. Per client (niet globaal), zodat een
- * andere client — bv. in de tests — opnieuw kijkt.
+ * Per client en per SQL-script: bestaan de reorder-functies? `false` zodra de
+ * server meldt dat er een niet is; dan direct de terugval, zonder eerst elke
+ * keer een mislukte aanroep. Per script, want die worden los uitgevoerd:
+ * `reorder_items`/`reorder_lists` staan samen in `reorder.sql`,
+ * `reorder_tasks` en `reorder_todo_lists` in `tasks.sql` (LST-0039/0050); een
+ * ontbrekende functie uit het ene script zegt niets over het andere. Per client (niet globaal), zodat een andere
+ * client — bv. in de tests — opnieuw kijkt.
  */
-const rpcAvailable = new WeakMap<object, boolean>();
+const rpcAvailable = new WeakMap<object, Map<string, boolean>>();
+
+type ReorderScript = "reorder.sql" | "tasks.sql";
 
 /** De server kent de functie niet (nog niet uitgevoerd in Supabase). */
 function isMissingFunction(error: RawError): boolean {
@@ -505,16 +622,22 @@ function isMissingFunction(error: RawError): boolean {
  */
 async function reorderViaRpc(
   client: SupabaseClient<Database>,
+  script: ReorderScript,
   viaRpc: () => PromiseLike<{ error: RawError }>,
   perRow: () => Promise<RawError>,
 ): Promise<RawError> {
-  if (rpcAvailable.get(client) !== false) {
+  let known = rpcAvailable.get(client);
+  if (!known) {
+    known = new Map();
+    rpcAvailable.set(client, known);
+  }
+  if (known.get(script) !== false) {
     const { error } = await viaRpc();
     if (!isMissingFunction(error)) {
-      rpcAvailable.set(client, true);
+      known.set(script, true);
       return error;
     }
-    rpcAvailable.set(client, false);
+    known.set(script, false);
   }
   return perRow();
 }
@@ -526,7 +649,8 @@ async function applyToClient(
   client: SupabaseClient<Database>,
   signal: AbortSignal,
 ): Promise<RawError> {
-  let error: RawError = null;
+  // Elk pad zet hem, ook een onbekend type (dat telt nooit als verstuurd).
+  let error: RawError;
 
   switch (entry.type) {
     case "list.create": {
@@ -599,6 +723,7 @@ async function applyToClient(
     case "list.reorder": {
       error = await reorderViaRpc(
         client,
+        "reorder.sql",
         () =>
           client
             .rpc("reorder_lists", { p_list_ids: entry.listIds })
@@ -621,6 +746,7 @@ async function applyToClient(
     case "item.reorder": {
       error = await reorderViaRpc(
         client,
+        "reorder.sql",
         () =>
           client
             .rpc("reorder_items", {
@@ -643,13 +769,150 @@ async function applyToClient(
       );
       break;
     }
+    case "task.create": {
+      const res = await client
+        .from("tasks")
+        .upsert(taskRow(entry.task, userId), IGNORE_EXISTING)
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "task.update": {
+      // De hele bewerkbare rij (last write wins, zoals items); de tijden zet
+      // het apparaat zelf (`useTasks`).
+      const { task } = entry;
+      const res = await client
+        .from("tasks")
+        .update({
+          todo_list_id: task.todoListId,
+          name: task.name,
+          description: task.description,
+          planned_date: task.plannedDate,
+          position: task.position,
+          completed_at: task.completedAt,
+          completed_on: task.completedOn,
+          updated_at: task.updatedAt,
+        })
+        .eq("id", task.id)
+        .eq("owner_id", userId)
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "task.delete": {
+      const res = await client
+        .from("tasks")
+        .delete()
+        .eq("id", entry.taskId)
+        .eq("owner_id", userId)
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "task.reorder": {
+      error = await reorderViaRpc(
+        client,
+        "tasks.sql",
+        () =>
+          client
+            .rpc("reorder_tasks", { p_task_ids: entry.taskIds })
+            .abortSignal(signal),
+        async () => {
+          const updates = entry.taskIds.map((taskId, position) =>
+            client
+              .from("tasks")
+              .update({ position })
+              .eq("id", taskId)
+              .eq("owner_id", userId)
+              .abortSignal(signal),
+          );
+          const results = await Promise.all(updates);
+          return results.find((r) => r.error)?.error ?? null;
+        },
+      );
+      break;
+    }
+    case "todo_list.create": {
+      // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
+      const { todoList } = entry;
+      const res = await client
+        .from("todo_lists")
+        .upsert(
+          {
+            id: todoList.id,
+            owner_id: userId,
+            title: todoList.title,
+            created_at: todoList.createdAt,
+            updated_at: todoList.updatedAt,
+          },
+          IGNORE_EXISTING,
+        )
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "todo_list.update": {
+      const { todoList } = entry;
+      const res = await client
+        .from("todo_lists")
+        .update({ title: todoList.title, updated_at: todoList.updatedAt })
+        .eq("id", todoList.id)
+        .eq("owner_id", userId)
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "todo_list.delete": {
+      // De server verwijdert de taken van de lijst mee (cascade).
+      const res = await client
+        .from("todo_lists")
+        .delete()
+        .eq("id", entry.todoListId)
+        .eq("owner_id", userId)
+        .abortSignal(signal);
+      error = res.error;
+      break;
+    }
+    case "todo_list.reorder": {
+      error = await reorderViaRpc(
+        client,
+        "tasks.sql",
+        () =>
+          client
+            .rpc("reorder_todo_lists", { p_todo_list_ids: entry.todoListIds })
+            .abortSignal(signal),
+        async () => {
+          const updates = entry.todoListIds.map((todoListId, position) =>
+            client
+              .from("todo_lists")
+              .update({ position })
+              .eq("id", todoListId)
+              .eq("owner_id", userId)
+              .abortSignal(signal),
+          );
+          const results = await Promise.all(updates);
+          return results.find((r) => r.error)?.error ?? null;
+        },
+      );
+      break;
+    }
+    default: {
+      // Een type dat deze versie niet kent: nooit als verstuurd tellen (dan
+      // zou hij stil uit de wachtrij verdwijnen). Een weigering zonder
+      // request; na `PARK_AFTER_ATTEMPTS` keer wordt hij geparkeerd.
+      const type = (entry as { type?: unknown }).type;
+      error = {
+        message: `Onbekend operatietype: ${String(type)}`,
+        code: UNKNOWN_OPERATION_CODE,
+      };
+    }
   }
 
   return error;
 }
 
 /** De vorm die Supabase teruggeeft bij het opvragen van lijsten + items. */
-export interface ServerList {
+interface ServerList {
   id: string;
   title: string;
   created_at: string;
@@ -664,7 +927,7 @@ export interface ServerList {
 }
 
 /** Server-rij → domeinmodel; items gesorteerd op `position`. */
-export function toDomainList(row: ServerList): List {
+function toDomainList(row: ServerList): List {
   return {
     id: row.id,
     title: row.title,
@@ -715,6 +978,178 @@ export async function pullListsFromServer(
   } catch (err) {
     // Netwerk weg / timeout: nooit een rejection doorslaan naar de caller.
     return { data: [], error: toUserFacingError(err) };
+  }
+}
+
+/** Zoveel dagen afgeronde taken houdt het apparaat bij (besluit 7, LST-0039). */
+export const TASK_WINDOW_DAYS = 90;
+
+const TASK_COLUMNS =
+  "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";
+
+/** Resultaat van een taak-pull; reject nooit. */
+interface TaskPullResult {
+  data: Task[];
+  /** Leesbare NL-tekst (§7.5), of `null`. */
+  error: string | null;
+  /** De `tasks`-tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
+  missingTable: boolean;
+}
+
+type TaskRowShape = Omit<TasksRow, "owner_id">;
+
+/** Server-rij → domeinmodel. */
+function toDomainTask(row: TaskRowShape): Task {
+  return {
+    id: row.id,
+    todoListId: row.todo_list_id,
+    name: row.name,
+    description: row.description,
+    plannedDate: row.planned_date,
+    position: row.position,
+    completedAt: row.completed_at,
+    completedOn: row.completed_on,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Voert een taak-select uit met timeout; reject nooit. */
+async function selectTasks(
+  run: (signal: AbortSignal) => PromiseLike<{
+    data: unknown;
+    error: { message: string; code?: string } | null;
+  }>,
+): Promise<TaskPullResult> {
+  try {
+    const { data, error } = await withTimeout(run, REQUEST_TIMEOUT_MS).result;
+    if (error) {
+      return isMissingTable(error.code ?? null)
+        ? { data: [], error: null, missingTable: true }
+        : { data: [], error: toUserFacingError(error), missingTable: false };
+    }
+    const rows = (data ?? []) as TaskRowShape[];
+    return {
+      data: [...rows]
+        .sort(
+          (a, b) =>
+            a.position - b.position || a.created_at.localeCompare(b.created_at),
+        )
+        .map(toDomainTask),
+      error: null,
+      missingTable: false,
+    };
+  } catch (err) {
+    return { data: [], error: toUserFacingError(err), missingTable: false };
+  }
+}
+
+/**
+ * De begrensde taak-pull (LST-0039): alle open taken plus de afgeronde met
+ * `completed_on` in de laatste `TASK_WINDOW_DAYS` dagen vóór `today` (de
+ * lokale datum van het apparaat). Expliciet op `owner_id` (§7.1).
+ */
+export function pullTasksFromServer(
+  userId: string,
+  client: SupabaseClient<Database>,
+  today: string,
+): Promise<TaskPullResult> {
+  const cutoff = addDays(today, -TASK_WINDOW_DAYS);
+  return selectTasks((signal) =>
+    client
+      .from("tasks")
+      .select(TASK_COLUMNS)
+      .eq("owner_id", userId)
+      .or(`completed_on.is.null,completed_on.gte.${cutoff}`)
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true })
+      .abortSignal(signal),
+  );
+}
+
+/**
+ * De afgeronde taken van één oudere dag (buiten het venster), alleen online.
+ * Open taken staan altijd al in de cache.
+ */
+export function pullTasksForDay(
+  userId: string,
+  client: SupabaseClient<Database>,
+  date: string,
+): Promise<TaskPullResult> {
+  return selectTasks((signal) =>
+    client
+      .from("tasks")
+      .select(TASK_COLUMNS)
+      .eq("owner_id", userId)
+      .eq("completed_on", date)
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true })
+      .abortSignal(signal),
+  );
+}
+
+/** Resultaat van een takenlijst-pull (LST-0050); reject nooit. */
+interface TodoListPullResult {
+  data: TodoList[];
+  /** Leesbare NL-tekst (§7.5), of `null`. */
+  error: string | null;
+  /** De `todo_lists`-tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
+  missingTable: boolean;
+}
+
+type TodoListRowShape = Omit<TodoListsRow, "owner_id">;
+
+/** Server-rij → domeinmodel (de volgorde wordt de volgorde in de array). */
+function toDomainTodoList(row: TodoListRowShape): TodoList {
+  return {
+    id: row.id,
+    title: row.title,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * De takenlijsten van één gebruiker (LST-0050), expliciet op `owner_id`
+ * (§7.1), op `position` en dan nieuwste eerst, zoals de lijsten. Bestaat de
+ * tabel nog niet, dan stil overslaan (`missingTable`).
+ */
+export async function pullTodoListsFromServer(
+  userId: string,
+  client: SupabaseClient<Database>,
+): Promise<TodoListPullResult> {
+  try {
+    const { data, error } = await withTimeout(
+      (signal) =>
+        client
+          .from("todo_lists")
+          .select("id,title,position,created_at,updated_at")
+          .eq("owner_id", userId)
+          .order("position", { ascending: true })
+          .order("created_at", { ascending: false })
+          .abortSignal(signal),
+      REQUEST_TIMEOUT_MS,
+    ).result;
+    if (error) {
+      return isMissingTable(error.code ?? null)
+        ? { data: [], error: null, missingTable: true }
+        : { data: [], error: toUserFacingError(error), missingTable: false };
+    }
+    // Ook hier sorteren (zoals `selectTasks`): de volgorde hangt dan niet
+    // af van de server. Op `position`, dan nieuwste eerst, dan `id`.
+    const rows = [...((data ?? []) as TodoListRowShape[])].sort(
+      (a, b) =>
+        a.position - b.position ||
+        b.created_at.localeCompare(a.created_at) ||
+        a.id.localeCompare(b.id),
+    );
+    return {
+      data: rows.map(toDomainTodoList),
+      error: null,
+      missingTable: false,
+    };
+  } catch (err) {
+    return { data: [], error: toUserFacingError(err), missingTable: false };
   }
 }
 

@@ -1,15 +1,16 @@
-import { ref, type Ref } from "vue";
+import { ref, watch, type Ref } from "vue";
 
 import { createOutboxEntry, pruneQueueForList } from "../lib/outbox";
 import {
   loadLists,
   saveLists,
   loadQueue,
+  loadView,
   saveQueue,
+  saveView,
   clearUserData,
-  loadActiveView,
-  saveActiveView,
   browserStorage,
+  type Section,
 } from "../lib/storage";
 import { pullListsFromServer } from "../lib/sync";
 import { supabase } from "../lib/supabase";
@@ -20,6 +21,10 @@ import {
   type List,
   type ListItem,
 } from "../types/app";
+import { normalizeListTitle } from "../lib/taskValidation";
+import { reorderedBy } from "../lib/utils";
+import { todoLists, todoListsKnown } from "./todoListState";
+import type { TaskResult } from "./useTasks";
 import { markDirty, registerPuller, syncWithServer } from "./useSync";
 
 /**
@@ -36,6 +41,16 @@ import { markDirty, registerPuller, syncWithServer } from "./useSync";
  */
 const lists: Ref<List[]> = ref([]);
 const activeListId: Ref<string | null> = ref(null);
+/** Sectie van het beginscherm: Lijstjes of Taken (LST-0041). */
+const activeSection: Ref<Section> = ref("lists");
+/** De open takenlijst (LST-0051); alleen bij de sectie Taken. */
+const activeTodoListId: Ref<string | null> = ref(null);
+/**
+ * Zijn de lijstjes van deze gebruiker op dit apparaat bekend: er is een
+ * cache, een pull is gelukt of er is lokaal een lijstje gemaakt? Een leeg
+ * apparaat vóór de eerste sync weet nog niet of er lijstjes zijn (LST-0060).
+ */
+const listsKnown: Ref<boolean> = ref(false);
 const hydrateToken: Ref<number> = ref(0);
 /** De gebruiker van wie de state nu geladen is; `null` = niemand (geen mutaties). */
 let boundUser: string | null = null;
@@ -57,7 +72,9 @@ function enqueue(op: OutboxOpPayload): void {
 }
 
 function persistLists(): void {
-  if (boundUser) saveLists(boundUser, lists.value, browserStorage);
+  if (!boundUser) return;
+  saveLists(boundUser, lists.value, browserStorage);
+  listsKnown.value = true;
 }
 
 /** Vervangt de items van één lijst (immutable, voor reactiviteit). */
@@ -76,6 +93,21 @@ function ensureActiveListExists(): void {
 }
 
 /**
+ * Valt terug op het takenoverzicht als de open takenlijst niet (meer) bestaat.
+ * Alleen als de takenlijsten bekend zijn: op een leeg apparaat vóór de eerste
+ * pull blijft het id staan (de lijst kan nog binnenkomen).
+ */
+function ensureActiveTodoListExists(): void {
+  const id = activeTodoListId.value;
+  if (!id || !todoListsKnown.value) return;
+  if (!todoLists.value.some((l) => l.id === id)) setActiveTodoList(null);
+}
+// Lokaal verwijderd, of een pull na een verwijdering elders (§8.13).
+watch([todoLists, todoListsKnown], ensureActiveTodoListExists, {
+  flush: "sync",
+});
+
+/**
  * Offline-first hydrate: cache laden → laatst bezochte pagina herstellen →
  * eigen outbox leegmaken → server pullen (AGENTS.md §8.13).
  */
@@ -85,8 +117,13 @@ async function hydrate(userId: string): Promise<void> {
 
   const cached = loadLists(userId, browserStorage);
   lists.value = cached ?? [];
-  activeListId.value = loadActiveView(userId, browserStorage);
+  listsKnown.value = cached !== null;
+  const view = loadView(userId, browserStorage);
+  activeSection.value = view.section;
+  activeListId.value = view.listId;
+  activeTodoListId.value = view.todoListId;
   ensureActiveListExists();
+  ensureActiveTodoListExists();
 
   await refreshData();
 }
@@ -111,7 +148,11 @@ function refreshData(): Promise<void> {
  */
 async function pullFromServer(): Promise<string | null> {
   const user = boundUser;
-  if (!user || !supabase) return null;
+  if (!user) return null;
+  if (!supabase) {
+    listsKnown.value = true; // zonder server komt er niets meer binnen
+    return null;
+  }
   const token = hydrateToken.value;
   if (loadQueue(user, browserStorage).length > 0) return null;
   const mutationsBefore = mutationCount;
@@ -126,6 +167,7 @@ async function pullFromServer(): Promise<string | null> {
     return null; // lokale state blijft leidend; de volgende sync haalt in
   }
   lists.value = data;
+  listsKnown.value = true;
   saveLists(user, data, browserStorage);
   // Op een ander apparaat verwijderd → terug naar het overzicht.
   ensureActiveListExists();
@@ -147,7 +189,10 @@ function reset(options: { keepStoredData?: boolean } = {}): void {
   boundUser = null;
   hydrateToken.value += 1;
   lists.value = [];
+  listsKnown.value = false;
   activeListId.value = null;
+  activeTodoListId.value = null;
+  activeSection.value = "lists";
 }
 
 function currentList(): List | undefined {
@@ -161,24 +206,31 @@ function findOwner(itemId: string): List | undefined {
 
 // --- Mutaties (enqueueen in de outbox + lokale cache bijwerken) ---
 
-function createNewList(title: string): string {
-  const list = createList(title.trim() || "Nieuw lijstje");
-  if (boundUser) {
-    lists.value = [list, ...lists.value];
-    persistLists();
-    enqueue({ type: "list.create", listId: list.id, title: list.title });
-  }
-  return list.id;
+/** Nieuw lijstje bovenaan; de titel wordt gevalideerd (1–24 tekens, LST-0060). */
+function createNewList(title: string): TaskResult {
+  if (!boundUser) return { ok: false, error: null };
+  const clean = normalizeListTitle(title, "list");
+  if (!clean.ok) return clean;
+  const list = createList(clean.value);
+  lists.value = [list, ...lists.value];
+  persistLists();
+  enqueue({ type: "list.create", listId: list.id, title: list.title });
+  return { ok: true, id: list.id };
 }
 
-function renameList(listId: string, title: string): void {
-  const clean = title.trim();
-  if (!boundUser || !clean) return;
+/** Hernoemt een lijstje; dezelfde titel stuurt niets (zoals een takenlijst). */
+function renameList(listId: string, title: string): TaskResult {
+  const current = findList(listId);
+  if (!boundUser || !current) return { ok: false, error: null };
+  const clean = normalizeListTitle(title, "list", current.title);
+  if (!clean.ok) return clean;
+  if (clean.value === current.title) return { ok: true, id: listId };
   lists.value = lists.value.map((list) =>
-    list.id === listId ? { ...list, title: clean } : list,
+    list.id === listId ? { ...list, title: clean.value } : list,
   );
   persistLists();
-  enqueue({ type: "list.update", listId, title: clean });
+  enqueue({ type: "list.update", listId, title: clean.value });
+  return { ok: true, id: listId };
 }
 
 function deleteList(listId: string): void {
@@ -264,25 +316,6 @@ function clearCompleted(listId: string): void {
   persistLists();
 }
 
-/**
- * Zet `ids` om naar de entiteiten in die volgorde — alleen als het een
- * volledige permutatie is die ook echt iets verandert; anders `null`.
- */
-function reorderedBy<T extends { id: string }>(
-  current: readonly T[],
-  ids: readonly string[],
-): T[] | null {
-  const byId = new Map(current.map((entity) => [entity.id, entity]));
-  const next = ids
-    .map((id) => byId.get(id))
-    .filter((entity): entity is T => entity !== undefined);
-  if (next.length !== current.length) return null;
-  if (next.every((entity, index) => entity.id === current[index]?.id)) {
-    return null;
-  }
-  return next;
-}
-
 /** Past de item-volgorde aan (drag & drop) en enqueued een reorder-operatie. */
 function reorderItems(listId: string, itemIds: string[]): void {
   const list = findList(listId);
@@ -309,16 +342,56 @@ function reorderLists(listIds: string[]): void {
   enqueue({ type: "list.reorder", listIds });
 }
 
-/** Opent een lijst (of `null` = overzicht) en onthoudt dat als laatste pagina. */
+/**
+ * Opent een lijst (of `null` = overzicht) en onthoudt dat als laatste pagina.
+ * Een lijst hoort bij de sectie Lijstjes: terug komt op dat overzicht uit.
+ */
 function setActiveList(listId: string | null): void {
   activeListId.value = listId;
-  if (boundUser) saveActiveView(boundUser, listId, browserStorage);
+  activeTodoListId.value = null;
+  if (listId !== null) activeSection.value = "lists";
+  saveCurrentView();
+}
+
+/**
+ * Opent een takenlijst (of `null` = het takenoverzicht) en onthoudt dat
+ * (LST-0051). Een takenlijst hoort bij Taken: terug komt op dat overzicht uit.
+ */
+function setActiveTodoList(todoListId: string | null): void {
+  activeSection.value = "tasks";
+  activeListId.value = null;
+  activeTodoListId.value = todoListId;
+  saveCurrentView();
+}
+
+/** Wisselt de sectie van het beginscherm en onthoudt die (LST-0041). */
+function setActiveSection(section: Section): void {
+  activeSection.value = section;
+  activeListId.value = null;
+  activeTodoListId.value = null;
+  saveCurrentView();
+}
+
+function saveCurrentView(): void {
+  if (!boundUser) return;
+  saveView(
+    boundUser,
+    {
+      section: activeSection.value,
+      listId: activeListId.value,
+      todoListId: activeTodoListId.value,
+    },
+    browserStorage,
+  );
 }
 
 export function useLists() {
   return {
     lists,
+    listsKnown,
     activeListId,
+    activeSection,
+    activeTodoListId,
     currentList,
     hydrate,
     refreshData,
@@ -334,5 +407,7 @@ export function useLists() {
     reorderItems,
     reorderLists,
     setActiveList,
+    setActiveTodoList,
+    setActiveSection,
   };
 }

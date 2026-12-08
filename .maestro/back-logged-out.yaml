@@ -1,0 +1,32 @@
+# device-tests.md §3, terugknop geval 4 (registratie → inloggen) en geval 5
+# (inlogscherm → Android-startscherm). Dat de app daarna nog draait,
+# controleert run.sh met `pidof`.
+appId: com.lijstjes.app.debug
+name: "§3 Terugknop uitgelogd"
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Registreren"
+    timeout: 30000
+- tapOn: "Registreren"
+- extendedWaitUntil:
+    visible: "Wachtwoord herhalen"
+    timeout: 10000
+- takeScreenshot: terug-geval4-01-registratie
+# Het e-mailveld heeft focus: net als op een telefoon sluit de eerste 'terug'
+# dan alleen het toetsenbord. Staat het scherm er nog, dan nog een keer.
+- pressKey: back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "ACCOUNT AANMAKEN"
+    commands:
+      - pressKey: back
+- extendedWaitUntil:
+    visible: "Wachtwoord vergeten\\?"
+    timeout: 10000
+- assertNotVisible: "Wachtwoord herhalen"
+- takeScreenshot: terug-geval4-02-terug-op-inloggen
+- pressKey: back
+- assertNotVisible: "Wachtwoord vergeten\\?"
+- takeScreenshot: terug-geval5-01-inlogscherm-naar-startscherm

@@ -3,6 +3,76 @@
 Alle noemenswaardige wijzigingen aan Lijstjes, nieuwste bovenaan.
 Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
+## [1.6.0] — 2026-12-08
+
+**Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)
+**Nieuw:** 1.6.0 — `versionName "1.6.0"` (`versionCode 7`)
+
+### Taken (nieuw)
+
+- Naast `Mijn lijstjes` is er nu `Mijn taken`. Wissel met de knop onder de titel:
+  `Mijn taken >` of `Mijn lijstjes >`.
+- Maak takenlijsten aan, hernoem, sleep en verwijder ze, net als lijstjes. Elke kaart toont
+  hoeveel taken er nog open staan.
+- Een takenlijst toont één dag tegelijk, met `<` en `>` naar de vorige of volgende dag en
+  `Terug naar vandaag`. Daaronder staat `Niet ingepland` voor taken zonder datum.
+- Een open taak van een eerdere dag schuift vanzelf door naar `Niet ingepland`, met `was:` en
+  de oude datum erbij. Een afgevinkte taak blijft op de dag waarop je hem afvinkte, met het
+  tijdstip.
+- Tik op een taak om naam, beschrijving, datum en lijst te wijzigen.
+- Sleep een taak om de volgorde te wijzigen, naar `Niet ingepland` of terug, of op `<` of `>`
+  naar een andere dag.
+- Taken werken offline en synchroniseren zoals lijstjes. Afgeronde taken van de laatste 90
+  dagen staan op je apparaat; oudere dagen zijn online te bekijken.
+- De app onthoudt of je bij je lijstjes of je taken was, en welke takenlijst open stond.
+
+### Inloggen
+
+- Een verlopen of al gebruikte link uit een e-mail toont nu een melding:
+  `Deze link is verlopen of al gebruikt. Vraag een nieuwe aan.` Een herstellink kun je
+  daar meteen opnieuw aanvragen.
+
+### Weergave
+
+- Donkere modus: kies in het menu onder `Weergave` voor `Licht`, `Donker` of `Systeem`. Op
+  `Systeem` volgt de app je telefoon, ook als die onderweg wisselt. De keuze geldt per apparaat.
+- Het opstartscherm van de Android-app is beige, net als het app-icoon. Staat je telefoon in
+  donkere modus, dan is het opstartscherm donker.
+- `+ Nieuw lijstje` en `+ Nieuwe takenlijst` staan niet meer in het menu, maar onder het
+  overzicht, onder de laatste kaart.
+- De tekst in de sync-pill is groter en beter leesbaar.
+- Afrondingen, lettergroottes en schaduwen zijn gelijkgetrokken; sommige elementen zien er
+  daardoor iets anders uit.
+
+### Lijstjes
+
+- Een item leegmaken en bevestigen verwijdert het niet meer: de oude tekst blijft staan. Verwijderen doe je met de prullenbak.
+- Op een leeg toestel staat er `Lijstjes ophalen…` tot je lijstjes binnen zijn, in plaats van `Nog geen lijstjes`.
+- De Android-terugknop heft eerst een gewapende verwijderknop op, daarna ga je terug naar het overzicht.
+- Een nieuw lijstje zonder naam krijgt geen `Nieuw lijstje` meer: de dialoog blijft open met `Geef het lijstje een naam.`, zoals bij een nieuwe takenlijst.
+- Hernoemen volgt voor lijstjes en takenlijsten dezelfde regels (1 tot 24 tekens). Een naam die niet verandert, wordt niet opnieuw verstuurd.
+
+### Taal en vorm
+
+- De terugknop op de pagina van een takenlijst heet nu `Mijn taken` (was `Alle taken`).
+- In het taakdetail heet het veld `Takenlijst` (was `Lijst`).
+- Het tijdstip van de laatste synchronisatie ziet er uit als bij een taak: `08/12/2026, 14:05`, of alleen `14:05` als het vandaag was. Zonder seconden.
+- Tekstknoppen (zoals `Verwijder afgevinkt` en de knop in een leeg overzicht) hebben een tikvlak van minstens 44 px hoog. Ze zien er hetzelfde uit en niets verschuift.
+- Schermlezers horen `Lijstje … openen` en `Lijstje … verwijderen` bij een lijstjeskaart, en `Item verwijderen: …` bij een item.
+
+### Onder de motorkap
+
+- Lijstjes en taken die je in een browser op een niet-beveiligd adres (http) maakt,
+  synchroniseren nu. Wijzigingen die daardoor bleven hangen, worden bij de volgende start
+  hersteld.
+- De database krijgt de tabellen voor taken en takenlijsten (`supabase/tasks.sql`). Oudere
+  app-versies blijven gewoon werken.
+- De Android-app draait op Capacitor 9 en vraagt nu minimaal Android 8.0. Op Android 7.x kun
+  je deze versie niet meer installeren; een eerder geïnstalleerde versie blijft werken.
+- Een testversie van de Android-app installeert naast de echte app, als `Lijstjes (debug)`.
+- Nieuwe controles bij elke wijziging (lint, tests, de SQL-scripts, en de Android-app op een
+  emulator) en automatische updates van afhankelijkheden.
+
 ## [1.5.1] — 2026-11-18
 
 **Oud:** 1.5.0 — `versionName "1.5"` (`versionCode 5`)

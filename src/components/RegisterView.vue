@@ -92,7 +92,7 @@ onMounted(async () => {
         data-testid="auth-message"
         role="status"
         aria-live="polite"
-        class="min-h-[18px] text-[13px] text-accent"
+        class="min-h-[18px] text-sm text-accent"
       >
         {{ form.message }}
       </p>

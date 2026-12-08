@@ -8,7 +8,8 @@ import UiIconButton from "./UiIconButton.vue";
 /**
  * Modale dialoog op de native `<dialog>` met `showModal()` (GitHub-issue #18):
  * de browser vangt de focus, legt de rest van de pagina inert en tekent de
- * `::backdrop`. Voor het nieuwe-lijstjedialoog en de verwijderbevestiging.
+ * `::backdrop`. Voor het nieuwe-lijstjedialoog, de verwijderbevestiging en het
+ * taakdetail (LST-0042).
  *
  * - `v-model:open` opent en sluit. ESC, de Android-terugknop (§8.13), de
  *   sluitknop (`closable`) en een klik buiten de dialoog zetten `open` op
@@ -37,7 +38,7 @@ const sizes: Record<Size, { dialog: string; title: string }> = {
   md: { dialog: "w-[min(calc(100%-36px),440px)]", title: "mb-[22px]" },
   sm: {
     dialog: "w-[min(calc(100%-36px),420px)]",
-    title: "mb-5 text-[23px] leading-[1.2] tracking-[-0.02em]",
+    title: "mb-5 text-xl leading-[1.2] tracking-[-0.02em]",
   },
 };
 
@@ -104,7 +105,7 @@ function onClick(event: MouseEvent): void {
   <dialog
     ref="dialogEl"
     :class="[
-      'm-auto rounded-dialog bg-surface text-ink shadow-dialog backdrop:bg-scrim backdrop:backdrop-blur-[2px]',
+      'm-auto rounded-xl bg-surface text-ink shadow-lg backdrop:bg-scrim backdrop:backdrop-blur-[2px]',
       sizes[size].dialog,
     ]"
     aria-modal="true"

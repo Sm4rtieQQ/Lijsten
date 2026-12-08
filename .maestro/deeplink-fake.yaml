@@ -1,0 +1,22 @@
+# device-tests.md §2 (deel): een herstel-link met een NEP-token. run.sh opent
+# de link (koude start of draaiende app). De app hoort in beeld te komen (geen
+# browser of keuzescherm), op het inlogscherm te blijven, te melden dat de link
+# verlopen of al gebruikt is (LST-0049) en geen ruwe fout te tonen. Bewijst NIET
+# dat een geldige link ResetPasswordView opent; dat doet deeplink-reset.yaml met
+# echte tokens.
+appId: com.lijstjes.app.debug
+name: "§2 Deep link nep-token"
+---
+- extendedWaitUntil:
+    visible: "Inloggen.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Deze link is verlopen of al gebruikt.*"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: "Deze link is verlopen of al gebruikt. Vraag een nieuwe aan."
+- assertVisible: "Nieuwe herstellink aanvragen"
+- runFlow: common/no-raw-error.yaml
+- assertNotVisible: "Wachtwoord opslaan.*"
+- takeScreenshot: deeplink-${SHOT}

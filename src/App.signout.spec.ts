@@ -29,6 +29,9 @@ vi.mock("./composables/useSync", () => ({
   bindSyncUser: vi.fn(),
   flushNow: vi.fn(() => Promise.resolve(true)),
   flushBeforeSignOut: vi.fn(() => Promise.resolve(true)),
+  // HomeView laadt de Taken-sectie, en daarmee useTasks (LST-0041).
+  onSyncUserChange: vi.fn(),
+  getSyncUser: vi.fn(() => null),
 }));
 
 import App from "./App.vue";
@@ -91,9 +94,10 @@ describe("App — sessie-einde en lokale gegevens (AGENTS.md §7.1/§7.3)", () =
 
   /** Gebruiker maakt lokaal een lijst die nog niet verstuurd is. */
   async function createUnsyncedList(): Promise<string> {
-    const id = LISTS.createNewList("Boodschappen");
+    const result = LISTS.createNewList("Boodschappen");
+    if (!result.ok) throw new Error("lijstje niet aangemaakt");
     await nextTick();
-    return id;
+    return result.id;
   }
 
   it("onvrijwillig SIGNED_OUT: cache en outbox van die gebruiker blijven staan", async () => {

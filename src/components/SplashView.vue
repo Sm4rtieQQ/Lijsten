@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
 
 // Statisch laadscherm (AGENTS.md §8.7): geen state, geen events. De titel en
@@ -13,16 +14,13 @@ import UiSpinner from "./ui/UiSpinner.vue";
     data-testid="splash"
   >
     <div class="flex flex-col items-center gap-3.5" aria-hidden="true">
-      <h1 class="text-[42px] leading-[1.1]">Lijstjes</h1>
-      <span
-        class="h-[3px] w-[46px] self-start rounded-[4px] bg-accent"
-        data-testid="splash-rule"
-      ></span>
+      <h1 class="text-4xl leading-[1.1]">Lijstjes</h1>
+      <UiAccentLine class="self-start" data-testid="splash-rule" />
     </div>
     <span class="sr-only">Laden…</span>
     <UiSpinner
       size="lg"
-      class="fixed right-6 bottom-6"
+      class="fixed right-[calc(24px+--theme(--spacing-safe-right))] bottom-[calc(24px+--theme(--spacing-safe-bottom))]"
       data-testid="splash-spinner"
     />
   </section>

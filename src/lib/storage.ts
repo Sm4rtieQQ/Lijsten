@@ -1,5 +1,5 @@
-import type { List } from "../types/app";
-import { isList } from "../types/app";
+import type { List, Task, TodoList } from "../types/app";
+import { isList, isTask, isTodoList } from "../types/app";
 import { isOutboxEntryArray, type OutboxEntry } from "../types/sync";
 
 /**
@@ -35,6 +35,23 @@ const syncMetaKey = (userId: string): string => `lijstjes:sync:${userId}`;
 const viewKey = (userId: string): string => `lijstjes:view:${userId}`;
 const flushLeaseKey = (userId: string): string =>
   `lijstjes:flush-lease:${userId}`;
+/**
+ * Taken (LST-0039): eigen keys, zodat een oudere app-versie ze nooit leest. In
+ * de gedeelde lijstenwachtrij zou die een onbekend operatietype als verstuurd
+ * weggooien; de taak-sync-meta zou hij bij elke flush overschrijven.
+ */
+const tasksKey = (userId: string): string => `lijstjes:tasks:${userId}`;
+const taskQueueKey = (userId: string): string =>
+  `lijstjes:task-queue:${userId}`;
+const taskSyncMetaKey = (userId: string): string =>
+  `lijstjes:task-sync:${userId}`;
+/**
+ * Takenlijsten (LST-0050): een eigen cache-key. Hun operaties staan in de
+ * taakwachtrij (`taskQueueKey`), zodat een lijst altijd vóór zijn taken
+ * verstuurd wordt (FIFO).
+ */
+const todoListsKey = (userId: string): string =>
+  `lijstjes:todo-lists:${userId}`;
 
 export interface SyncMeta {
   /** ISO-tijdstip van de laatste succesvolle sync, of null als nog nooit. */
@@ -88,11 +105,84 @@ export function saveQueue(
   backend.setItem(queueKey(userId), JSON.stringify(queue));
 }
 
+/** Leest de taken-cache van één gebruiker. `null` = nog nooit opgeslagen. */
+export function loadTasks(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): Task[] | null {
+  const parsed = parseJson<unknown>(backend.getItem(tasksKey(userId)));
+  if (!Array.isArray(parsed)) return null;
+  return parsed.every(isTask) ? (parsed as Task[]) : null;
+}
+
+export function saveTasks(
+  userId: string,
+  tasks: Task[],
+  backend: StorageBackend = browserStorage,
+): void {
+  backend.setItem(tasksKey(userId), JSON.stringify(tasks));
+}
+
+/** Leest de takenlijsten-cache van één gebruiker. `null` = nog nooit opgeslagen. */
+export function loadTodoLists(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): TodoList[] | null {
+  const parsed = parseJson<unknown>(backend.getItem(todoListsKey(userId)));
+  if (!Array.isArray(parsed)) return null;
+  return parsed.every(isTodoList) ? (parsed as TodoList[]) : null;
+}
+
+export function saveTodoLists(
+  userId: string,
+  todoLists: TodoList[],
+  backend: StorageBackend = browserStorage,
+): void {
+  backend.setItem(todoListsKey(userId), JSON.stringify(todoLists));
+}
+
+/** Leest de taak-outbox van één gebruiker. `[]` = leeg. */
+export function loadTaskQueue(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): OutboxEntry[] {
+  const parsed = parseJson<unknown>(backend.getItem(taskQueueKey(userId)));
+  return isOutboxEntryArray(parsed) ? parsed : [];
+}
+
+export function saveTaskQueue(
+  userId: string,
+  queue: OutboxEntry[],
+  backend: StorageBackend = browserStorage,
+): void {
+  backend.setItem(taskQueueKey(userId), JSON.stringify(queue));
+}
+
 export function loadSyncMeta(
   userId: string,
   backend: StorageBackend = browserStorage,
 ): SyncMeta {
-  const parsed = parseJson<unknown>(backend.getItem(syncMetaKey(userId)));
+  return readSyncMeta(syncMetaKey(userId), backend);
+}
+
+/** Sync-meta van de taakwachtrij (diagnose; de pill leest hem niet). */
+export function loadTaskSyncMeta(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): SyncMeta {
+  return readSyncMeta(taskSyncMetaKey(userId), backend);
+}
+
+export function saveTaskSyncMeta(
+  userId: string,
+  meta: SyncMeta,
+  backend: StorageBackend = browserStorage,
+): void {
+  backend.setItem(taskSyncMetaKey(userId), JSON.stringify(meta));
+}
+
+function readSyncMeta(key: string, backend: StorageBackend): SyncMeta {
+  const parsed = parseJson<unknown>(backend.getItem(key));
   if (parsed !== null && typeof parsed === "object") {
     const m = parsed as Partial<SyncMeta>;
     if (typeof m.lastSyncedAt === "string" || m.lastSyncedAt === null) {
@@ -113,25 +203,66 @@ export function saveSyncMeta(
   backend.setItem(syncMetaKey(userId), JSON.stringify(meta));
 }
 
+/** De twee secties van het beginscherm (LST-0041). */
+export type Section = "lists" | "tasks";
+
 /**
- * Laatst bezochte pagina: het id van de open lijst, of `null` voor het
- * overzicht (AGENTS.md §8.13). Per gebruiker, net als de cache.
+ * Laatst bezochte pagina: `listId` is de open lijst (alleen bij `lists`),
+ * `todoListId` de open takenlijst (alleen bij `tasks`, LST-0051).
  */
-export function loadActiveView(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): string | null {
-  const parsed = parseJson<unknown>(backend.getItem(viewKey(userId)));
-  return typeof parsed === "string" ? parsed : null;
+interface StoredView {
+  section: Section;
+  listId: string | null;
+  todoListId: string | null;
 }
 
-export function saveActiveView(
+/**
+ * Laatst bezochte pagina (AGENTS.md §8.13), per gebruiker. Het formaat blijft
+ * leesbaar voor een oudere app-versie, die alleen een string als lijst-id
+ * kent en al het andere als het overzicht leest:
+ * - lijstenoverzicht: geen key;
+ * - een open lijst: het id als JSON-string;
+ * - Taken: `{"section":"tasks"}` (een versie van vóór LST-0041 landt op het
+ *   overzicht);
+ * - een open takenlijst: `{"section":"tasks","todoListId":"…"}` (een versie
+ *   van LST-0041/0050 leest alleen de sectie en landt op Taken).
+ */
+export function loadView(
   userId: string,
-  listId: string | null,
+  backend: StorageBackend = browserStorage,
+): StoredView {
+  const parsed = parseJson<unknown>(backend.getItem(viewKey(userId)));
+  if (typeof parsed === "string") {
+    return { section: "lists", listId: parsed, todoListId: null };
+  }
+  if (typeof parsed === "object" && parsed !== null) {
+    const view = parsed as { section?: unknown; todoListId?: unknown };
+    if (view.section === "tasks") {
+      const todoListId =
+        typeof view.todoListId === "string" && view.todoListId !== ""
+          ? view.todoListId
+          : null;
+      return { section: "tasks", listId: null, todoListId };
+    }
+  }
+  return { section: "lists", listId: null, todoListId: null };
+}
+
+export function saveView(
+  userId: string,
+  view: StoredView,
   backend: StorageBackend = browserStorage,
 ): void {
-  if (listId === null) backend.removeItem(viewKey(userId));
-  else backend.setItem(viewKey(userId), JSON.stringify(listId));
+  if (view.section === "tasks") {
+    const value = view.todoListId
+      ? { section: "tasks", todoListId: view.todoListId }
+      : { section: "tasks" };
+    backend.setItem(viewKey(userId), JSON.stringify(value));
+  } else if (view.listId === null) {
+    backend.removeItem(viewKey(userId));
+  } else {
+    backend.setItem(viewKey(userId), JSON.stringify(view.listId));
+  }
 }
 
 /**
@@ -139,7 +270,7 @@ export function saveActiveView(
  * `lib/flushLock.ts`): welke instantie verstuurt nu, en tot wanneer geldt dat
  * als er geen verlenging komt.
  */
-export interface FlushLease {
+interface FlushLease {
   owner: string;
   /** Epoch-ms; daarna mag een andere instantie de lease overnemen. */
   expiresAt: number;
@@ -176,7 +307,10 @@ export function releaseFlushLease(
   }
 }
 
-/** Wist alle per-user keys (data + outbox + sync-meta + pagina + lease). Wordt aangeroepen bij uitloggen. */
+/**
+ * Wist alle per-user keys (data + outbox + sync-meta + pagina + lease, de
+ * drie taakkeys en de takenlijsten). Wordt aangeroepen bij uitloggen.
+ */
 export function clearUserData(
   userId: string,
   backend: StorageBackend = browserStorage,
@@ -186,6 +320,20 @@ export function clearUserData(
   backend.removeItem(syncMetaKey(userId));
   backend.removeItem(viewKey(userId));
   backend.removeItem(flushLeaseKey(userId));
+  backend.removeItem(tasksKey(userId));
+  backend.removeItem(taskQueueKey(userId));
+  backend.removeItem(taskSyncMetaKey(userId));
+  backend.removeItem(todoListsKey(userId));
 }
 
-export { dataKey, queueKey, syncMetaKey, viewKey, flushLeaseKey };
+export {
+  dataKey,
+  queueKey,
+  syncMetaKey,
+  viewKey,
+  flushLeaseKey,
+  tasksKey,
+  taskQueueKey,
+  taskSyncMetaKey,
+  todoListsKey,
+};

@@ -4,11 +4,13 @@
 
 ## 1. Doel & werkwijze
 
-- Lees altijd eerst `docs/tasks.md` en het actieve planbestand (`docs/tasks_06.md`) voordat je begint met implementeren.
+- Lees eerst het Kendo-issue en, als die er is, `docs/plans/<KEY>/PLAN.md` (met `DECISIONS.md`) voordat je begint met implementeren. `docs/tasks*.md` zijn historie (fases 5 t/m 9); er staat geen open werk meer in.
 - Werk **web-first**: bouw en test eerst in de browser (`npm run dev`). De Android-export gebeurt **alleen** nadat de gebruiker expliciet heeft aangegeven dat de webversie goed is.
 - Houd veranderingen klein en testbaar. Eén taak per keer, en zet een taak pas op `[x]` nadat deze aantoonbaar is afgerond en getest.
 - Nieuwe of gewijzigde **logica hoort getest te worden met vitest** (`npm run test`), naast handmatig testen in de browser.
 - Dit project gebruikt **TypeScript** strict + **Vue 3 Composition API** met `<script setup>`.
+- **Werk wordt bijgehouden in Kendo** (tenant `tinkerberg.kendo.dev`, project **Lijsten**, sleutel `LST`, bv. `LST-0026`). GitHub-issues tot en met #53 zijn historie (geïmporteerd als LST-0002 t/m LST-0025); nieuw werk komt **niet** meer in GitHub-issues maar in Kendo.
+- **Branchflow:** `development` is de standaard- en integratiebranch; `main` krijgt alleen merges vanuit `development` (CI en deploy: §10.3 en §10.4). Werkbranches heten `<type>/lst-<nnnn>-<slug>` (bv. `feat/lst-0026-sorteren`, `fix/…`, `chore/…`) en worden afgesplitst van `development`. Een PR gaat naar `development`; de PR-titel eindigt op de sleutel (bv. `Sorteer lijstjes op naam (LST-0026)`). PRs naar `development` worden gemerged door de commander van Mission Control zodra CI (`checks`) groen is en er geen reviewdraad open staat; `development` → `main` (een release) wordt alleen door Martin gemerged.
 
 ## 2. Techstack
 
@@ -20,26 +22,27 @@
 | Auth            | **Open registratie met e-mailverificatie** — bevestiging verplicht vóór toegang (§7.6)                           |
 | Mobile          | [Capacitor](https://capacitorjs.com/) Android                                                                    |
 | Stijl           | Tailwind CSS v4 (`@tailwindcss/vite`): tokens in `src/styles/tokens.css`, primitives in `src/components/ui` (§9) |
-| Code kwaliteit  | [Prettier](https://prettier.io/) (moet altijd toegepast worden voor gewijzigde bestanden)                        |
+| Code kwaliteit  | [Prettier](https://prettier.io/) (moet altijd toegepast worden) + [ESLint](https://eslint.org/) (`npm run lint`) |
 | Typechecking    | `vue-tsc -b` (strict, project references) — een typefout blokkeert de build                                      |
 | Tests           | [Vitest](https://vitest.dev/) + `@vue/test-utils` + `jsdom` (`npm run test`)                                     |
 
 ## 3. Commando's
 
-| Commando                | Doel                                                                                                                                                           |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`           | Start Vite dev-server (localhost). Gebruik dit voor webontwikkeling.                                                                                           |
-| `npm run build`         | Typecheck (`vue-tsc -b`) + build met Vite. Produceert `dist/`. **Mag niet slagen als er typefouten zijn.**                                                     |
-| `npm run typecheck`     | Alleen de typecheck (`vue-tsc -b`), zonder Vite-build.                                                                                                         |
-| `npm run test`          | Voert de vitest-tests één keer uit (niet-watch). **Verplicht** voordat een taak op `[x]` mag.                                                                  |
-| `npm run test:watch`    | Vitest in watchmodus, voor tijdens het ontwikkelen.                                                                                                            |
-| `npm run preview`       | Preview van de productie-build (`dist/`) lokaal.                                                                                                               |
-| `npm run preview:host`  | Test de productie-build op je telefoon via het lokale netwerk (`vite preview --host`). PWA-installatie vereist HTTPS; LAN-http is alleen voor lay-out.         |
-| `npm run verify:data`   | Bundelt en voert `scripts/verify-data-layer.ts` uit: geautomatiseerde checks van de data-laag (per-user isolatie, geen bulk-wipe, FIFO outbox, retry/backoff). |
-| `npm run android:sync`  | `npx cap sync android` — kopieert `dist/` naar Android (`webDir: dist`). Alleen gebruiken nadat er een succesvolle build is.                                   |
-| `npm run android:build` | `npx cap build android --androidreleasetype APK` — bouwt een **release**-APK. **Pas uitvoeren na akkoord van de gebruiker.**                                   |
-| `npm run format`        | Voert Prettier uit over de codebase (of alleen gewijzigde bestanden).                                                                                          |
-| `npm run format:check`  | Controleert of alles al geformat is (zonder te schrijken).                                                                                                     |
+| Commando                | Doel                                                                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`           | Start Vite dev-server (localhost). Gebruik dit voor webontwikkeling.                                                                                            |
+| `npm run build`         | Typecheck (`vue-tsc -b`) + build met Vite. Produceert `dist/`. **Mag niet slagen als er typefouten zijn.**                                                      |
+| `npm run lint`          | ESLint (flat config in `eslint.config.js`: JS, typescript-eslint en eslint-plugin-vue; layoutregels staan uit via `eslint-config-prettier`). Moet exit 0 geven. |
+| `npm run typecheck`     | Alleen de typecheck (`vue-tsc -b`), zonder Vite-build.                                                                                                          |
+| `npm run test`          | Voert de vitest-tests één keer uit (niet-watch). **Verplicht** voordat een taak op `[x]` mag.                                                                   |
+| `npm run test:watch`    | Vitest in watchmodus, voor tijdens het ontwikkelen.                                                                                                             |
+| `npm run preview`       | Preview van de productie-build (`dist/`) lokaal.                                                                                                                |
+| `npm run preview:host`  | Test de productie-build op je telefoon via het lokale netwerk (`vite preview --host`). PWA-installatie vereist HTTPS; LAN-http is alleen voor lay-out.          |
+| `npm run verify:data`   | Bundelt en voert `scripts/verify-data-layer.ts` uit: geautomatiseerde checks van de data-laag (per-user isolatie, geen bulk-wipe, FIFO outbox, retry/backoff).  |
+| `npm run android:sync`  | `npx cap sync android` — kopieert `dist/` naar Android (`webDir: dist`). Alleen gebruiken nadat er een succesvolle build is.                                    |
+| `npm run android:build` | `npx cap build android --androidreleasetype APK` — bouwt een **release**-APK. **Pas uitvoeren na akkoord van de gebruiker.**                                    |
+| `npm run format`        | Voert Prettier uit over de codebase (of alleen gewijzigde bestanden).                                                                                           |
+| `npm run format:check`  | Controleert of alles al geformat is (zonder te schrijken).                                                                                                      |
 
 > **Let op:** `npm run test` en `npm run test:watch` bestaan sinds fase G (vitest + `@vue/test-utils` + `jsdom`, zie `docs/task_02.md`). Spec-bestanden (`*.spec.ts`) staan naast de code en worden door `vue-tsc -b` strikt meegetypecheckt. Zie ook §5: `onMounted` hoort in de component, zodat composables testbaar blijven.
 
@@ -57,12 +60,19 @@ Lijsten/
 ├── .prettierrc.json
 ├── AGENTS.md               # Deze file
 ├── docs/
-│   ├── tasks.md            # Voortgang per fase (verwijst naar het actieve plan)
+│   ├── tasks.md            # Historie: voortgang per fase
 │   ├── task_02.md          # Afgerond plan: fase 5 (uitnodiging, dubbele bevestiging, laadscherm, UI-fixes)
 │   ├── tasks_03.md         # Plan fase 6: open registratie + e-mailverificatie
 │   ├── tasks_04.md         # Refactor (gedrag ongewijzigd)
 │   ├── tasks_05.md         # Plan fase 8: navigatie, synchroniseren en slepen (N6 wacht op akkoord)
-│   └── tasks_06.md         # Actief plan: minder verkeer tussen app en server
+│   ├── tasks_06.md         # Afgerond plan: minder verkeer tussen app en server
+│   ├── plans/<KEY>/        # PLAN.md + DECISIONS.md per Kendo-issue (nieuw werk)
+│   ├── bugs/<slug>/        # BUG.md per bugfix
+│   ├── research/           # Onderzoeksnotities (Navigator), o.a. de repo-review
+│   └── device-tests.md     # Handmatige apparaattests (Android)
+├── .maestro/               # Maestro-flows + common/ en run.sh (Android-UI-tests)
+├── CHANGELOG.md            # Wijzigingen per versie
+├── README.md               # Korte introductie en commando's
 ├── .gitattributes          # eol=lf, zodat Prettier ook op Windows schoon is
 ├── index.html              # Vite entry (PWA-/iOS-meta)
 ├── package.json
@@ -74,66 +84,97 @@ Lijsten/
 ├── supabase/               # SQL voor de SQL Editor van Supabase, in deze volgorde uitvoeren:
 │   ├── schema.sql          # 1. Schema + RLS voor lists/list_items (idempotent)
 │   ├── verification.sql    # 2. E-mailverificatie: RLS-grendel + checklist instellingen
-│   └── reorder.sql         # 3. Functies reorder_items/reorder_lists: volgorde in één request (§7.3)
+│   ├── reorder.sql         # 3. Functies reorder_items/reorder_lists: volgorde in één request (§7.3)
+│   └── tasks.sql           # 4. Tabellen todo_lists + tasks, RLS, functies reorder_todo_lists/reorder_tasks (Taken; los van lists/list_items)
 ├── public/                 # PWA-assets: manifest.webmanifest, sw.js, icons/, favicon.svg
-├── .github/workflows/      # CI: deploy naar GitHub Pages (deploy-pages.yml)
+├── .github/                # CI-workflows (workflows/, zie §10.4) en dependabot.yml
 ├── scripts/
 │   └── verify-data-layer.ts  # Geautomatiseerde fase 2 checks (npm run verify:data)
 ├── src/
 │   ├── App.vue             # View-switching: splash / login / registratie / verificatie / overzicht / detail
 │   ├── main.ts
 │   ├── styles/main.css     # Enige CSS-ingang (main.ts): laagvolgorde, Tailwind, base-laag
-│   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, schaduwen, animaties, safe-area
+│   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, lettergroottes, schaduwen, animaties, safe-area; plus de donkere waarden (§8.20)
 │   ├── styles/fonts.css    # @font-face van de zelf gehoste fonts (src/assets/fonts/)
 │   ├── env.d.ts            # TypeScript env types
+│   ├── types/
+│   │   ├── app.ts          # Domeintypes: Lijst, Item, Taak, Takenlijst
+│   │   └── sync.ts         # Outbox-operaties en OutboxEntry
 │   ├── components/
 │   │   ├── AuthCard.vue          # Gedeelde kaart van de auth-schermen
 │   │   ├── PasswordInput.vue     # Wachtwoordveld met oog-toggle
 │   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, prullenbak)
-│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiDialog, UiEyebrow
+│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
 │   │   ├── LoginView.vue         # Inloggen + knop Registreren
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
 │   │   ├── VerifyEmailView.vue   # Wacht op e-mailverificatie + nieuwe link opvragen
 │   │   ├── ResetPasswordView.vue # Nieuw wachtwoord na herstel-link
-│   │   ├── HomeView.vue          # Lijstoverzicht + accountmenu
+│   │   ├── HomeView.vue          # Beginscherm: titel, streep + sectieknop (Lijstjes/Taken), lijstoverzicht + accountmenu
+│   │   ├── TodoListsOverview.vue # Takenoverzicht: takenlijstkaarten, nieuw, slepen, verwijderen (LST-0051)
+│   │   ├── TodoListDetailView.vue # Pagina van een takenlijst: titel, `< Mijn taken`, TasksSection (LST-0051)
+│   │   ├── TasksSection.vue      # Dagweergave van één takenlijst: dagkop met `Terug naar vandaag`, dag, Niet ingepland (LST-0041/0051)
+│   │   ├── TaskRow.vue           # Taak-rij: vinkje, naam (meldt `open`), meta, twee-staps verwijderen
+│   │   ├── TaskDetailDialog.vue  # Taakdetail: naam, beschrijving, datum, lijst + tijden (LST-0042)
+│   │   ├── TaskAddRow.vue        # `+ Taak toevoegen` met veld
 │   │   ├── ListDetailView.vue    # Lijstweergave, items, verwijderen
+│   │   ├── OverviewCard.vue      # Kaart van een overzicht, gedeeld door lijsten en takenlijsten (LST-0051)
 │   │   ├── ListCard.vue          # Lijstkaart (ook als zwevende kopie, §8.15)
+│   │   ├── TodoListCard.vue      # Takenlijstkaart: naam + open taken (LST-0051)
+│   │   ├── OverviewCreateLink.vue # Koppeling onder de kaarten (LST-0052)
+│   │   ├── OverviewEmpty.vue     # Lege staat van een overzicht (LST-0051)
 │   │   ├── ItemRow.vue           # Item-rij (ook als zwevende kopie, §8.15)
-│   │   ├── ConfirmDeleteDialog.vue
+│   │   ├── ConfirmDeleteDialog.vue  # Verwijderen na de titel (§8.3), ook voor een takenlijst
 │   │   ├── PullToRefresh.vue     # Swipe-omlaag-indicator + touch-listeners (§8.14)
 │   │   ├── SyncIndicator.vue
 │   │   └── *.spec.ts            # Vitest-tests staan naast de code
 │   ├── composables/
 │   │   ├── useAuth.ts
 │   │   ├── useLists.ts
+│   │   ├── useTasks.ts           # Taken: state + acties via de taak-outbox (LST-0039), per takenlijst (LST-0050)
+│   │   ├── useTodoLists.ts       # Takenlijsten: state + acties via de taak-outbox (LST-0050)
+│   │   ├── todoListState.ts      # Gedeelde state: bekende takenlijsten (useTodoLists + useTasks)
+│   │   ├── useToday.ts           # Reactieve lokale "vandaag": middernacht + zichtbaar (§8.17)
+│   │   ├── useTaskDay.ts         # Taken-sectie: getoonde dag, dag/Niet ingepland, oudere dagen (§8.18)
 │   │   ├── useSync.ts
 │   │   ├── useArmedConfirm.ts    # Twee-staps bevestiging (§8.6)
 │   │   ├── useBackNavigation.ts  # Android-terugknop: handler-stapel + minimize (§8.13)
 │   │   ├── usePullToRefresh.ts   # Swipe omlaag: toestandsmachine (§8.14)
-│   │   ├── useDragReorder.ts     # Slepen: pointer-events + zwevende kopie (§8.15)
+│   │   ├── useDragMove.ts        # Slepen naar zones: pointer-events + zwevende kopie (§8.15, LST-0043)
+│   │   ├── useDragReorder.ts     # Herschikken binnen één container, bovenop useDragMove (§8.15)
 │   │   ├── useDeepLink.ts        # Deep link: bevestiging + herstel (§8.11)
+│   │   ├── useSplash.ts          # Laadscherm-timers: min. 400 ms + 3 s hydrate-vangnet (§8.7)
+│   │   ├── useTheme.ts           # Weergave: voorkeur, live volgen, data-theme, theme-color, systeembalken (§8.20)
 │   │   └── *.spec.ts
 │   ├── pwa/
 │   │   └── register-sw.ts       # Service worker-registratie (PWA, §8.12)
 │   └── lib/
 │       ├── supabase.ts
-│       ├── database.types.ts   # Centrale Supabase Database types (lists, list_items)
+│       ├── database.types.ts   # Centrale Supabase Database types (lists, list_items, tasks)
 │       ├── urlParams.ts        # Pure URL-parser voor deep links (§8.11)
 │       ├── platform.ts         # Native-detectie + redirect-doel van de mails
 │       ├── validation.ts       # Wachtwoord-/e-mailvalidatie (één bron)
+│       ├── taskValidation.ts   # Naam/beschrijving van een taak en titel van een takenlijst (zelfde grenzen als tasks.sql)
+│       ├── localDate.ts        # Kalenderdagen `YYYY-MM-DD`: lokale datum, dagen optellen, tot middernacht
+│       ├── taskSelectors.ts    # Pure selectors per takenlijst: tasksForDay, unassignedTasks (§8.17)
+│       ├── taskDrop.ts         # Wat een drop van een taak doet (planTaskDrop) en de keuzes B/C (§8.18)
+│       ├── taskFormat.ts       # Dagkop `Maandag` + `07-12`, doorgerold `04-12`, datumveld `07/12/2026`, tijdstip `07/12/2026, 14:05` (eigen vormen, geen Intl)
 │       ├── outbox.ts           # Pure outbox-helpers (entry, prune, retry)
 │       ├── storage.ts          # Per-user storage + outbox
+│       ├── idMigration.ts      # Eenmalig bij het binden: lokale ids die geen UUID zijn → UUID, met alle verwijzingen (LST-0054, §7.3)
 │       ├── flushLock.ts        # Eén verzender over tabbladen: Web Locks of lease (§7.3)
 │       ├── authLog.ts          # Ring buffer van auth-events (diagnose onverwacht uitloggen, §7.1)
 │       ├── sync.ts             # Offline-first sync logica
+│       ├── titleSize.ts        # Lettergrootte van een titel naar lengte
 │       ├── errorMessages.ts    # Fout -> leesbare NL-tekst (§7.5)
+│       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts; weigert standaard niet-UUID-ids met `22P02`, ook in updates en filters; `allowNonUuidIds` zet dat uit) en dialogStub.ts (jsdom-stub voor `<dialog>`)
+│       ├── theme.ts            # Weergave: voorkeur Licht/Donker/Systeem → thema, key, theme-color (§8.20)
 │       └── utils.ts
 ├── dist/               # Build output (Vite) — NIET handmatig bewerken
 └── android/            # Capacitor Android project
 ```
 
-> De legacy-bestanden (`legacy/`, `www/`, `app.js`, `supabase.config.js`, `Lijstjes.apk`) zijn in fase 4 verwijderd. `www/` komt nog voor in `.gitignore` en in `tsconfig`-gerelateerde restanten; dat is cosmetisch en mag bij een volgende opschoonronde verdwijnen.
+> De legacy-bestanden (`legacy/`, `www/`, `app.js`, `supabase.config.js`, `Lijstjes.apk`) zijn in fase 4 verwijderd.
 
 ## 5. Vue 3 & TypeScript richtlijnen
 
@@ -143,11 +184,11 @@ Lijsten/
 - Geen handmatige DOM-manipulatie (`innerHTML`, `querySelector` buiten waar absoluut nodig voor eenmalige focus). Gebruik Vue reactiviteit.
 - **Unidirectionele dataflow:** props omlaag, events omhoog (`emit`).
 - Componenten zijn zo klein mogelijk, verantwoordelijk voor presentatie.
-- Geen Vue Router nodig (app heeft vijf views: splash, login, registratie, overzicht en detail). Schakel tussen views op basis van state (`initialized`, `user`, uitnodigingstoken, `activeListId`) in `App.vue`.
+- Geen Vue Router nodig (app heeft zes views: splash, login, registratie, overzicht, detail van een lijst en de pagina van een takenlijst). Schakel tussen views op basis van state (`initialized`, `user`, uitnodigingstoken, `activeListId`, `activeTodoListId`) in `App.vue`. Het overzicht heeft twee secties, Lijstjes en Taken (LST-0041): `HomeView` toont ze naast elkaar met `v-show` op `activeSection` uit `useLists`; het takenoverzicht hoort bij `HomeView`, een open takenlijst is een eigen view (`TodoListDetailView`, LST-0051).
 - **Composables blijven testbaar:** `onMounted` hoort in de component die ze gebruikt, niet in de composable zelf. `useAuth` exposeert daarom `init()` en `App.vue` roept die aan.
 - Toegankelijkheid: gebruik semantische HTML, `aria-*` waar van toepassing (modal/dialog), focusbeheer in dialogs.
 - UI-teksten in het **Nederlands**, identifiers (vars/functies/props) in het **Engels**.
-- Gebruik `crypto.randomUUID()` waar mogelijk, met fallback.
+- Ids altijd via `createId()` (`lib/utils.ts`): een UUID v4, want elke id-kolom is `uuid`. `crypto.randomUUID()` bestaat alleen in een secure context (https/localhost); op een http-adres op het LAN valt `createId()` terug op `crypto.getRandomValues` (LST-0054).
 
 ## 6. Omgevingsvariabelen
 
@@ -168,7 +209,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.1 Kernprincipes
 
-- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). **Nooit** een globale key zonder userId (enige uitzondering: de auth-diagnoselog zonder persoonsgegevens, hieronder). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
+- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina en sectie, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). Taken (LST-0039) hebben drie **eigen** keys: `lijstjes:tasks:<userId>` (cache), `lijstjes:task-queue:<userId>` (taak-outbox) en `lijstjes:task-sync:<userId>` (sync-meta van de taakwachtrij, alleen diagnose). Takenlijsten (LST-0050) hebben een eigen cache-key, `lijstjes:todo-lists:<userId>`; hun operaties staan in de taakwachtrij (§7.3). Een oudere app-versie leest of schrijft die nooit: in de gedeelde lijstenwachtrij zou hij een onbekend operatietype als verstuurd weggooien, en de gedeelde sync-meta overschrijft hij bij elke flush. `clearUserData` wist ze mee. **Nooit** een globale key zonder userId (twee uitzonderingen: de auth-diagnoselog zonder persoonsgegevens, hieronder, en `lijstjes:theme`, de Weergave van dit toestel (§8.20): het inlogscherm en de eerste paint komen vóór een gebruiker bekend is; uitloggen wist hem niet). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
 - **Server als gedeelde bron, client offline-first.** Wijzigingen gaan eerst naar de lokale cache + een operationele outbox (queue). Sync pusht de outbox naar Supabase in order.
 - **Nooit bulk-wipe naar server.** `syncToSupabase()` in de oude code deed `DELETE` van alle lijsten van de gebruiker en her-insertte alles — dat is de oorzaak van het cross-user datalek. **Deze destructieve bulk-sync wordt niet overgenomen.** Gebruik per-entiteit operaties (create/update/delete) vanuit de outbox.
 - **Defense in depth:** queries filteren **expliciet** op `owner_id = auth.uid()` waar mogelijk, en RLS blijft tweede beveiligingslaag (zoals in `supabase/schema.sql`).
@@ -179,13 +220,27 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.2 Database types
 
-- `src/lib/database.types.ts` definieert het `Database` type voor Supabase (tabellen `lists`, `list_items`, inclusief relaties, en de functies `reorder_items`/`reorder_lists` uit `supabase/reorder.sql`). Gebruik deze types in alle Supabase-calls (`from<'lists'>`, etc.) voor end-to-end type safety.
+- `src/lib/database.types.ts` definieert het `Database` type voor Supabase (tabellen `lists`, `list_items`, `todo_lists` en `tasks`, inclusief relaties, en de functies `reorder_items`/`reorder_lists` uit `supabase/reorder.sql` en `reorder_tasks`/`reorder_todo_lists` uit `supabase/tasks.sql`). Gebruik deze types in alle Supabase-calls (`from<'lists'>`, etc.) voor end-to-end type safety.
 - Het uitnodigingssysteem (`invites`, `invite_claims`, `claim_invite`) is **verwijderd**; die types bestaan niet meer.
-- Domeinmodellen (`List`, `ListItem`) in `src/types/app.ts` — gescheiden van DB-shape waar zinvol.
+- Domeinmodellen (`List`, `ListItem`, `Task`, `TodoList`) in `src/types/app.ts` — gescheiden van DB-shape waar zinvol.
 
 ### 7.3 Outbox (operation queue)
 
-- Outbox bevat operations in **FIFO**-volgorde, per user: `type OutboxOp = CreateList | UpdateList | DeleteList | CreateItem | UpdateItem | DeleteItem | ReorderLists | ReorderItems` (discriminated union in `src/types/sync.ts`).
+- Outbox bevat operations in **FIFO**-volgorde, per user: voor lijsten `type ListOutboxEntry = CreateList | UpdateList | DeleteList | CreateItem | UpdateItem | DeleteItem | ReorderLists | ReorderItems`, plus de taakoperaties hieronder in een eigen wachtrij (discriminated union `OutboxEntry` in `src/types/sync.ts`).
+- **Taken: een tweede wachtrij (LST-0039).** `task.create`, `task.update`, `task.delete` en `task.reorder` staan in `lijstjes:task-queue:<userId>` (§7.1), niet in de lijstenwachtrij. Ze gaan door **dezelfde engine** (`flushOutbox(…, { queue: "tasks" })`): samenvoegen, bundelen, idempotente creates (`tasks_pkey`), parkeren, timeouts. `useSync` verstuurt beide binnen **één** verzendslot: eerst de lijsten, dan de taken. FIFO geldt per wachtrij; een fout in de ene houdt de andere niet op, en elke wachtrij laat alleen zijn **eigen** pull wachten. De pill, de wachtrijlengte en het uitloggen (`flushBeforeSignOut`) tellen beide wachtrijen.
+  - `task.update` schrijft de hele bewerkbare rij (`todo_list_id`, naam, beschrijving, `planned_date`, `position`, `completed_at`, `completed_on`, `updated_at`), op `id` én `owner_id`; `task.delete` net zo. Het apparaat zet alle tijden: `created_at`/`updated_at` bij elke wijziging; afvinken zet `completed_at` (ISO) en `completed_on` (de **lokale** datum van het apparaat, nooit uit UTC afgeleid); uitvinken wist beide (de pair-check van `tasks.sql`). Een `task.reorder` zet alleen `position` (via `reorder_tasks`, met dezelfde terugval per rij als `reorder_lists`) en laat `updated_at` staan. Een opgegeven `position` moet een geheel getal binnen `integer` zijn.
+  - **Samenvoegen:** zoals items. Een `task.reorder` noemt een deel van de taken (één dag, of Niet ingepland); hij vervangt alleen een eerdere, nog niet geprobeerde `task.reorder` waarvan hij **alle** ids noemt. Twee reorders van verschillende of deels overlappende groepen blijven allebei staan.
+  - **Bundelen:** opeenvolgende `task.create` als één upsert, opeenvolgende `task.delete` als één `delete().in("id", ids).eq("owner_id", …)`.
+  - **Validatie vóór de outbox** (`lib/taskValidation.ts`): naam 1–160 tekens (getrimd), beschrijving hooguit 2000 (leeg wordt `null`), geteld in code points zoals `char_length`. Zo weigert de server een geldige operatie nooit.
+  - **Takenlijsten in de taakwachtrij (LST-0050).** `todo_list.create`, `todo_list.update` (titel en `updated_at`), `todo_list.delete` en `todo_list.reorder` (via `reorder_todo_lists`, met dezelfde terugval per rij) staan in **dezelfde** taakwachtrij, niet in een eigen. Waarom: FIFO stuurt een lijst zo altijd vóór de `task.create` van een taak erin, en een verhuizing van een taak (`task.update` met een andere `todo_list_id`) vóór de `todo_list.delete` van zijn oude lijst, zonder volgorderegels tussen wachtrijen. De regel voor oude versies blijft gelden: een uitgebrachte versie (t/m 1.5.1) leest `task-queue` nooit, en elke versie die hem wél leest (LST-0039 en later) parkeert een onbekend type (`UNKNOWN_OPERATION_CODE`) in plaats van hem weg te gooien. `task.create`/`task.update` schrijven `todo_list_id`; een taak verhuizen is dus gewoon een `task.update`. Een `task.reorder` draagt zijn `todoListId`.
+    - **Samenvoegen:** takenlijsten zoals lijsten (aangemaakt en hernoemd → één `todo_list.create`; aangemaakt en weer verwijderd → beide weg; meerdere `todo_list.reorder` → alleen de laatste). Een `task.reorder` vervangt alleen een eerdere van **dezelfde** lijst die hij helemaal dekt.
+    - **Wachten achter een geparkeerde operatie:** een taakoperatie hangt ook af van zijn lijst (`todo:<id>`), en `task.reorder` per lijst (`order:tasks:<id>`).
+    - **Lijst verwijderen** (`useTodoLists.deleteTodoList`) haalt de taken van die lijst lokaal weg (`useTasks.removeTasksOfList`, ook uit `olderDays`) en schrapt met `pruneQueueForTodoList` de operaties van de lijst, de reorders van zijn taken en alle operaties op de taken die **nu** in de lijst staan (ook geparkeerde); daarna één `todo_list.delete`. De server verwijdert de taken mee (cascade). Een taak die eerder naar een andere lijst verhuisde, houdt zijn operaties. FIFO stuurt die verhuizing vóór de delete, maar niet als hij geparkeerd is (de run gaat dan verder); daarom draagt `todo_list.delete` `waitForTaskIds` (de taken met een wachtende create/update op dat moment) en wacht hij achter hun `task:<id>`.
+    - **Alleen een bekende lijst:** `addTask` en `updateTask({ todoListId })` weigeren een lijst die het apparaat niet kent (`TASK_LIST_REQUIRED`); de server zou de operatie blijvend weigeren en de taak bestond dan alleen hier. De bekende lijsten staan in `composables/todoListState.ts`, gedeeld door `useTodoLists` en `useTasks` (geen circulaire import).
+    - **Posities zijn per lijst:** een nieuwe of verhuisde taak komt achteraan in zijn lijst (`max + 1` daar); een verhuisde taak houdt zijn datum.
+    - **Oude dev-gegevens:** `Task` heeft een verplichte `todoListId`; een taken-cache van vóór LST-0050 is daardoor ongeldig en laadt leeg. Een nog wachtende `task.create` zonder lijst weigert de server (`23502`) en wordt geparkeerd, nooit weggegooid. Er is niets uitgebracht, dus geen migratiecode.
+  - **Zonder `tasks`- of `todo_lists`-tabel (deploy-gat).** Is `supabase/tasks.sql` (of zijn LST-0050-versie met `todo_lists`) nog niet uitgevoerd (`PGRST205`/`42P01`), dan stopt de taak-run bij de eerste taakoperatie **zonder iets te markeren**: geen poging, geen weigering, nooit parkeren, geen fout en geen retry-lus (één request per flush; elke volgende flush en volledige sync probeert het weer). De taak- en takenlijsten-pull worden stil overgeslagen. De lijsten merken er niets van. Zie §7.4 voor de pill.
+- **Een onbekend operatietype telt nooit als verstuurd** (LST-0039). `applyToClient` geeft voor een type dat deze versie niet kent een weigering zonder request (`UNKNOWN_OPERATION_CODE`, permanent): hij blijft in de wachtrij en wordt na `PARK_AFTER_ATTEMPTS` keer geparkeerd. Vroeger telde hij als gelukt en verdween hij stil.
 - Elke operatie heeft een unieke `opId`, `timestamp`, en bevat genoeg data om idempotent te kunnen verwerken.
 - Sync probeert operations één voor één of in logische batches, handelt fouten netjes af (retry met backoff), markeert failed operations met `error` + `attempts`, en toont deze in de UI (sync-status).
 - Na een run haalt `flushOutbox` **alleen de verstuurde operaties** uit de wachtrij, vanuit de wachtrij zoals die op dat moment is: wat tijdens het versturen is toegevoegd blijft staan, en een al verstuurde operatie komt nooit terug (anders wordt hij bij de retry dubbel verstuurd). Lokale state blijft de bron totdat server bevestigt waar nodig.
@@ -202,23 +257,25 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
   - **Pull (voorlopige productkeuze):** zolang er geparkeerde of wachtende operaties zijn, is de outbox niet leeg en blijft de pull uit (§7.4): de lokale state blijft leidend en wijzigingen van andere apparaten komen pas binnen als de geparkeerde operatie lukt of na uitloggen. Alternatief (nog niet gekozen): toch pullen; dan verdwijnt het lokale effect van de geparkeerde operatie van het scherm, terwijl ze bewaard blijft.
   - **Samenvoegen:** een geparkeerde operatie is gefaald en wordt dus nooit samengevoegd (zie hierboven). **Lijst verwijderen** haalt nog steeds alle operaties van die lijst uit de wachtrij, ook geparkeerde (`pruneQueueForList`): de verwijdering door de gebruiker zelf vervangt ze.
   - **Geen migratie nodig:** `parkedAt` en `lastCode` zijn optioneel; een opgeslagen wachtrij van vóór #10 laadt ongewijzigd.
+  - **Lokale id-reparatie (LST-0054):** `bindSyncUser` roept eerst `migrateLocalIds` aan (`lib/idMigration.ts`). Elk id dat geen UUID is (gemaakt op een http-adres, vóór de fix van `createId`) krijgt een nieuwe UUID in de caches, beide wachtrijen en de laatst bezochte pagina, met alle verwijzingen mee. Een herschreven entry krijgt een schone pogingstatus (niet meer geparkeerd); andere entries blijven ongemoeid. Alles of niets, en idempotent.
 - **Eén verzender per gebruiker over tabbladen heen.** Tabbladen en de PWA naast een browsertab delen de outbox in localStorage. `runFlush` verstuurt daarom alleen met het slot `lijstjes-flush-<userId>` (`withFlushLock` in `lib/flushLock.ts`): Web Locks (`navigator.locks`) waar die bestaat, anders een lease in localStorage (`lijstjes:flush-lease:<userId>`, 15 s geldig, tijdens het versturen verlengd). Een tweede tabblad wacht op het slot (hooguit 30 s, `LOCK_WAIT_MS`; daarna verstuurt het zonder slot) en leest de wachtrij daarna opnieuw, dus een al verstuurde operatie gaat niet nog eens. Kan geen van beide (geen opslag, weigering), dan wordt zonder slot verstuurd zoals vroeger; creates zijn idempotent, dus dat blijft veilig. Het `storage`-event op de outbox- en sync-key ververst de wachtrijlengte, de pill en het sync-tijdstip in de andere tabbladen; daarvoor bewaart ook een geslaagde flush het tijdstip in de sync-meta.
 - **Timeout breekt af, nooit twee requests tegelijk.** Elk request van de sync (ook de pull) krijgt een `AbortSignal` (`.abortSignal(signal)`); na `REQUEST_TIMEOUT_MS` (10 s) wordt het afgebroken en telt de poging als mislukt. Schrijfrequests van één client lopen na elkaar: een nieuw request (ook de retry) wacht tot het vorige echt gestopt is. Stopt dat ook niet binnen 10 s, dan mislukt de nieuwe poging als timeout zonder iets te versturen en probeert de backoff het later opnieuw. Dit is een extra beveiliging; de idempotente creates hierboven blijven het echte vangnet.
 - **Item toevoegen herschikt de lijst niet.** Het nieuwe item komt bovenaan met positie `bovenste positie − 1` (negatief mag; server en pull sorteren op `position`), dus alleen een `item.create` en geen `item.reorder`. Slepen nummert de lijst wel opnieuw door.
-- **Volgorde opslaan in één request:** `item.reorder` en `list.reorder` roepen de databasefuncties `reorder_items` / `reorder_lists` aan (`supabase/reorder.sql`, `security invoker`: de RLS-regels gelden onverkort). Eén statement, dus alles of niets — een verbroken verbinding laat geen half opgeslagen volgorde meer achter. Bestaan de functies (nog) niet (`PGRST202`/`42883`), dan valt de app terug op één update per item en onthoudt dat per client. Een échte fout van de functie valt **niet** terug, maar wordt gemarkeerd en opnieuw geprobeerd.
+- **Volgorde opslaan in één request:** `item.reorder` en `list.reorder` roepen de databasefuncties `reorder_items` / `reorder_lists` aan (`supabase/reorder.sql`, `security invoker`: de RLS-regels gelden onverkort). Eén statement, dus alles of niets — een verbroken verbinding laat geen half opgeslagen volgorde meer achter. Bestaan de functies (nog) niet (`PGRST202`/`42883`), dan valt de app terug op één update per item en onthoudt dat per client en per script (`reorder.sql` voor items/lijsten, `tasks.sql` voor `reorder_tasks`). Een échte fout van de functie valt **niet** terug, maar wordt gemarkeerd en opnieuw geprobeerd.
 
 ### 7.4 Sync-indicator (vereist)
 
-De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagina** en is bewust **compact**: een kleine pill, geen blok. Zij staat in zowel het **overzicht** (`HomeView.vue`, rechts in de rij van het kopje `OVERZICHT`, dat **onder** de titel staat) als de **detailweergave** (`ListDetailView.vue`, rechts in de rij van de terugknop 'Alle lijstjes', die **onder** de titel staat). Op beide schermen staat de pill bewust **niet** naast de titel: de titelrij bevat alleen de titel (en op het overzicht de accountknop), zodat een uitklappende pill de titel nooit smaller maakt of het einde ervan afdekt (#46, #50).
+De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagina** en is bewust **compact**: een kleine pill, geen blok (tekst `text-xs`, 12px: de status- en tijdtekst zijn in LST-0031 van 8/7px naar 12px gegaan, besluit van Martin). Zij staat in zowel het **overzicht** (`HomeView.vue`, rechts in de rij van de oranje streep (`UiAccentLine`) en de sectieknop, die **onder** de titel staat; vóór LST-0041 stond daar het kopje `OVERZICHT`) als de **detailweergave** (`ListDetailView.vue`, rechts in de rij van de terugknop 'Alle lijstjes', die **onder** de titel staat). Op beide schermen staat de pill bewust **niet** naast de titel: de titelrij bevat alleen de titel (en op het overzicht de accountknop), zodat een uitklappende pill de titel nooit smaller maakt of het einde ervan afdekt (#46, #50).
 
 - **Bezig (`syncing`) → alleen een spinner.** Geen tekst, geen kleur, geen tijd. De pill is dan niet klikbaar.
 - **Idle (`synced`) → groen**: groene dot + `Gesynchroniseerd`, met het tijdstip van de laatste succesvolle sync er naast.
-- **Wachtrij (`pending`) → geel/amber**: dot + `In wachtrij` (outbox niet leeg, nog niet verzonden). Door de wachttijd van §7.3 staat de pill na elke wijziging tot 30 s op `In wachtrij`; de gebruiker kan zelf eerder synchroniseren met de pill of de swipe.
+- **Wachtrij (`pending`) → geel/amber**: dot + `In wachtrij` (outbox niet leeg, nog niet verzonden). Door de wachttijd van §7.3 staat de pill na elke wijziging tot 30 s op `In wachtrij`; de gebruiker kan zelf eerder synchroniseren met de pill of de swipe. Dit is ook de **bedoelde** stand als taakoperaties wachten op een nog niet uitgevoerde `supabase/tasks.sql` (deploy-gat, §7.3): amber, nooit rood, en uitloggen wapent `Toch uitloggen` omdat ze nog niet verstuurd zijn.
 - **Fout (`error`) → rood**: rode dot + `Fout bij synchroniseren`. Ook zolang er geparkeerde operaties zijn (§7.3). **Er staat geen tekst onder de pill** — de foutmelding en mislukte operaties worden niet in de UI getoond (bewuste keuze van de gebruiker); de status is alleen zichtbaar via de pill zelf.
 - **Inklappen:** na 1,5 seconden stabiele status verdwijnt het tekstlabel en blijft alleen de dot over. Dat geldt **zowel voor `synced` als voor `error`** — dezelfde `COLLAPSE_AFTER_MS`-timer en hetzelfde `data-collapsed="true"` (de utilities `group-data-[collapsed=true]:`), dus één implementatie voor beide statussen. Bij `error` blijft de rode dot staan.
-- **Tijdstip:** het korte tijdstip staat naast de pill, de volledige NL-tijdstaat in de `title`-tooltip.
+- **Tijdstip** (LST-0061, LST-0068): het tijdstip staat naast de pill in de vorm van de taken (`formatTime`/`formatDateTime` in `lib/taskFormat.ts`): `14:05` als de sync van vandaag is, anders `07/12/2026, 09:30`, zonder seconden. Is het een datum bij `synced`, dan laat de pill het woord `Gesynchroniseerd` weg (alleen dot en datum), zodat hij op 360px naast `Mijn taken >` past; `In wachtrij` en `Fout bij synchroniseren` houden hun tekst altijd. Tooltip en `aria-label` houden het woord en altijd de volledige datum (`07/12/2026, 14:05`).
 - **Actie:** de pill zelf is de knop — `Synchroniseer nu`, of `Probeer opnieuw` wanneer er een fout is (retry van failed operations, ook de geparkeerde, §7.3). Een klik doet een **volledige sync** (`syncWithServer`: outbox pushen en daarna de server binnenhalen), ook als de pill is ingeklapt tot alleen de dot. De klikzone is minimaal 44×44 px via een transparante rand van 13px met een negatieve marge; de pill oogt daardoor niet groter. De `aria-label` bevat status, actie en het laatste sync-tijdstip.
-- **Eén sync-functie.** Alles wat de gebruiker als synchroniseren ziet — de pill, terugkeren naar de app/het tabblad (`visibilitychange` in `App.vue`), het opstarten (`hydrate`) en de swipe omlaag (§8.14) — loopt via `syncWithServer()` in `useSync`. Er draait er hooguit één tegelijk; de pill staat de hele tijd op `syncing` en eindigt op `synced` of `error`. Een mislukte pull maakt de pill rood tot de volgende sync. De pull zelf staat in `useLists` en wordt met `registerPuller` aangemeld (geen circulaire import). Pushen na een mutatie (na de wachttijd van §7.3), retry/backoff en het `online`-event blijven alleen de outbox flushen (`runFlush`).
+- **Eén sync-functie.** Alles wat de gebruiker als synchroniseren ziet — de pill, terugkeren naar de app/het tabblad (`visibilitychange` in `App.vue`), het opstarten (`hydrate`) en de swipe omlaag (§8.14) — loopt via `syncWithServer()` in `useSync`. Er draait er hooguit één tegelijk; de pill staat de hele tijd op `syncing` en eindigt op `synced` of `error`. Een mislukte pull maakt de pill rood tot de volgende sync. De pull zelf staat in `useLists` (en voor de taakwachtrij in `useTasks` en `useTodoLists`, LST-0039/0050) en wordt met `registerPuller(fn, "lists" | "tasks")` aangemeld (geen circulaire import). Een wachtrij kan meerdere pulls hebben; ze lopen in volgorde van aanmelden (taken, dan takenlijsten), elk met zijn eigen bewaking van de lege wachtrij. `useTasks` en `useTodoLists` volgen de gebruiker via `onSyncUserChange` van `useSync`; `App.vue` hoeft er niets voor aan te roepen. Pushen na een mutatie (na de wachttijd van §7.3), retry/backoff en het `online`-event blijven alleen de outbox flushen (`runFlush`).
+- **Taken: begrensde pull (LST-0039).** De taak-pull haalt alle open taken plus de afgeronde met `completed_on` in de laatste 90 dagen (`TASK_WINDOW_DAYS`, gerekend vanaf de lokale datum van het apparaat). Een oudere dag laadt `useTasks().loadTasksForDay(datum)` alleen online, in `olderDays`: niet opgeslagen en buiten de pull, zodat de pull hem nooit kwijtraakt. Ook daar gaat het antwoord niet over lokale wijzigingen heen: een taak met een wachtende operatie houdt zijn lokale stand. Uitvinken van zo'n oude taak zet hem in de cache (open taken staan altijd op het apparaat).
 - **De pull gaat nooit over lokale wijzigingen heen.** `pullFromServer` vervangt de lokale state alleen als de outbox leeg is, **vóór én na** het request, en er tijdens de pull lokaal niets is gewijzigd (ook niet als die wijziging intussen al verstuurd is: het antwoord kan van vóór de insert zijn). Anders wordt het antwoord weggegooid, blijft de lokale state staan en haalt de volgende volledige sync de server in.
 - **Geen "Verversen"-knop** meer (noch in het accountmenu, noch in de detailheader). De cloud wordt ingehaald bij inloggen/hydrateren, wanneer de gebruiker terugkomt op het tabblad en via de pill. De automatische pull bij terugkeren gebeurt **hooguit één keer per 30 s** (`syncWithServerIfStale`, gerekend vanaf de vorige volledige sync); de pill en de swipe zijn niet begrensd.
 
@@ -275,6 +332,7 @@ Bij klikken op "verwijder lijst" (per kaart) opent een **bevestigingsmodal/dialo
 - Validatie: gebruiker moet de **exacte titel** van de lijst invoeren. Vergelijking is **exact en hoofdlettergevoelig**, na `trim()`.
 - Bij **succesvolle validatie** wordt de lijst verwijderd. Bij **foutieve invoer** wordt **geen** lijst verwijderd, en er verschijnt een **inline foutmelding** (bv. "Titel komt niet overeen").
 - De lijst wordt pas verwijderd na succesvolle validatie (client + outbox → sync). Geen `window.confirm` meer.
+- **Takenlijsten** (LST-0051) gebruiken dezelfde dialoog met `kind="todoList"`: `TAKENLIJST VERWIJDEREN`, `Voer de naam in om de takenlijst te verwijderen`, label `Naam van de takenlijst`, fout `Naam komt niet overeen`, en daarboven `Verwijdert ook N open taken.` (`1 open taak`; alleen bij N > 0, `aria-describedby` op het veld). De takenlijst gaat met al zijn taken weg (`deleteTodoList`).
 
 ### 8.4 Taken: `[ ]` / `[x]` prefix
 
@@ -286,7 +344,7 @@ Bij klikken op "verwijder lijst" (per kaart) opent een **bevestigingsmodal/dialo
 
 - Wanneer een item als `done = true` wordt opgeslagen, wordt het visueel weergegeven als afgerond (doorgestreept en grijs, via `data-done` op de rij).
 - De app zelf slaat **geen** `[x]` prefix op in de `text` — de UI rendert alleen de visuele status.
-- De checkboxes op de detailpagina zijn **vierkant met afgeronde hoeken**, in dezelfde radius-stijl als de andere knoppen in de app (dus **niet** `rounded-full`). Dat is `UiCheck` met `rounded-check`; de toestand staat in `data-checked`, de rij in `data-done`.
+- De checkboxes op de detailpagina zijn **vierkant met afgeronde hoeken**, in dezelfde radius-stijl als de andere knoppen in de app (dus **niet** `rounded-full`). Dat is `UiCheck` met `rounded-sm`; de toestand staat in `data-checked`, de rij in `data-done`.
 
 ### 8.6 Items verwijderen via dubbele input
 
@@ -304,6 +362,7 @@ Regels:
 - De 'Verwijder afgevinkt'-knop blijft **uitgeschakeld** als er niets afgevinkt is.
 - De logica zit in één generieke composable: `useArmedConfirm.ts`.
 - **Geen** `window.confirm` en **geen** dialog voor deze acties — het gevraagde gedrag is expliciet de twee-staps knop.
+- **Een item leegmaken verwijdert het niet (LST-0060).** Wordt de tekst bij het bewerken leeg bevestigd (blur of Enter), dan blijft de oude tekst staan, zoals bij een lijsttitel. Verwijderen doet alleen de prullenbak met de twee-staps knop. De Android-terugknop op een lijstpagina heft eerst een gewapende knop op (§8.13), pas daarna gaat hij naar het overzicht.
 
 ### 8.7 Laadscherm (`SplashView.vue`)
 
@@ -313,16 +372,18 @@ Regels:
 - **Rechtsonderin de pagina** staat een **spinner** zolang het laden duurt (`UiSpinner`, animatie `animate-spin-fast`).
 - Het laadscherm **kan niet scrollen**: `fixed inset-0 h-dvh overflow-hidden bg-paper`.
 - Toegankelijkheid: `role="status"`, `aria-busy="true"`, en een visueel verborgen tekst (`Laden…`, `sr-only`) zodat de status voorgelezen wordt.
-- Het overzicht mag niet eerst leeg flitsen: toon het laadscherm ook tijdens de eerste `hydrate()` van een ingelogde gebruiker, met een **maximumwachttijd van 3 seconden** als vangnet.
+- Het overzicht mag niet eerst leeg flitsen: toon het laadscherm ook tijdens de eerste `hydrate()` van een ingelogde gebruiker, met een **maximumwachttijd van 3 seconden** als vangnet. De timers (400 ms minimum, 3 s vangnet) staan in `useSplash.ts`; `App.vue` start ze in `onMounted` en ruimt ze op in `onBeforeUnmount`.
 
 ### 8.8 Accountmenu
 
 Het accountmenu (`HomeView.vue`) heeft deze **volgorde**, exact:
 
-1. `+ Nieuw lijstje`
+1. `Weergave` met de keuze `Licht` / `Donker` / `Systeem` (§8.20, LST-0053)
 2. `Account`
 3. `<email>` van de ingelogde gebruiker
 4. `Uitloggen`
+
+`+ Nieuw lijstje` en `+ Nieuwe takenlijst` staan **niet meer in het menu** (LST-0052): ze staan onder de laatste kaart van het eigen overzicht (`OverviewCreateLink`, `data-testid="new-list"`, 44 px hoog) en openen dezelfde dialoog als voorheen (`NIEUWE TAKENLIJST` / `Hoe heet de takenlijst?`, LST-0051). Zonder kaarten is de knop van de lege staat (`OverviewEmpty`) de koppeling; er komt dan geen tweede bij.
 
 - De **accountknop wordt oranje** zodra het menu open is, en wordt **hersteld** naar de normale stijl zodra het menu weer sluit (de stijl hangt aan `aria-expanded="true"`, `UiIconButton`).
 - **In de Android-app wordt de knop niet blauw bij tikken.** Onderdruk de standaard tap-highlight van het platform: `-webkit-tap-highlight-color: transparent` (en `touch-action: manipulation`) voor knoppen. Dat staat voor alle knoppen in de base-laag van `src/styles/main.css`. De focusring blijft zichtbaar via de globale `:focus-visible` daar — dus nooit `outline-none` zonder alternatief.
@@ -334,9 +395,11 @@ Het accountmenu (`HomeView.vue`) heeft deze **volgorde**, exact:
 - Daarnaast een **`Registreren`-knop** die naar de registratiepagina gaat (`RegisterView.vue`).
 - Na een geslaagde **e-mailbevestiging** toont de app een kleine **groene** bevestiging (`App.vue`, globaal, `role="status"`), bijv. `Je account is bevestigd.`; die verdwijnt na ~5 s vanzelf. De banner verschijnt ook op de inlogpagina wanneer er geen sessie is (fallback).
 
+- **Een e-maillink die niet werkte** (LST-0049): de inlogpagina toont bovenaan een melding (`data-testid="auth-link-message"`, `role="alert"`, `data-state="link-expired"`, `data-link="recovery|signup|unknown"`) met de vaste tekst `LINK_EXPIRED` (`Deze link is verlopen of al gebruikt. Vraag een nieuwe aan.`); bij een herstellink staat eronder de tekstknop `Nieuwe herstellink aanvragen` (`data-testid="auth-link-retry"`, zelfde actie als `Wachtwoord vergeten?`). Bij een verbindingsfout (`data-state="link-network"`) staat er `NETWORK_ERROR` en geen knop: de link kan nog geldig zijn. Nooit de ruwe Supabase-fout (§7.5). De melding hoort bij `deepLinkProblem` in `useAuth`: gewist bij inloggen, bij een nieuwe aanvraag, bij een geslaagde link en bij uitloggen, en niet gezet zolang er een gebruiker is ingelogd. Zie §8.11.
+
 ### 8.10 Overzichtspagina — titel
 
-- De titel `Mijn Lijstjes` mag niet worden afgeknapt: de **onderkant van de 'j' moet zichtbaar blijven**. Een regelhoogte van 1 snijt de descender weg, dus `h1` heeft in de base-laag van `main.css` `line-height: 1.12` en de titel in `HomeView.vue` een `pb-[9px]`.
+- De titel `Mijn lijstjes` (op Taken: `Mijn taken`, LST-0041) mag niet worden afgeknapt: de **onderkant van de 'j' moet zichtbaar blijven**. Een regelhoogte van 1 snijt de descender weg, dus `h1` heeft in de base-laag van `main.css` `line-height: 1.12` en de titel in `HomeView.vue` een `pb-[9px]`.
 - Geldt ook op mobiele schermen (de breakpoint verkleint de `font-size`, maar de regel blijft).
 
 ### 8.11 Deep link en wachtwoord herstellen
@@ -352,7 +415,8 @@ De app draait als **Android-app zonder webhost**. Er is dus geen webadres; de **
 - **Wachtwoord herstellen:** `resetPasswordForEmail(email, { redirectTo: emailRedirectTo() })` — native `com.lijstjes.app://`, web de volledige pagina-URL. De recovery-sessie komt binnen als intent.
   - **Let op:** `supabase.auth.getSessionFromUrl()` bestaat **niet** als publieke API in de huidige `@supabase/auth-js` (`_getSessionFromURL` is `private`). Omdat `flowType` standaard `implicit` is, zit het tokenpaar in de **hash** van de herstellink. `useDeepLink.handleIncomingUrl` leest die hash zelf en roept de wel publieke `supabase.auth.setSession({ access_token, refresh_token })` aan. Verzin geen cast om de private methode toch aan te roepen.
   - `setSession` vuurt daarna `SIGNED_IN`, **niet** `PASSWORD_RECOVERY`. Daarom zet `useDeepLink` de vlag met `setRecovery(true)` uit `useAuth`, in plaats van op het event te wachten. `src/lib/supabase.ts` staat op `detectSessionInUrl: false`, zodat `useDeepLink` de enige plek is die de URL-hash leest en verwerkt.
-  - **Onderscheid recovery vs. bevestiging:** `isRecoveryUrl(url)` → `type=recovery`, `isSignupConfirmationUrl(url)` → `type=signup` (+ tokenpaar). Zonder dat onderscheid zou een bevestigingslink ten onrechte naar `ResetPasswordView` leiden.
+  - **Onderscheid recovery vs. bevestiging:** `authLinkKind(url)` geeft `recovery` (`type=recovery`), `signup` (`type=signup`/`email_change`), `unknown` (een foutlink van Supabase: `error=access_denied` of `error_code=…`, zonder `type` en tokens) of `null` (geen auth-link, de app doet niets). Zonder dat onderscheid zou een bevestigingslink ten onrechte naar `ResetPasswordView` leiden.
+  - **Mislukte link:** een foutlink (`#error=access_denied&error_code=otp_expired`, de gewone verlopen link), een link zonder tokenpaar of een `setSession`-fout zet `deepLinkProblem` in `useAuth` en sluit de verificatiepagina, zodat de inlogpagina de melding toont (§8.9). Een verbindingsfout (`isAuthRetryableFetchError`, of een uitzondering) wordt als `network` gemeld, niet als verlopen. `handleIncomingUrl` routeert op `authLinkKind`.
 - **Geen SMTP-provider.** Bewust besluit: de herstel- en verificatiemail gaan via de standaardaflevering van Supabase, met een harde limiet van enkele mails per uur en een hoge kans op spam. De mail kan dus uitblijven. De UI meldt dit zonder technische termen als "rate limit" of "SMTP" en houdt voor het opnieuw aanvragen een cooldown aan.
 
 ### 8.12 PWA (Safari/iOS en webinstallatie)
@@ -360,7 +424,7 @@ De app draait als **Android-app zonder webhost**. Er is dus geen webadres; de **
 Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is **geen** Capacitor-schil voor nodig: het is de webapp + een manifest + een service worker, geïnstalleerd door de browser.
 
 - **Bestanden:** `public/manifest.webmanifest`, `public/sw.js`, `public/icons/*` (192/512 + maskable + `apple-touch-icon` 180) en `public/favicon.svg`. De registratie staat in `src/pwa/register-sw.ts` (niet in dev, niet in de Capacitor-app, faalt stil).
-- **`index.html`** bevat de iOS-meta's: `apple-touch-icon`, `apple-mobile-web-app-capable/status-bar-style/title`, `mobile-web-app-capable`, `theme-color` en `viewport-fit=cover`.
+- **`index.html`** bevat de iOS-meta's: `apple-touch-icon`, `apple-mobile-web-app-capable/status-bar-style/title`, `mobile-web-app-capable`, `theme-color` (volgt het thema, §8.20) en `viewport-fit=cover`, plus het inline themascript (§8.20).
 - **Safari iOS:** installeren via **Delen → Zet op beginscherm**. `display: standalone` uit het manifest (plus de meta-tag) laat de app zonder browserchrome openen.
 - **Veilige zones:** de app-shell in `App.vue` verrekent de safe-area-tokens (`--spacing-safe-*` in `tokens.css`, `env(safe-area-inset-*)`) in zijn padding (notch + home-indicator), voor desktop en via `max-sm:` voor mobiel. Wijzig beide reeksen samen; elementen met `fixed` bovenin gebruiken dezelfde tokens (bv. `top-safe-top`).
 - **Deep links verschillen:** een browser kent `com.lijstjes.app://` niet. Op het web is `emailRedirectTo` daarom de volledige pagina-URL (`window.location.origin` **plus** `window.location.pathname`, zie §8.11), zodat een projectpagina onder `/Lijsten/` klopt. Voor de PWA moet dat **https-adres** in Supabase bij **Redirect URLs** staan (en in Site URL). Dat is dashboard-configuratie, geen code.
@@ -371,10 +435,11 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 
 ### 8.13 Navigatie: laatst bezochte pagina en terugknop
 
-- De app onthoudt per gebruiker de **laatst bezochte pagina**: het overzicht of een open lijst (`lijstjes:view:<userId>`, gezet door `setActiveList`). Bij opstarten, terugkeren naar de app/het tabblad en na synchroniseren blijft de gebruiker op die pagina.
-- Bestaat de onthouden lijst niet meer (lokaal verwijderd, of op een ander apparaat en binnengehaald door een pull), dan valt de app terug op het **overzicht**.
+- De app onthoudt per gebruiker de **laatst bezochte pagina**: het lijstenoverzicht, een open lijst, het takenoverzicht of een open takenlijst (`lijstjes:view:<userId>`, gezet door `setActiveList`/`setActiveTodoList`/`setActiveSection`). Bij opstarten, terugkeren naar de app/het tabblad en na synchroniseren blijft de gebruiker op die pagina.
+  - **Formaat, leesbaar voor oudere versies** (`loadView`/`saveView`, LST-0041): lijstenoverzicht = geen key, een open lijst = het id als JSON-string (beide zoals vroeger), het takenoverzicht = `{"section":"tasks"}`, een open takenlijst = `{"section":"tasks","todoListId":"…"}` (LST-0051). Een versie van vóór LST-0041 accepteert alleen een string als lijst-id en landt bij Taken dus op het lijstenoverzicht; een versie van LST-0041/0050 leest alleen de sectie en landt op Taken. Een onbekende waarde → lijstenoverzicht. Een lijst openen zet de sectie op Lijstjes; terug uit een lijst komt op het lijstenoverzicht uit. De getoonde dag wordt **niet** onthouden: een takenlijst opent op vandaag.
+- Bestaat de onthouden lijst niet meer (lokaal verwijderd, of op een ander apparaat en binnengehaald door een pull), dan valt de app terug op het **overzicht**. Een verdwenen takenlijst valt terug op het **takenoverzicht**, maar pas als de takenlijsten op het apparaat bekend zijn (`todoListsKnown`): op een leeg apparaat vóór de eerste pull blijft het id staan en toont de pagina `Takenlijst ophalen…`.
 - **Reageer in `App.vue` op het `user.id`, nooit op het `user`-object.** supabase-js vuurt bij elke terugkeer `SIGNED_IN`/`TOKEN_REFRESHED` met een nieuw object voor dezelfde gebruiker. Opnieuw hydrateren daarop toont het laadscherm en zette de app vroeger terug op het overzicht. Alleen een **andere** gebruiker (of uitloggen) reset en hydrateert.
-- **Android-terugknop sluit de app nooit.** `App.vue` koppelt native `App.addListener("backButton", …)` via `useBackNavigation` (opruimen in `onBeforeUnmount`). Volgorde: (1) open dialoog sluiten (nieuw lijstje, verwijderbevestiging), (2) accountmenu sluiten of item-bewerken annuleren, (3) detailweergave → overzicht, (4) registratie-/verificatie-/herstelscherm → inloggen, (5) overzicht of inlogscherm → `App.minimizeApp()` (naar het Android-startscherm; de app blijft draaien).
+- **Android-terugknop sluit de app nooit.** `App.vue` koppelt native `App.addListener("backButton", …)` via `useBackNavigation` (opruimen in `onBeforeUnmount`). Volgorde: (1) open dialoog sluiten (nieuw lijstje, verwijderbevestiging, taakdetail), (2) accountmenu sluiten, item-bewerken annuleren of (detailweergave van een lijst) een gewapende verwijderknop opheffen, (3) pagina van een takenlijst: een open toevoegveld sluiten, dan een gewapende verwijderknop opheffen, dan een andere dag → vandaag (`TasksSection.handleBack`, door `TodoListDetailView` aangeroepen zodat de volgorde vastligt), (4) pagina van een takenlijst → takenoverzicht, (5) takenoverzicht → lijstenoverzicht, detailweergave van een lijst → overzicht, (6) registratie-/verificatie-/herstelscherm → inloggen, (7) lijstenoverzicht of inlogscherm → `App.minimizeApp()` (naar het Android-startscherm; de app blijft draaien).
 - Schermen registreren een handler met `registerBackHandler(fn)` in hun eigen `onMounted` en melden zich af in `onBeforeUnmount` (§5). Dialogen doen dat via `UiDialog`: die registreert bij het **openen** en meldt zich af bij het sluiten (en in `onBeforeUnmount`), zodat een open dialoog altijd de nieuwste handler is en een dichte dialoog nooit meetelt. Een handler geeft `true` terug als hij de terugknop heeft afgehandeld; de nieuwste handler gaat voor. De auth-schermen lopen via de fallback in `App.vue` (zelfde volgorde als de view-keuze).
 - In de browser bestaat de terugknop niet; daar sluit **ESC** dialogen en het menu. Een klik buiten een dialoog (op de backdrop) sluit hem ook, zonder actie (`UiDialog`, beide dialogen).
 
@@ -388,27 +453,80 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 
 ### 8.15 Slepen met een zwevende kopie
 
-- Lijsten (overzicht) en items (detail) worden herschikt door het **sleephandvat** vast te pakken. Daarna volgt een **zwevende kopie** van de hele kaart of het hele item de vinger/muis (`position: fixed`, lichte kanteling en schaduw). Het origineel blijft als half-transparante placeholder staan (`data-dragging`); een oranje lijn toont waar hij landt: naar beneden slepen → onder het doel (`data-drop="after"`), naar boven → erboven (`data-drop="before"`).
-- **Pointer-events, geen HTML5 drag & drop.** HTML5-DnD toont als sleepbeeld alleen het handvat en werkt op Android (touch) onbetrouwbaar. De logica staat in `useDragReorder` (sleep pas na 4 px beweging, doel via `elementFromPoint` + `data-drag-id`, automatisch scrollen bij de schermrand, ESC en `pointercancel` breken af). Bij loslaten `moveId` → `reorderLists`/`reorderItems`; de outbox is ongewijzigd (`list.reorder`/`item.reorder`).
-- De kopie is dezelfde component (`ListCard.vue` / `ItemRow.vue` met `ghost`), via `Teleport` in `<body>`, met `aria-hidden`, `inert` en `pointer-events: none` en **zonder** `data-drag-id`, zodat hij nooit als doel telt. Geen gekloonde DOM-nodes (§5).
+- Lijsten en takenlijsten (overzichten), items (detail) en taken (§8.18) worden herschikt door het **sleephandvat** vast te pakken. Daarna volgt een **zwevende kopie** van de hele kaart of het hele item de vinger/muis (`position: fixed`, lichte kanteling en schaduw). Het origineel blijft als half-transparante placeholder staan (`data-dragging`); een oranje lijn toont waar hij landt: naar beneden slepen → onder het doel (`data-drop="after"`), naar boven → erboven (`data-drop="before"`).
+- **Pointer-events, geen HTML5 drag & drop.** HTML5-DnD toont als sleepbeeld alleen het handvat en werkt op Android (touch) onbetrouwbaar. De motor is `useDragMove` (sleep pas na 4 px beweging, doel via `elementFromPoint` + `data-drop-zone` en `data-drag-id`, automatisch scrollen bij de schermrand, ESC en `pointercancel` breken af); de aanroeper bepaalt met `accepts` welk doel geldt en met `onDrop` wat een drop doet. `useDragReorder` is daarop één container met alleen rijen als doel: bij loslaten `moveId` → `reorderLists`/`reorderTodoLists`/`reorderItems` (`list.reorder`/`todo_list.reorder`/`item.reorder`). Taken slepen over zones heen (§8.18).
+- De kopie is dezelfde component (`ListCard.vue` / `TodoListCard.vue` / `ItemRow.vue` / `TaskRow.vue` met `ghost`), via `Teleport` in `<body>`, met `aria-hidden`, `inert` en `pointer-events: none` en **zonder** `data-drag-id`, zodat hij nooit als doel telt. Geen gekloonde DOM-nodes (§5).
 - `touch-action: none` staat **alleen op het handvat**: elders blijven scrollen en de swipe omlaag (§8.14) gewoon werken.
 - Na een echte sleep wordt de eerstvolgende klik ingeslikt (`SUPPRESS_CLICK_MS`), anders opent loslaten boven dezelfde kaart de lijst.
 
 ### 8.16 Lijsttitels: lengte en lettergrootte
 
+- **Eén normalizer voor lijst- en takenlijsttitels (LST-0060):** `normalizeListTitle` (`src/lib/taskValidation.ts`): getrimd, 1 tot en met 24 tekens, met `Geef het lijstje een naam.` (takenlijst: `Geef de takenlijst een naam.`) en `De naam mag hooguit 24 tekens hebben.`. Dit geldt voor **hernoemen** (beide detailpagina's) en voor **nieuw** (beide dialogen). Een oude titel langer dan 24 tekens mag worden ingekort of gecorrigeerd, niet verlengd. Een nieuw lijstje met een lege naam krijgt geen standaardnaam meer (Martin, d34): de dialoog `Nieuw lijstje` blijft open met `Geef het lijstje een naam.` in `role="alert"` (`aria-invalid` op het veld), net als `Nieuwe takenlijst`; de melding verdwijnt zodra je typt. `createNewList` geeft daarvoor een `TaskResult`. Een ongewijzigde titel stuurt niets (geen `list.update`); een ongeldige titel zet het veld terug. Het overzicht toont `Lijstjes ophalen…` zolang de lijstjes op het apparaat niet bekend zijn (`listsKnown` in `useLists`: cache, gelukte pull of eigen lijstje), zoals `Takenlijsten ophalen…`.
 - **Maximaal 24 tekens** voor een nieuwe of hernoemde titel: `maxlength` = `MAX_TITLE_LENGTH` uit `src/lib/titleSize.ts`, op het veld in de dialoog 'Nieuw lijstje' (`HomeView.vue`) en op de titel van de detailweergave (`ListDetailView.vue`). De database-check blijft **60** (`supabase/schema.sql`): geen migratie, oudere app-versies blijven werken. Het veld in `ConfirmDeleteDialog.vue` houdt `maxlength="60"`, anders is een oude lange titel niet meer over te typen.
 - **Altijd één regel; de letter krimpt mee met de lengte.** Eén pure helper, `titleSize(title)`, bepaalt de stap voor de kaart (`ListCard.vue`) én de detailpagina, met dezelfde drempels: t/m 16 tekens `lg`, 17–20 `md`, vanaf 21 `sm`. Geen DOM-meting (§5). De stap staat in `data-title-size`; de stijl hangt daaraan (§9) en specs controleren dat attribuut.
-  - Kaart: 23 / 20 / 16px.
-  - Detailpagina: 39 / 34 / 29px op desktop, 34 / 29 / 24px op ≤ 520px. Op de detailpagina volgt de stap het veld tijdens het typen.
+  - Kaart: 24 / 20 / 16px (`text-xl` / `text-lg` / `text-base`).
+  - Detailpagina: 40 / 36 / 28px op desktop (`text-4xl` / `text-3xl` / `text-2xl`), 36 / 28 / 24px op ≤ 520px (`text-3xl` / `text-2xl` / `text-xl`). Op de detailpagina volgt de stap het veld tijdens het typen.
 - Realistische titels van 24 tekens passen op 360px. Titels van alleen brede letters (bv. 24× 'W') passen niet; die vallen terug op de ellips.
 - **Oude titels langer dan 24 tekens** blijven werken: kleinste stap plus een ellips (kaart `truncate`, titelveld `text-ellipsis`). `maxlength` beperkt alleen het typen: focus en blur kappen een bestaande lange titel niet af.
+
+### 8.17 Taken: "vandaag" en Niet ingepland (afgeleid, LST-0040)
+
+- **Eén bron voor "vandaag":** `useToday()` (`src/composables/useToday.ts`) geeft de lokale datum `YYYY-MM-DD` als gedeelde `ref`. De klok ververst op **lokale middernacht** (een `setTimeout` naar de volgende kalenderdag via `msUntilNextLocalDay`, telkens opnieuw gezet; geen vaste 24 uur, i.v.m. zomertijd) en zodra het document weer **zichtbaar** wordt. Zoals §5 voorschrijft start en stopt de component de klok (`startClock()` in `onMounted`, de stopfunctie in `onBeforeUnmount`; alle gebruikers delen één timer en één listener, §11).
+- **Per takenlijst (LST-0050).** Beide selectors krijgen een `todoListId` en kijken alleen naar de taken van die lijst: Niet ingepland en de rollover blijven binnen de lijst van de taak, een taak uit lijst A staat nooit in lijst B.
+- **De rollover schrijft niets.** `unassignedTasks(tasks, todoListId, today)` (`src/lib/taskSelectors.ts`) toont in één lijst de taken zonder datum plus de **open** taken met `plannedDate < today`; `tasksForDay(tasks, todoListId, date, today?)` toont de open taken van die plandag plus de taken die op die dag zijn **afgerond** (`completedOn`). Met `today` staat een verlopen open taak niet óók op zijn oude dag. Beide sorteren op `position`, `createdAt`, `id`. Er komt geen outbox-operatie, geen cachewijziging en geen `markDirty` bij middernacht; de oorspronkelijke `plannedDate` blijft staan. Afgeronde taken rollen nooit door; uitvinken van een taak van een verleden dag laat hem door de regel in Niet ingepland landen (`setTaskCompleted` hoefde niet te veranderen).
+
+### 8.18 Taken-sectie: takenoverzicht, pagina, dag en Niet ingepland (LST-0041, LST-0051)
+
+- **Indeling** (research 05 §3, design check Martin 2026-12-07): de titel volgt de sectie (`Mijn lijstjes` / `Mijn taken`). Onder de titel staat de oranje streep (`UiAccentLine`, dezelfde als op de lijstpagina), met direct ernaast een knop in de stijl van `< Alle lijstjes` (`UiButton` `text-muted`, de chevron erachter) met de titel van de andere sectie: `Mijn taken >` op Lijstjes, `Mijn lijstjes >` op Taken (`aria-label` `Naar Mijn taken` / `Naar Mijn lijstjes`: bevat de zichtbare tekst, en omdat Maestro de hele toegankelijke naam vergelijkt, blijft de markering `Mijn lijstjes` alleen de titel treffen), en rechts de pill. Het is een knop, geen link: hij wisselt state, geen URL. De sectieknop staat alleen op de twee overzichten. Beide overzichten hebben dezelfde kop (`mb-9`).
+- **Takenoverzicht** (`TodoListsOverview`, LST-0051, epic-besluiten 14–16): de takenlijsten als kaarten die er precies zo uitzien als de lijstkaarten. `ListCard` en `TodoListCard` delen `OverviewCard` (handvat, titel met `titleSize`, regeltje, pijl, prullenbak), en beide overzichten delen `OverviewEmpty`. Het regeltje telt de open taken: `3 open taken`, `1 open taak`, `Geen open taken` (alle open taken staan op het apparaat, besluit 7). Nieuw via de koppeling onder de kaarten (`+ Nieuwe takenlijst`, LST-0052) of de lege staat (`Nog geen takenlijsten` / `Maak een takenlijst`), met dezelfde dialoog als Nieuw lijstje (max. 24 tekens, §8.16); een nieuwe takenlijst gaat meteen open. Slepen zoals lijsten (§8.15), verwijderen zoals lijsten (§8.3, met het aantal open taken). Zolang de takenlijsten op dit apparaat niet bekend zijn (`todoListsKnown`) staat er `Takenlijsten ophalen…` in plaats van de lege staat.
+- **Pagina van een takenlijst** (`TodoListDetailView`, LST-0051), zoals de pagina van een lijst: de naam als titelveld (hernoemen bij `change`, leeg zet de oude naam terug, `Naam van de takenlijst`), dan `< Mijn taken` met de pill op de plek van `< Alle lijstjes`, dan `TasksSection` voor die lijst (`key` = id: een andere lijst begint op vandaag). `App.vue` toont hem bij `activeTodoListId` (in `useLists`, naast `activeListId`).
+- **Dag** (`TasksSection`): de dagkop over de volle breedte: `<` en `>` aan de randen, de dag ertussen in twee regels (Martin): de weekdag met hoofdletter (`Maandag`) en daaronder klein `07-12`, met het jaar alleen buiten dit jaar (`07-12-2025`, `formatDayHeader`); de kop heeft als naam `maandag 07-12` (`formatDayLabel`). Onder die rij `Terug naar vandaag` (LST-0051; Martin: tekst zonder pijltje; `UiButton` `text-muted`, `data-testid="day-today"`). Op vandaag is hij `inert`, `aria-hidden` en onzichtbaar, maar houdt hij zijn plek, zodat de taken eronder niet verspringen; de pijlen staan verticaal gecentreerd op de dag (`data-testid="day-row"`). Na `Terug naar vandaag` gaat de focus naar de datum (de knop zelf wordt onbereikbaar). `Terug naar vandaag`, de sectieknop en `< Alle lijstjes`/`< Mijn taken` hebben een onzichtbaar klikvlak van 44px hoog. Dan de taken van die dag, `+ Taak toevoegen`, en altijd `NIET INGEPLAND (n)` met een eigen `+ Taak toevoegen`. Een takenlijst opent op vandaag.
+- **Toestand** in `useTaskDay(todoListId)` (niet gedeeld, geen DOM): de getoonde dag, `dayTasks` (`tasksForDay(…, today)` plus een geladen oudere dag), `unassigned`, en het laden van oudere dagen. Na middernacht schuift de getoonde dag mee als hij vandaag was; een andere dag blijft staan. `TasksSection` start de klok van `useToday` (§8.17).
+- **Rijen** (`TaskRow`): vinkje (`UiCheck`), naam, en een klein meta-tekstje: `was: 04-12` bij een doorgerolde taak (de dag van de dagkop, `formatShortDay`; naam `Was gepland op vrijdag 04-12`) (`data-rolled-over`), het tijdstip van afronden (`14:02`) bij een afgeronde (`data-done`). De volgorde is alleen `position`: een afgeronde taak zakt niet. De naam is een `<button type="button">` (focusbaar, Enter of spatie opent, LST-0057) en meldt `open`; `TasksSection` opent dan het taakdetail (§8.19), en bij sluiten keert de focus terug naar die knop (de native `<dialog>`). De meta is zichtbaar `aria-hidden` met de volle zin ernaast als `sr-only` tekst (niet als `aria-label` op een `span`). Vóór het vinkje staat het sleephandvat (`Sleep taak om te verplaatsen`, LST-0043).
+- **Toevoegen** gaat naar de getoonde dag of, vanuit het eigen veld, naar Niet ingepland, achteraan het blok (`addTask` zonder `position`). Een verleden dag heeft geen toevoegrij (`canAddToShownDay`): een open taak met die datum zou meteen in Niet ingepland belanden. Er is hooguit één veld open; Enter laat het open voor de volgende taak, Esc sluit. Een geweigerde naam toont de NL-melding van `addTask` (`role="alert"`).
+- **Slepen** (LST-0043, epic-besluit 12): `TasksSection` gebruikt `useDragMove` met vier zones (`data-drop-zone`): `day` (het hele dagblok), `unassigned` (het hele blok Niet ingepland) en de pijlen `prev`/`next`. Wat een drop doet staat op één plek, `planTaskDrop` (`src/lib/taskDrop.ts`):
+  - binnen het eigen blok herschikken: `reorderTasks` → één `task.reorder` (`reorder_tasks`, met de terugval per rij);
+  - naar het andere blok: `moveTask` → de datum van het doel (de getoonde dag, of `null` voor Niet ingepland), ingevoegd vóór de rij eronder of achteraan, als `task.update` plus één `task.reorder` van het doelblok (alleen als er andere taken verschuiven). Een doorgerolde taak op de dag krijgt zo die datum;
+  - op een pijl: `moveTaskToDate` → de getoonde dag ±1, achteraan die dag (één `task.update`); de weergave blijft op de getoonde dag. Daarna licht de pijl 300 ms op (`data-flash`) en meldt een `role="status"` `Verplaatst naar dinsdag 08-12`.
+  - Een dag van vóór het 90-dagenvenster staat alleen in `olderDays`, niet in de cache: daar biedt de sectie geen herschikking aan (`reorderTasks` kan die volgorde niet bewaren). Elke sleep maakt de `role="status"`-melding eerst leeg, zodat een tweede drop naar dezelfde dag opnieuw gemeld wordt.
+  - Ontwerpkeuzes A–E (goedgekeurd door Martin, 2026-12-07), elk op één plek om te zetten: B `ALLOW_MOVE_TO_PAST_DAY = false` (geen pijl naar een dag vóór vandaag, geen drop op een verleden dag behalve herschikken); C `ALLOW_MOVE_COMPLETED = false` (een afgeronde taak herschikt alleen binnen zijn dag).
+  - Tijdens een sleep: `data-dragging` op de sectie; de dagkop plakt bovenaan (`sticky`, keuze A), zodat de pijlen bereikbaar blijven; elke zone die de taak aanneemt heeft `data-drop-target` (pijlen: oranje ring), de zone eronder `data-drop-active` (pijl gevuld, blok gestippeld omlijnd = achteraan, keuze D), een rij eronder `data-drop` (de oranje lijn; uit het andere blok altijd erboven). Boven een pijl is de kopie doorzichtig (`data-over-arrow`). De pijlen blijven `UiIconButton` met hun klikvlak van 44px.
+- **Verwijderen** met de twee-staps knop (§8.6), één gewapende knop voor beide blokken; een andere dag, de taak die verdwijnt of de sectie verlaten heft hem op.
+- **Oudere dagen** (vóór het 90-dagenvenster, §7.4) laadt `loadTasksForDay` bij elk bezoek; tijdens het laden `aria-busy` op de daglijst. Offline: `Oudere dagen zijn alleen online te bekijken.`; een andere fout toont de NL-tekst van `loadTasksForDay`. Een antwoord voor een dag die niet meer getoond wordt telt niet.
+- **Lege staten:** `Niets gepland.` en `Alles is ingepland.`
+
+### 8.19 Taakdetail (LST-0042)
+
+- **Openen:** tikken op de taaknaam (`TaskRow` meldt `open`) opent `TaskDetailDialog` in een `UiDialog`. `TasksSection` houdt alleen het id van de open taak bij en toont de dialoog met `v-if`: verdwijnt de taak uit beide blokken (verwijderd, of elders verhuisd en binnengehaald door een pull), dan sluit hij.
+- **Velden:** Naam (1–160, verplicht), Beschrijving (`UiTextarea`, ≤ 2000; leeg → `null`), Datum (`UiDateField`, zie hieronder; wissen → Niet ingepland), Lijst (`UiSelect` met de takenlijsten van de gebruiker). Een geweigerde invoer toont de NL-melding van `updateTask` (`role="alert"`; bij een naamfout `aria-invalid` en `aria-describedby` op de naam, bij een melding over datum of lijst niet) en laat de dialoog open.
+- **Alleen lezen:** `Aangemaakt`, `Laatst gewijzigd` en, alleen bij een afgeronde taak, `Afgerond`, als `07/12/2026, 14:05` (`formatDateTime`: de vorm van het datumveld plus de tijd, lokale tijd).
+- **Datumveld** (`UiDateField`, LST-0051): een native `type="date"` toont de datum in de taal van browser of apparaat (op een Engelstalig toestel `12/07/2026`). Daarom staat de datum als `dd/mm/jjjj` in een knop (`07/12/2026`, of `Geen datum`; `formatDate`), met een wisknop (`Datum wissen`). De input zelf ligt onzichtbaar over de tekst (`opacity-0`, `tabindex=-1`, `aria-hidden`), zodat de kiezer daar opent. Met `showPicker()` (Chrome en WebView 99+, `data-picker="button"`) opent de knop de kiezer en laat de input tikken door (`pointer-events-none`); zonder (`data-picker="tap"`) vangt de input de tik zelf, wat op een toestel de native kiezer opent. Nooit focus op de input (hij is `aria-hidden`); na wissen gaat de focus terug naar de knop. De waarde blijft ISO; een waarde die de formatter niet kent, toont zichzelf.
+- **Opslaan en Annuleren** zoals `ConfirmDeleteDialog` (`Annuleren` outline, `Opslaan` primair; Enter verstuurt). Opslaan is **één** `updateTask` met alleen wat veranderde, dus één `task.update`; zonder wijziging sluit hij zonder operatie (en dus zonder `updatedAt`-sprong). ESC, een klik buiten en de Android-terugknop sluiten zonder opslaan (`UiDialog`, §8.13: de terugknop sluit de dialoog vóór de sectie).
+- **Verhuizen** (een andere lijst kiezen) behoudt de datum en plaatst de taak achteraan in de dag of in Niet ingepland van de doellijst (`updateTask`, LST-0050). Uit de getoonde lijst verdwijnt hij meteen.
+- **Velden volgen de stand bij openen:** een wijziging van buiten (sync) overschrijft niet wat de gebruiker typt; alleen de tijden onderaan volgen de taak.
+
+### 8.20 Weergave: licht en donker (LST-0053)
+
+- **Keuze:** in het accountmenu (§8.8) een `UiSegmented` (`role="radiogroup"`, label `Weergave`) met `Licht`, `Donker` en `Systeem`; standaard `Systeem`. Een keuze geldt meteen en het menu blijft open. De gekozen knop heeft `aria-checked="true"`; pijltjes, Home en End kiezen (ARIA-radiopatroon).
+- **Per toestel:** de voorkeur staat in `lijstjes:theme` (`light` / `dark` / `system`), zonder userId (§7.1). Een onbekende of ontbrekende waarde is `system`; zonder werkende opslag geldt de keuze alleen in deze sessie.
+- **Eén attribuut:** `<html data-theme="light|dark">` is altijd het **opgeloste** thema. `Systeem` volgt `prefers-color-scheme` live (`matchMedia`-`change`). De pure regels staan in `src/lib/theme.ts`; `useTheme` (gestart in `App.vue`, `onMounted`) past het toe.
+- **Geen flits:** een klein inline script in `index.html` leest de voorkeur en zet `data-theme` en de `theme-color`-meta vóór de eerste paint, ook op het inlogscherm en het laadscherm. Het herhaalt de key, de media query en de twee papierkleuren van `theme.ts`; `theme.spec.ts` houdt die gelijk en voert het script uit.
+- **Tokens:** `tokens.css` heeft na `@theme` een blok `:root[data-theme="dark"]` in de themalaag dat **elk** kleurtoken en elke schaduw een donkere waarde geeft (familie: het Casita-thema van Home Assistant: achtergrond `#1b1815`, kaart `#25211d`, tekst `#f3ece2`, accent `#f0804a`) en `color-scheme` zet. Componenten wisselen geen klassen. Een nieuw kleurtoken krijgt dus altijd ook een donkere waarde (`tokens.spec.ts`). Tekst op de accentkleur is `text-on-accent`: wit in licht, donker in donker (wit haalt op `#f0804a` geen AA).
+- **Contrast:** het donkere thema haalt WCAG AA voor tekst (4,5) en bediening (3). Het lichte thema is ongewijzigd (zie de PR van LST-0053 voor de cijfers).
+- **Android:** `useTheme` zet de iconen van status- en navigatiebalk met `SystemBars.setStyle` uit `@capacitor/core` (donker thema → lichte iconen), alleen native. Het native opstartscherm volgt de **toestelinstelling** (`drawable-night`, `drawable-port-night-*`, `drawable-land-night-*`), want de keuze van de app is pas bekend als de WebView draait; het laadscherm van de app (`SplashView`) volgt de keuze wel.
+- **PWA:** de `theme-color`-meta volgt het thema (`#f7f1e8` / `#1b1815`); `manifest.webmanifest` blijft licht (een manifest kan niet wisselen).
 
 ## 9. Stijl, conventies & kwaliteit
 
 - **Prettier verplicht.** Bij elke wijziging aan bewerkte bestanden Prettier toepassen (`npm run format` of editor-integratie). Geen ongevormatteerde diffs.
 - **Geen `console.log`** in productiecode (debug alleen tijdelijk, verwijderen voor commit). Dev-only `console.warn` achter `import.meta.env.DEV` is toegestaan en wordt becommentarieerd.
 - **Tailwind CSS v4.** Alle styling staat in utility-klassen in de templates. `src/styles/main.css` is de enige ingang (`main.ts` importeert alleen dat bestand) en legt de laagvolgorde vast: `theme, base, components, utilities`. Een utility wint dus altijd. Importeer nooit CSS zonder laag.
-- **Alleen tokens.** Kleuren, radii, schaduwen, animaties en de safe-area-afstanden staan in `src/styles/tokens.css` (`@theme`). Er is **geen standaardpalet**: `bg-orange-500` en andere losse kleuren leveren geen CSS op. Een nieuwe waarde wordt eerst een token, met een comment waarvoor hij is. Losse maten (`text-[13px]`, `mb-[18px]`) zijn toegestaan; losse kleuren niet.
+- **Donker thema** (§8.20): elk kleurtoken heeft ook een waarde in het blok `:root[data-theme="dark"]` van `tokens.css`. Kies in templates nooit een kleur per thema (geen `dark:`-variant); de tokens wisselen.
+- **Alleen tokens.** Kleuren, radii, lettergroottes, schaduwen, animaties en de safe-area-afstanden staan in `src/styles/tokens.css` (`@theme`). Er is **geen standaardpalet en geen standaardschaal**: `bg-orange-500` en andere losse kleuren leveren geen CSS op, en ook `rounded-2xl` of `shadow-xl` bestaan niet. Een nieuwe waarde wordt eerst een token, met een comment waarvoor hij is. Losse afstanden (`mb-[18px]`, `size-[46px]`) zijn toegestaan; losse kleuren, radii, lettergroottes (`text-[13px]`) en schaduwen niet. Een spec in `tokens.spec.ts` bewaakt dat, en dat elke `rounded-*`, `shadow-*` en `text-<maat>` die in de templates staat een token heeft.
+- **De schaal** (LST-0031). Elke waarde in de app is een van deze stappen; kies de dichtstbijzijnde in plaats van een nieuwe toe te voegen.
+  - **Radius:** `rounded-sm` 6px (vinkje, accentstreepje, kleine iconknop, menu-item), `rounded-md` 12px (knoppen, velden, iconknop, itemrij), `rounded-lg` 16px (kaart, popover, invoerformulier), `rounded-xl` 20px (dialoog, auth-paneel, lege staat), `rounded-pill` (pil en cirkel; ook voor ronde elementen, geen `rounded-full`).
+  - **Lettergrootte:** `text-xs` 12px (bijschriften, eyebrows, synchronisatiestatus), `text-sm` 14px (knoppen, labels, meta), `text-base` 16px (itemtekst, invoer), `text-lg` 20px (pijl, kleine titel), `text-xl` 24px (kaart- en dialoogtitel), `text-2xl` 28px (h2, logoletter, middelgrote titel), `text-3xl` 36px (h1 en grote titel op mobiel), `text-4xl` 40px (h1 en titel op desktop). De tokens hebben geen regelhoogte; die erft van `html` of staat expliciet (`leading-…`).
+  - **Schaduw:** `shadow-sm` (invoerformulier, synchronisatie-indicator), `shadow-md` (zwevend: kaart-hover, popover, auth-paneel, sleepkopie, banner), `shadow-lg` (dialoog) en `shadow-focus` (focusring van velden).
 - **Base-laag.** De base-laag van `main.css` bevat alleen globale regels: `body`, koppen, knoppen (tap-highlight, `touch-action`), `overscroll-behavior` (§8.14), de globale `:focus-visible`-ring in de accentkleur, en twee bewuste afwijkingen van preflight (`html { line-height: normal }`, `svg` inline). `@apply` alleen daar. Geen eigen klassen of componentlagen.
 - **Primitives.** Knoppen, velden, dialogen, vinkjes, spinners en kopjes zijn `Ui*`-componenten in `src/components/ui`. Pagina's bouwen daarop en geven alleen layout- en tekstklassen mee. De varianten zijn een gewone `Record<Variant, string>`-klassenmap (geen `cva`, geen `tailwind-merge`).
 - **Toestand via attributen.** Toestand staat in ARIA- of data-attributen en de stijl hangt daaraan (`aria-pressed:`, `aria-expanded:`, `data-[state=…]:`, `data-done`, `data-dragging`, `data-drop`), nooit in een toestandsklasse. Specs van schermen en features controleren die attributen, **nooit klassen**. Alleen de specs van een `Ui*`-primitive mogen diens eigen klassenmap controleren (dat is zijn uiterlijk-contract).
@@ -429,6 +547,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **`dist/`** — productie-build van Vite. Dit wordt de `webDir` voor Capacitor. **NIET handmatig bewerken.**
 - **`android/app/src/main/assets/public/`** — wordt door Capacitor gesynchroniseerd vanuit `webDir`. **NIET handmatig bewerken.** Alleen via `npx cap sync android` na build.
 - ~~`www/`~~ — legacy output, **verwijderd** in fase 4. Komt niet meer voor.
+- **Android-splash:** `android/app/src/main/res/drawable*/splash.png` (11 bestanden, via `AppTheme.NoActionBarLaunch`) heeft achtergrond beige `#D9C6B0`, gelijk aan het launcher-icoon; het gecentreerde logo is ongewijzigd (LST-0032). Daarnaast staan er 11 donkere varianten in `drawable-night`, `drawable-port-night-*` en `drawable-land-night-*` (hetzelfde logo op `#1B1815`), voor een toestel in donkere modus (§8.20, LST-0053). Wijzig je het logo, maak dan beide reeksen opnieuw.
 
 ### 10.2 Android-export (alleen na akkoord)
 
@@ -441,10 +560,18 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
      ```properties
      sdk.dir=/home/martin_legtenberg/Android/Sdk
      ```
-   - Vereist: platform `android-36` (of hoger), build-tools >= 36.0.0.
-   - **JDK:** de systeem-`java` (OpenJDK 25) is **te nieuw** voor Gradle 8.14.3 / AGP 8.13
-     (`Unsupported class file major version 69`) en er is geen passwordless sudo om een JDK te
-     installeren. Gebruik daarom bij elke Gradle-opdracht (ook `npm run android:build`) expliciet:
+   - Vereist: platform `android-37` (of hoger); Gradle haalt ontbrekende build-tools zelf op.
+   - **Capacitor 9 (LST-0036):** Node 24+, Gradle 9.8.2, AGP 9.4.1, `compileSdk`/`targetSdk` 37 en
+     `minSdk` **26** (Android 8.0; Android 7.x wordt niet meer ondersteund). `targetSdkVersion` staat
+     alleen nog in `android/variables.gradle` (AGP 9 leidt hem af). `MainActivity` zet edge-to-edge aan
+     (`EdgeToEdge.enable`); de safe-area komt uit `env(safe-area-inset-*)` (`src/styles/tokens.css`).
+     De Cordova-module `capacitor-cordova-android-plugins` is weg uit `settings.gradle`/`app/build.gradle`
+     (alleen nodig met een Cordova-plugin). R8 (`minifyEnabled`) staat bewust nog **uit** voor release;
+     aanzetten vraagt een geteste release-build.
+   - **JDK:** bouw met **JDK 21**, net als de CI. De systeem-`java` (OpenJDK 25) was te nieuw voor
+     Gradle 8.14.3 / AGP 8.13 (`Unsupported class file major version 69`); met Gradle 9.8 / AGP 9.4 is
+     Java 25 niet getest. Er is geen passwordless sudo om een JDK te installeren. Gebruik daarom bij
+     elke Gradle-opdracht (ook `npm run android:build`) expliciet:
      ```bash
      JAVA_HOME=/opt/android-studio-for-platform/jbr ./gradlew ...   # JDK 21 (Android Studio JBR, bevat javac)
      ```
@@ -481,22 +608,42 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
    - **Release-AAB (Play Store):** `./gradlew bundleRelease` →
      `android/app/build/outputs/bundle/release/app-release.aab`.
    - **Debug-APK (snel testen/sideload):** `./gradlew assembleDebug` (systeem debug keystore) of
-     `npx cap run android`.
+     `npx cap run android`. Zonder `.env` toont de app "niet geconfigureerd"; de CI-APK van een `development`-push of handmatige run (`android-debug.yml`, artifact `lijstjes-debug-apk`) bevat Supabase en kan inloggen, de PR-APK niet (§10.4).
+     De debug-app heeft applicationId `com.lijstjes.app.debug` en heet "Lijstjes (debug)": hij installeert naast de release-app (zelfde custom scheme, dus Android toont bij een link een keuzemenu).
+     Tijdens de ontwikkeling gaat de debug-APK niet meer op een telefoon: `android-e2e.yml` test hem op een emulator en bewaart screenshots (§10.4, `docs/device-tests.md`). De telefoon komt alleen nog in de handmatige pass op de ondertekende release-APK, vóór `development` → `main`.
    - Ontbreekt `android/keystore.properties`, dan is er geen `signingConfig` en levert
      `assembleRelease` een **ongetekende** (niet-installeerbare) APK op. `npm run android:build`
      is de Capacitor-wrapper rond de release-build; bij voorkeur gebruik je de Gradle-commando's.
 
 6. **Versienummer**
-   - `versionName` en `versionCode` staan in `android/app/build.gradle`; **houd `package.json`'s `version` gelijk** aan de Android-versie (bv. `versionName "1.3"` + `versionCode 3` ↔ `package.json` `1.3.0`).
+   - `versionName` en `versionCode` staan in `android/app/build.gradle`; **houd `package.json`'s `version` gelijk** aan de Android-versie (bv. `versionName "1.3.0"` + `versionCode 3` ↔ `package.json` `1.3.0` ↔ tag `v1.3.0`; de release-workflow vergelijkt de drie als exact dezelfde `X.Y.Z`-string, stap 8).
    - Verhoog het versienummer vlak vóór het bouwen, niet eerder.
 
 7. **Verifieren & artefact**
    - Verifieer met `apksigner verify --print-certs <apk>` (optioneel).
-   - Het `.apk` wordt **niet** in de repo vastgelegd (groot bestand, en `*.apk` staat in `.gitignore`). Alleen lokaal bewaren volgens instructie van de gebruiker.
+   - Het `.apk` wordt **niet** in de repo vastgelegd (groot bestand, en `*.apk` staat in `.gitignore`). Een lokaal gebouwde APK bewaar je alleen lokaal, volgens instructie van de gebruiker; de enige gedeelde plek is de GitHub Release uit stap 8.
+
+8. **Release via GitHub Actions** (`.github/workflows/android-release.yml`)
+   De workflow bouwt een ondertekende APK en publiceert die als GitHub Release; het lokale runbook hierboven blijft de terugvaloptie.
+   - **Environment `android-release`** (_Settings → Environments_): required reviewer is de eigenaar (zelf-goedkeuren staat aan: er is één eigenaar), deployment-tags beperkt tot `v*`. De job wacht op een klik _Review deployments_ voordat de secrets beschikbaar zijn; dat is ook het akkoord uit de intro van §10.2.
+   - **Environment-secrets** van `android-release` (`gh secret set <naam> --env android-release`), naast de bestaande repository-secrets `VITE_SUPABASE_URL` en `VITE_SUPABASE_ANON_KEY`:
+     - `ANDROID_KEYSTORE_BASE64`: de release-keystore als base64 op één regel, te maken met `base64 -w0 <pad naar lijstjes-release.jks>`;
+     - `ANDROID_KEYSTORE_PASSWORD`: het keystore-wachtwoord (`storePassword`);
+     - `ANDROID_KEY_ALIAS`: de alias (`lijstjes`);
+     - `ANDROID_KEY_PASSWORD`: het key-wachtwoord (`keyPassword`).
+     - Wachtwoorden en alias: alleen printbaar ASCII, zonder voorloopspatie (Gradle leest `keystore.properties` als ISO-8859-1); de workflow weigert andere waarden.
+   - **Akkoord eerst:** een tag start een Android-build en een publieke release. Tag en push dus pas nadat de gebruiker expliciet akkoord heeft gegeven (zie de intro van §10.2 en §13); een agent tagt nooit uit zichzelf. De environment-goedkeuring (_Review deployments_) is een tweede, technisch afgedwongen akkoord.
+   - **Tagflow:**
+     1. Verhoog `versionName`/`versionCode` (de workflow eist een hogere `versionCode` dan die van de vorige `v*`-tag) in `android/app/build.gradle` en `package.json` (zelfde versie, stap 6) op `development` en merge dat via een PR.
+     2. Is een script in `supabase/` nieuw of gewijzigd sinds de vorige release (bv. `tasks.sql` in 1.6.0), voer het dan **vóór** de merge naar `main` in zijn geheel uit in de SQL Editor van het live project (de gebruiker; een agent raakt het live project nooit). De scripts zijn idempotent en aanvullend, dus de vorige versie blijft gewoon synchroniseren; de nieuwe versie zou zonder het script een deploy-gat hebben (§7.3).
+     3. Merge `development` naar `main`.
+     4. Tag de merge-commit op `main` als `vX.Y.Z` (gelijk aan `package.json`) en push alleen die tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+   - **Wat de workflow doet:** hij draait alleen op een pushed `v*`-tag (nooit op PR's, dus de secrets komen niet in PR-runs) en faalt vroeg als de getagde commit niet op `main` staat of als tag, `package.json` en `versionName` niet gelijk zijn. Daarna `npm ci`, `npm run test`, `npm run build`, `npx cap sync android` en `./gradlew assembleRelease` (Java 21). De keystore wordt tijdelijk in `$RUNNER_TEMP` gedecodeerd en `android/keystore.properties` wordt tijdens de run geschreven; beide worden in een `always()`-stap verwijderd. `apksigner verify` controleert de handtekening, waarna `gh release create vX.Y.Z lijstjes-X.Y.Z.apk --verify-tag --generate-notes` de release publiceert. De APK blijft in `android/app/build/outputs/` en komt nooit onder `public/` of `dist/`.
+   - **Mislukt een run** (bijvoorbeeld een ontbrekend secret): verwijder zo nodig de tag (`git push origin :refs/tags/vX.Y.Z`), herstel de oorzaak en tag opnieuw; bestaat de release al, dan eerst `gh release delete vX.Y.Z --cleanup-tag`.
 
 ### 10.3 PWA-publicatie (GitHub Pages)
 
-De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflows/deploy-pages.yml` bij elke push naar `master` (of handmatig via _workflow_dispatch_).
+De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflows/deploy-pages.yml` bij elke push naar `main` (of handmatig via _workflow_dispatch_). `main` krijgt alleen merges vanuit `development`, dus een deploy is altijd een release. Een handmatige run vanaf een andere branch slaat de workflow zelf over (`if` op de build-job); de environment `github-pages` laat daarnaast alleen deploys vanaf `main` toe.
 
 - **Eenmalig instellen:** repo → _Settings → Pages → Build and deployment → Source: **GitHub Actions**_.
 - **Secrets:** zet `VITE_SUPABASE_URL` en `VITE_SUPABASE_ANON_KEY` als repository-secrets, anders bouwt de PWA zonder Supabase-config en toont de app een melding. De anon-key is publiek van nature (RLS beschermt de data), maar secrets houden de workflow schoon.
@@ -504,7 +651,26 @@ De PWA wordt **automatisch** gedeployed naar GitHub Pages door `.github/workflow
 - **Waarom dit werkt zonder base-aanpassing:** `vite.config.ts` staat op `base: "./"` (nodig voor de Capacitor-WebView), dus assets én de service worker worden **relatief** geladen en werken ook onder een subpad. Verwijs in `index.html` naar publieke bestanden met een **root-absoluut** pad (`/manifest.webmanifest`); Vite zet dat met `base: "./"` om naar een relatief pad.
 - **Supabase (dashboard):** zet `https://sm4rtieqq.github.io/Lijsten/` ook in **Site URL** en **Redirect URLs**, anders komt de bevestigings-/herstelmail niet terug in de PWA.
 - **Volgorde:** de workflow draait eerst `npm ci`, `npm run test` en `npm run build`; een falende test of typecheck blokkeert de deploy.
-- **PR-controles:** `.github/workflows/pr-checks.yml` draait op elke pull request naar `master`: `npm ci`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. Wil je dat een falende check het mergen blokkeert, zet dan in _Settings → Branches_ een regel op `master` met de check **PR-controles / checks** als verplicht; dat is een repo-instelling en staat niet in de code.
+
+### 10.4 CI (GitHub Actions)
+
+Branchflow: `development` is de standaard- en integratiebranch; PR's gaan naar `development`. `main` bevat alleen releases en krijgt alleen merges vanuit `development`.
+
+- **Voor elke push** draai je lokaal: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run format:check`, `npm run build` en `npm run verify:data`.
+- **`ci.yml` (check `checks`):** draait op elke pull request naar `development` of `main`, op elke push naar `development` (zo wordt ook het mergeresultaat gecontroleerd) en handmatig: `npm ci`, `lint`, `typecheck`, `test`, `format:check`, `build` en `verify:data`. Deze workflow gebruikt **geen secrets** (build en verify werken zonder Supabase-config; PR's vanaf forks krijgen geen secrets) en heeft alleen `contents: read`. Een nieuwe push annuleert de lopende run. ESLint (`lint`), Prettier (`format:check`) en `vue-tsc` zijn de statische controles.
+- **Branch protection:** `main` is beschermd met de verplichte check **`checks`** (de job-id in `ci.yml`). Hernoem die job niet zonder de regel in _Settings → Branches_ mee aan te passen; dat is een repo-instelling en staat niet in de code.
+- **`android-debug.yml`:** bouwt een debug-APK (`npm run build`, `npx cap sync android`, `./gradlew assembleDebug`, Java 21) op PR's en pushes naar `development` die `android/**`, `capacitor.config.json` of de workflow zelf raken, en handmatig (`gh workflow run android-debug.yml`). De APK staat 14 dagen als artifact bij de run. De build-stap krijgt `VITE_SUPABASE_URL` en `VITE_SUPABASE_ANON_KEY` uit de repo-secrets **alleen buiten PR's** (expliciete guard op `github.event_name`, want een PR uit dezelfde repo ziet de secrets wel): de APK van `development` of een handmatige run kan inloggen (artifact `lijstjes-debug-apk`), de PR-APK niet (artifact `lijstjes-debug-apk-no-supabase`, toont "niet geconfigureerd"; die naam krijgt ook een run waarvan de secrets ontbreken). De stap-samenvatting meldt of Supabase erin zit. Verder geen secrets en dus geen release-keystore: de ondertekende release komt uit `android-release.yml`. De debug-APK heeft applicationId `com.lijstjes.app.debug` en installeert naast de release-app. Geen verplichte check.
+- **`android-e2e.yml`:** draait de device-tests (`docs/device-tests.md` §2–§6, Android) met Maestro op een emulator: bij een push naar `development` die `src/**`, `android/**`, `capacitor.config.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `public/**`, `.maestro/**` of de workflow raakt, en handmatig (`gh workflow run android-e2e.yml`; `-f reset_mail=true` vraagt ook een echte herstelmail aan). **Nooit op PR's**, want de flow-stap krijgt de secrets van het testaccount. Bouwt de debug-APK zoals `android-debug.yml` (zelfde guard op de Supabase-secrets), zet KVM aan en start `reactivecircus/android-emulator-runner` met API 35 `google_apis` x86_64, profiel `pixel_6`, hardwaretoetsenbord en een AVD-snapshotcache. `.maestro/run.sh` zet een hoge camera-uitsnede en gebarennavigatie aan en draait de flows in `.maestro/` (YAML, één per checklist-onderdeel); elke stap maakt een screenshot (artifact `e2e-screenshots`, één map per sectie; JUnit en logs in `e2e-report`).
+  - **Secrets:** `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` (build en flow-stap) en `E2E_EMAIL`/`E2E_PASSWORD` (alleen de flow-stap) van een **apart testaccount**, nooit een echt account. Ontbreken ze, dan slaat het script de flows die ze nodig hebben over, met een regel in de stap-samenvatting; dat faalt de job niet.
+  - **Echte tokens zonder mail:** het script logt het testaccount in via de API (password grant) en opent daarmee herstel- en bevestigingslinks (`type=recovery`/`signup`). De tokens worden eerst gemaskeerd (`::add-mask::`), gaan alleen via `adb` naar de app (nooit naar Maestro) en het script wist rapport en screenshots als er toch een geheim of het e-mailadres van het testaccount in staat (de log noemt per treffer het bestand en de soort, nooit de waarde). De logcat die Maestro per flow bewaart, gaat nooit mee als artifact: een debug-build van Capacitor logt plugin-resultaten, ook deep-link-URL's met tokens. Geen screenshot met het accountmenu open of een ingevuld e-mailadres: de artifacts van deze publieke repo tonen het adres van het testaccount niet. Na afloop verwijdert het script alle lijsten en takenlijsten `E2E …` van het testaccount via de REST-API.
+  - **Grenzen:** een herstel-link met een nep-token bewijst de routing en de melding bij een mislukte link (de app blijft op het inlogscherm, toont `Deze link is verlopen of al gebruikt…`, zonder ruwe fout); mailaflevering, de mail-app, het keuzemenu met de release-app, iOS en echte hardware blijven voor de handmatige release-pass. Eén run tegelijk over alle branches (één testaccount; een lopende run wordt niet afgebroken). Geen verplichte check; de job heeft een limiet van 30 minuten.
+- **`android-release.yml`:** bouwt en publiceert de ondertekende release-APK als GitHub Release; draait **alleen** op een pushed tag `vX.Y.Z` (geen PR-trigger, want de signing-secrets mogen nooit in een PR-run). De tag moet op `main` staan en gelijk zijn aan `package.json` en `versionName`. Secrets en tagflow: §10.2 stap 8. Alleen deze workflow heeft `contents: write`, alleen op de release-job, die in de environment `android-release` (goedkeuring + environment-secrets) draait.
+- **`supabase-sql.yml`:** voert op PR's die `supabase/**` raken (en handmatig) `schema.sql`, `verification.sql`, `reorder.sql` en `tasks.sql` in die volgorde **twee keer** uit op een lege container met het database-image van Supabase. Dat vangt syntaxfouten, verkeerde verwijzingen en scripts die niet idempotent zijn. Daarna telt hij de policies en functies, en bewijst hij met een negatieve test dat de checks van `tasks` (naam 1–160, beschrijving ≤ 2.000 tekens, `completed_at` en `completed_on` alleen samen, verplichte `todo_list_id`) en `todo_lists` (titel 1–60) foute waarden weigeren en dat een lijst verwijderen zijn taken meeneemt. Als ingelogde gebruiker (`authenticated` met een JWT-claim) bewijst hij dat een taak niet in andermans takenlijst kan, ook niet door te verhuizen. Tot slot zet hij een `tasks`-tabel van vóór LST-0050 terug: met een taak zonder lijst stopt `tasks.sql` met een melding (en laat de taak staan), leeg krijgt de tabel de verplichte kolom. Grenzen: het raakt het echte project niet (geen secrets), dus dashboard-instellingen en bestaande data worden niet gecontroleerd; de scripts voer je nog steeds zelf uit in de SQL Editor. Het kale image mist de kolom `auth.users.email_confirmed_at` (die komt van de Auth-service); de workflow voegt alleen die kolom toe.
+- **`audit.yml`:** draait wekelijks (maandag) en handmatig `npm audit --omit=dev --audit-level=high`. Bewust geen PR-check en niet verplicht: een wijziging in de advisory-database kan een ongewijzigde commit rood maken. Bij rood: beoordeel de melding en los de afhankelijkheid op of leg de keuze voor aan de eigenaar.
+  - **Triage LST-0027 (2026-12-07):** `@capacitor/cli` is bouwgereedschap en staat nu in `devDependencies` (vastgezet op `^8.5.2`, gelijk aan de Capacitor-major van `core`/`android`; een `latest`-tag trok de lock naar cli 9). `npm audit --omit=dev --audit-level=high` is daarmee groen. Lockfile-only bump via `npm audit fix` (geen `--force`, geen `overrides`): cross-spawn (critical) en `tar` naar 7.5.24 opgelost voor wat in-range kan. **Geaccepteerde rest (alleen dev/build, nooit in de app-bundel):** `tar` (high, via `@capacitor/cli`, vereist `^7`; fix pas in tar 8; ook `@capacitor/cli` 9.1.1 (LST-0036) vereist nog `tar@^7`, dus dit blijft geaccepteerd), en `glob`/`minimatch` (moderate, via `@vue/test-utils` → `js-beautify`; fix vereist een breaking `@vue/test-utils`-downgrade). Let bij lock-updates op weggevallen `libc`-velden bij native optionele pakketten.
+- **`actionlint.yml`:** draait op PR's die `.github/workflows/**` raken. Het actionlint-archief staat vast op een versie en wordt met `sha256sum -c` geverifieerd voordat het draait.
+- **Vastgepinde actions:** externe actions staan op een volledige commit-SHA met de versie als commentaar (`# vX.Y.Z`). `.github/dependabot.yml` houdt ze actueel (GitHub Actions, wekelijks) en opent npm-updates (wekelijks, minor/patch gegroepeerd, maximaal 3 open PR's), allemaal naar `development`. Majors van TypeScript en `@capacitor/*` worden genegeerd en bewust met de hand opgewaardeerd (Capacitor 9: LST-0036). Het image in `supabase-sql.yml`, de actionlint-versie en de Maestro-versie in `android-e2e.yml` (versie plus sha256 uit `checksums_sha256.txt` van de release) werk je met de hand bij.
+- **Na een push:** volg de checks met `gh pr checks <n> --watch`; bij rood lees je de fout met `gh run view --log-failed`.
 
 ## 11. Lessons learned (niet opnieuw doen)
 
@@ -528,6 +694,7 @@ Deze fouten zijn in de legacy-code gevonden en inmiddels opgelost. De les is bli
 Een taak is pas afgerond als:
 
 - [ ] Implementatie voldoet aan specificaties hierboven
+- [ ] `npm run lint` schoon (exit 0; onderdrukken alleen met een `-- reden`)
 - [ ] `npm run typecheck` schoon (geen typefouten)
 - [ ] `npm run test` groen — inclusief tests voor de nieuwe of gewijzigde logica
 - [ ] `npm run build` slaagt **zonder typefouten** (`vue-tsc -b` clean)
@@ -535,6 +702,7 @@ Een taak is pas afgerond als:
 - [ ] `npm run dev` draait, functionaliteit handmatig getest (web)
 - [ ] Prettier toegepast op gewijzigde bestanden (`npm run format:check` schoon)
 - [ ] Geen `console.log` in productiecode
+- [ ] Bij een wijziging die de Android-app raakt: de run van `android-e2e.yml` op `development` is groen en de screenshots zijn bekeken (geen telefoon nodig; die komt alleen in de release-pass, `docs/device-tests.md`)
 - [ ] Toegankelijkheid nagekeken waar relevant (focus, aria, ESC, `focus-visible`)
 - [ ] Cross-user isolatie getest (inloggen als user A, uitloggen, inloggen als user B → geen data van A zichtbaar)
 - [ ] Sync-behavior correct (outbox FIFO, retry/backoff, indicator toont juiste status)
@@ -560,6 +728,6 @@ Een taak is pas afgerond als:
 - **NIET** een tweede "je account is bevestigd"-mail beloven; die bestaat niet in de standaard Supabase-templates (de bevestiging gebeurt in de app).
 - **NIET** ruwe foutmeldingen (`TypeError`, stack traces, databasefouten) aan de gebruiker tonen.
 - **NIET** `window.confirm` of een dialog gebruiken om items te verwijderen — dat is de twee-staps knop (§8.6).
-- **NIET** `border-radius: 50%` of `rounded-full` op de item-checkbox; die is vierkant met afgeronde hoeken.
+- **NIET** `border-radius: 50%` of `rounded-pill` op de item-checkbox; die is vierkant met afgeronde hoeken.
 - **NIET** vóór akkoord van de gebruiker Android-builds/exports starten.
 - **NIET** `[x]` zetten voordat de taak aantoonbaar af is.

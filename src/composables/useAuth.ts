@@ -9,6 +9,10 @@ import {
   toAuthErrorMessage,
 } from "../lib/errorMessages";
 import { emailRedirectTo } from "../lib/platform";
+import type { AuthLinkKind } from "../lib/urlParams";
+
+/** Waarom een e-maillink niet werkte: het soort link, of een verbindingsfout. */
+export type DeepLinkProblem = AuthLinkKind | "network";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { EMAIL_REQUIRED, passwordLengthError } from "../lib/validation";
 
@@ -41,6 +45,12 @@ const verificationEmail: Ref<string | null> = ref(null);
  * bevestigd, zodat de app één groene bevestiging kan tonen (AGENTS.md §7.6).
  */
 const justVerified: Ref<boolean> = ref(false);
+
+/**
+ * Soort e-maillink die niet bruikbaar was (verlopen, al gebruikt of kapot), zodat
+ * het inlogscherm dat kan melden (AGENTS.md §8.11). `null` = geen probleem.
+ */
+const deepLinkProblem: Ref<DeepLinkProblem | null> = ref(null);
 
 const NOT_CONFIGURED = "Supabase is nog niet geconfigureerd.";
 
@@ -80,6 +90,14 @@ export function setRecovery(value: boolean): void {
 /** Idem, voor de bevestiging na een e-mailverificatie. */
 export function setJustVerified(value: boolean): void {
   justVerified.value = value;
+}
+
+/** Idem, voor een e-maillink die niet bruikbaar was. */
+export function setDeepLinkProblem(value: DeepLinkProblem | null): void {
+  // Een ingelogde gebruiker ziet het inlogscherm niet: een melding zou blijven
+  // hangen tot een latere uitlog.
+  if (value && user.value) return;
+  deepLinkProblem.value = value;
 }
 
 /** Idem, voor het adres van de verificatiepagina. */
@@ -174,6 +192,7 @@ export function useAuth() {
           );
         }
         user.value = session?.user ?? null;
+        if (session) deepLinkProblem.value = null;
       });
       const {
         data: { session },
@@ -282,6 +301,7 @@ export function useAuth() {
     setRecovery(false);
     setJustVerified(false);
     setVerificationEmail(null);
+    setDeepLinkProblem(null);
   }
 
   // `onMounted` staat bewust NIET in deze composable: buiten een
@@ -296,6 +316,7 @@ export function useAuth() {
     recovery,
     verificationEmail,
     justVerified,
+    deepLinkProblem,
     init,
     signIn,
     register,
@@ -305,6 +326,7 @@ export function useAuth() {
     signOut,
     setRecovery,
     setJustVerified,
+    setDeepLinkProblem,
     setVerificationEmail,
   };
 }

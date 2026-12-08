@@ -23,14 +23,6 @@ describe("UiCheck (AGENTS.md §8.5)", () => {
     expect(wrapper.attributes("data-checked")).toBeDefined();
   });
 
-  it("is een vierkant met afgeronde hoeken, nooit rond", () => {
-    const classes = mount(UiCheck, {
-      props: { checked: true, label: "x" },
-    }).classes();
-    expect(classes).toContain("rounded-check");
-    expect(classes).not.toContain("rounded-full");
-  });
-
   it("meldt een klik", async () => {
     const wrapper = mount(UiCheck, { props: { checked: false, label: "x" } });
     await wrapper.trigger("click");

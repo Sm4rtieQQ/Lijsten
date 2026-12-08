@@ -1,0 +1,85 @@
+# device-tests.md §5 "Taken", deel 1 (LST-0041/0050): een takenlijst maken,
+# taken toevoegen aan vandaag, afvinken en ongedaan maken, verwijderen in twee
+# stappen en een dag verder en terug. Eindigt met de lijst open en drie taken
+# (Een, Twee, Drie); het slepen doet run.sh hierna, daarna tasks-drag.
+appId: com.lijstjes.app.debug
+name: "§5 Taken"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Mijn lijstjes|Mijn taken"
+    timeout: 30000
+- runFlow: common/to-tasks.yaml
+- takeScreenshot: taken-01-overzicht
+- runFlow:
+    file: common/new-todo-list.yaml
+    env:
+      TITLE: ${TASK_LIST}
+- assertVisible: "Niets gepland."
+- takeScreenshot: taken-02-lege-lijst
+
+# Het veld blijft open na Enter: vier taken achter elkaar. Nieuwe taken komen
+# onderaan (Een, Twee, Drie, Weg). "+ Taak toevoegen" staat er twee keer (vandaag
+# en Niet ingepland); de eerste is die van vandaag.
+- tapOn:
+    text: "\\+ Taak toevoegen"
+    index: 0
+- inputText: Een
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Een"
+    timeout: 10000
+- inputText: Twee
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Twee"
+    timeout: 10000
+- inputText: Drie
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Drie"
+    timeout: 10000
+- inputText: Weg
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Weg"
+    timeout: 10000
+- runFlow: common/close-keyboard.yaml
+- assertVisible:
+    text: "Twee"
+    below:
+      text: "Een"
+- assertVisible:
+    text: "Drie"
+    below:
+      text: "Twee"
+- takeScreenshot: taken-03-vier-taken
+
+# Afvinken van de vierde taak (Weg) en weer ongedaan maken.
+- tapOn:
+    text: "Taak afvinken"
+    index: 3
+- assertVisible: "Afvinken ongedaan maken"
+- takeScreenshot: taken-04-afgevinkt
+- tapOn: "Afvinken ongedaan maken"
+- assertNotVisible: "Afvinken ongedaan maken"
+
+# Verwijderen in twee stappen (AGENTS.md §8.6): eerst wapenen, dan bevestigen.
+- tapOn: "Taak verwijderen: Weg"
+- assertVisible: "Bevestigen: taak verwijderen: Weg"
+- takeScreenshot: taken-05-verwijderen-gewapend
+- tapOn: "Bevestigen: taak verwijderen: Weg"
+- assertNotVisible: "Weg"
+- assertVisible: "Een"
+
+# Een dag verder: daar staat niets; terug naar vandaag brengt de taken terug.
+- tapOn: "Volgende dag"
+- assertVisible: "Niets gepland."
+- assertVisible: "Terug naar vandaag"
+- takeScreenshot: taken-06-volgende-dag
+- tapOn: "Terug naar vandaag"
+- extendedWaitUntil:
+    visible: "Drie"
+    timeout: 10000
+- takeScreenshot: taken-07-terug-vandaag

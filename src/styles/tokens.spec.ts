@@ -76,8 +76,10 @@ describe("tokens.css", () => {
     ["--color-accent", "#e66d35"],
     ["--color-accent-dark", "#ce5925"],
     ["--color-accent-soft", "#f9dfd0"],
-    ["--radius-card", "18px"],
-    ["--radius-dialog", "20px"],
+    ["--color-on-accent", "#fff"],
+    ["--radius-md", "12px"],
+    ["--radius-xl", "20px"],
+    ["--text-base", "16px"],
     ["--breakpoint-sm", "521px"],
   ])("%s is %s", (name, value) => {
     expect(token(tokensCss, name)).toBe(value);
@@ -88,6 +90,122 @@ describe("tokens.css", () => {
     expect(tokensCss).toContain("@keyframes fade {");
     expect(tokensCss).toContain("--animate-spin-fast: spin ");
     expect(tokensCss).toContain("@keyframes spin {");
+  });
+});
+
+/** De inhoud van het eerste blok `<selector> {` … `}` (zonder geneste blokken). */
+function block(css: string, selector: string): string {
+  const start = css.indexOf(`${selector} {`);
+  if (start === -1) return "";
+  const end = css.indexOf("}", start);
+  return css.slice(start + selector.length + 2, end);
+}
+
+/** Namen van de custom properties met een prefix in een blok. */
+function names(css: string, prefix: string): string[] {
+  return [...css.matchAll(new RegExp(`(${prefix}[a-z0-9-]+):`, "g"))].map(
+    (match) => match[1] ?? "",
+  );
+}
+
+describe("donker thema (LST-0053)", () => {
+  const lightTheme = block(tokensCss, "@theme");
+  const dark = block(tokensCss, ':root[data-theme="dark"]');
+
+  it("staat in de themalaag, met color-scheme dark", () => {
+    expect(tokensCss).toMatch(
+      /@layer theme\s*\{[^@]*:root\[data-theme="dark"\]/,
+    );
+    expect(dark).toMatch(/color-scheme:\s*dark;/);
+  });
+
+  it("het lichte thema zet color-scheme light (een donker toestel wint niet)", () => {
+    expect(block(tokensCss, ":root")).toMatch(/color-scheme:\s*light;/);
+  });
+
+  it("elk kleurtoken heeft een donkere waarde, en er komt er geen bij", () => {
+    const light = names(lightTheme, "--color-").sort();
+    expect(light.length).toBeGreaterThan(30);
+    expect(names(dark, "--color-").sort()).toEqual(light);
+  });
+
+  it("elke schaduw heeft een donkere waarde", () => {
+    expect(names(dark, "--shadow-").sort()).toEqual(
+      names(lightTheme, "--shadow-").sort(),
+    );
+  });
+
+  it.each([
+    ["--color-paper", "#1b1815"],
+    ["--color-surface", "#25211d"],
+    ["--color-ink", "#f3ece2"],
+    ["--color-muted", "#a69b8e"],
+    ["--color-line", "#3a332c"],
+    ["--color-accent", "#f0804a"],
+    ["--color-accent-soft", "#40271a"],
+    ["--color-on-accent", "#1b1815"],
+  ])("%s is donker %s", (name, value) => {
+    expect(token(dark, name)).toBe(value);
+  });
+
+  it("een kleur in het donkere blok is een waarde, geen verwijzing naar een ander token", () => {
+    expect(dark).not.toMatch(/--color-[a-z0-9-]+:\s*var\(/);
+  });
+});
+
+describe("schaal van radii, lettergroottes en schaduwen", () => {
+  const files = Object.entries(sources).filter(([file]) =>
+    /\.(vue|ts)$/.test(file),
+  );
+
+  it("wist de standaardschalen van Tailwind", () => {
+    expect(tokensCss).toContain("--radius-*: initial;");
+    expect(tokensCss).toContain("--text-*: initial;");
+    expect(tokensCss).toContain("--shadow-*: initial;");
+  });
+
+  it.each([
+    [
+      "radius",
+      "rounded",
+      /(?<![\w-])rounded-([a-z0-9]+)(?![\w-])/g,
+      "--radius-",
+    ],
+    [
+      "schaduw",
+      "shadow",
+      /(?<![\w-])shadow-([a-z0-9]+)(?![\w-])/g,
+      "--shadow-",
+    ],
+    [
+      "lettergrootte",
+      "text",
+      /(?<![\w-])text-(xs|sm|base|lg|xl|\d+xl)(?![\w-])/g,
+      "--text-",
+    ],
+  ])(
+    "gebruikt alleen bestaande %s-tokens",
+    (_kind, _utility, pattern, prefix) => {
+      const missing = files.flatMap(([file, text]) =>
+        [...text.matchAll(pattern)]
+          .map((match) => match[1] ?? "")
+          .filter((name) => token(tokensCss, `${prefix}${name}`) === undefined)
+          .map((name) => `${file}: ${name}`),
+      );
+      expect(missing).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["een losse lettergrootte", /(?<![\w-])text-\[\d+(?:\.\d+)?px\]/],
+    ["een losse radius", /(?<![\w-])rounded(?:-[a-z]+)?-\[[^\]]+\]/],
+    ["een losse schaduw", /(?<![\w-])shadow-\[[^\]]+\]/],
+    ["`rounded-full` i.p.v. `rounded-pill`", /(?<![\w-])rounded-full(?![\w-])/],
+  ])("gebruikt geen %s", (_name, pattern) => {
+    const hits = files
+      .filter(([, text]) => pattern.test(text))
+      .map(([file]) => file);
+    expect(hits).toEqual([]);
   });
 });
 

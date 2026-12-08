@@ -7,33 +7,74 @@ import { flushBeforeSignOut } from "../composables/useSync";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import { useTheme } from "../composables/useTheme";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
+import OverviewCreateLink from "./OverviewCreateLink.vue";
+import OverviewEmpty from "./OverviewEmpty.vue";
 import SyncIndicator from "./SyncIndicator.vue";
+import TodoListsOverview from "./TodoListsOverview.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiInput from "./ui/UiInput.vue";
+import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
+import UiSegmented from "./ui/UiSegmented.vue";
 import type { List } from "../types/app";
+import type { ThemePreference } from "../lib/theme";
 
 const { user, signOut } = useAuth();
 const {
   lists,
+  listsKnown,
   activeListId,
+  activeSection,
+  activeTodoListId,
   setActiveList,
+  setActiveSection,
   createNewList,
   reorderLists,
   deleteList,
 } = useLists();
+
+/** Weergave (LST-0053): per toestel, het menu blijft open na een keuze. */
+const { preference: themePreference, setThemePreference } = useTheme();
+const themeChoice = computed<ThemePreference>({
+  get: () => themePreference.value,
+  set: setThemePreference,
+});
+const themeOptions = [
+  { value: "light", label: "Licht" },
+  { value: "dark", label: "Donker" },
+  { value: "system", label: "Systeem" },
+] as const;
 
 const accountOpen = ref(false);
 const accountRef = ref<HTMLElement | null>(null);
 const accountButtonRef = ref<InstanceType<typeof UiIconButton> | null>(null);
 const newListTitle = ref("");
 const newListOpen = ref(false);
+const newListError = ref<string | null>(null);
+
+// De fout verdwijnt zodra de gebruiker verder typt.
+watch(newListTitle, () => {
+  newListError.value = null;
+});
 const deleteTarget = ref<List | null>(null);
+
+/**
+ * Wisselen tussen Lijstjes en Taken (LST-0041): een knop naast de oranje
+ * streep onder de titel, in de stijl van `< Alle lijstjes`, met de titel van
+ * de andere sectie (`Mijn taken >` / `Mijn lijstjes >`). Het `aria-label`
+ * (`Naar Mijn taken`) bevat de zichtbare tekst en zegt waar hij heen gaat;
+ * het houdt de Maestro-markering `Mijn lijstjes` (de titel) bovendien uniek.
+ */
+const onTasks = computed(() => activeSection.value === "tasks");
+function toggleSection(): void {
+  setActiveSection(onTasks.value ? "lists" : "tasks");
+}
 
 function onDocumentClick(event: MouseEvent): void {
   if (accountRef.value && !accountRef.value.contains(event.target as Node)) {
@@ -48,11 +89,20 @@ function onDocumentKeydown(event: KeyboardEvent): void {
     accountButtonRef.value?.focus();
   }
 }
-/** Android-terugknop (§8.13): het menu. Een open dialoog gaat zelf voor (UiDialog). */
+/**
+ * Android-terugknop (§8.13): het menu, dan Taken → Lijstjes. Een open
+ * dialoog gaat zelf voor (UiDialog); een open lijst of takenlijst handelt
+ * zijn eigen pagina af.
+ */
 function onBack(): boolean {
-  if (activeListId.value) return false; // het overzicht is niet zichtbaar
+  // het overzicht is niet zichtbaar
+  if (activeListId.value || activeTodoListId.value) return false;
   if (accountOpen.value) {
     accountOpen.value = false;
+    return true;
+  }
+  if (activeSection.value === "tasks") {
+    setActiveSection("lists");
     return true;
   }
   return false;
@@ -76,14 +126,20 @@ function toggleAccount(): void {
 
 function openNewListDialog(): void {
   accountOpen.value = false;
+  newListError.value = null;
   newListOpen.value = true;
 }
 
 function onCreateList(): void {
-  const listId = createNewList(newListTitle.value);
+  const result = createNewList(newListTitle.value);
+  if (!result.ok && result.error) {
+    // Een lege of te lange naam: de dialoog blijft open met de melding.
+    newListError.value = result.error;
+    return;
+  }
   newListTitle.value = "";
   newListOpen.value = false;
-  if (listId) setActiveList(listId);
+  if (result.ok) setActiveList(result.id);
 }
 
 function openList(list: List): void {
@@ -139,17 +195,16 @@ async function onLogout(): Promise<void> {
 /** Accountmenu (§8.8): paneel en menu-items. Uitloggen gewapend volgt §8.6. */
 const menu = {
   panel:
-    "absolute top-12 right-0 z-5 grid w-[210px] gap-1 rounded-popover border border-line bg-surface p-3 shadow-popover",
+    "absolute top-12 right-0 z-5 grid w-[232px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
   action:
-    "rounded-lg px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
-  add: "text-[14px] font-bold text-accent",
-  /* Ruimte en een dunne lijn tussen '+ Nieuw lijstje' en het Account-blok. */
+    "rounded-sm px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
+  /* Kopje van een blok; het tweede blok (Account) krijgt een dunne lijn erboven. */
+  heading: "mx-2",
   divider: "mx-2 mt-[10px] border-t border-line pt-[10px]",
-  email:
-    "overflow-hidden px-2 pt-[2px] pb-1 text-[10px] text-ellipsis text-muted",
-  note: "mx-2 mt-1 text-[10px] leading-[1.4] text-accent-dark",
+  email: "overflow-hidden px-2 pt-[2px] pb-1 text-xs text-ellipsis text-muted",
+  note: "mx-2 mt-1 text-xs leading-[1.4] text-accent-dark",
   logout:
-    "text-[10px] text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-white aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-white",
+    "text-xs text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-on-accent aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-on-accent",
 } as const;
 
 // --- Slepen (lijsten herschikken, §8.15): pointer-events + zwevende kopie ---
@@ -182,9 +237,12 @@ const ghostStyle = computed(() =>
 
 <template>
   <section class="animate-fade">
-    <header class="mb-9">
-      <!-- De titel deelt zijn rij alleen met de accountknop; de pill staat in
-           de rij van het kopje eronder, zodat de titel nooit smaller wordt (§7.4). -->
+    <!-- Beide overzichten hebben dezelfde kop en afstand tot de kaarten
+         (LST-0051; `Terug naar vandaag` staat nu in de dagkop van een takenlijst). -->
+    <header class="mb-9" :data-section="activeSection">
+      <!-- De titel deelt zijn rij alleen met de accountknop; de sectieknop en
+           de pill staan in de rij van de streep eronder, zodat een
+           uitklappende pill de titel nooit smaller maakt (§7.4). -->
       <div
         class="flex items-start justify-between gap-4"
         data-testid="title-row"
@@ -193,7 +251,7 @@ const ghostStyle = computed(() =>
         <h1
           class="min-w-0 overflow-hidden pb-[9px] text-ellipsis whitespace-nowrap"
         >
-          Mijn lijstjes
+          {{ onTasks ? "Mijn taken" : "Mijn lijstjes" }}
         </h1>
         <div ref="accountRef" class="relative flex items-center gap-[14px]">
           <UiIconButton
@@ -208,16 +266,18 @@ const ghostStyle = computed(() =>
             </svg>
           </UiIconButton>
           <div id="account-panel" :class="menu.panel" :hidden="!accountOpen">
-            <button
-              :class="[menu.action, menu.add]"
-              type="button"
-              data-testid="new-list"
-              @click="openNewListDialog"
-            >
-              + Nieuw lijstje
-            </button>
+            <div :class="menu.heading">
+              <UiEyebrow>Weergave</UiEyebrow>
+            </div>
+            <UiSegmented
+              v-model="themeChoice"
+              label="Weergave"
+              :options="themeOptions"
+              class="mx-2 mt-[6px] mb-1"
+              data-testid="theme-setting"
+            />
             <div :class="menu.divider">
-              <UiEyebrow size="sm">Account</UiEyebrow>
+              <UiEyebrow>Account</UiEyebrow>
             </div>
             <span :class="menu.email">{{ user?.email }}</span>
             <p
@@ -252,62 +312,102 @@ const ghostStyle = computed(() =>
           </div>
         </div>
       </div>
+      <!-- De oranje streep van de lijstpagina staat waar het kopje
+           OVERZICHT stond, met de sectieknop ernaast; de pill houdt zijn
+           plek rechts (§7.4, LST-0041). De rij is zo hoog als de streep:
+           knop en pill steken er gelijk boven en onder uit. Met `mt-[5px]`
+           staat de streep op dezelfde hoogte als onder de titel van een lijst
+           (het titelveld daar is 5px hoger dan dit h1). -->
       <div
-        class="flex items-center justify-between gap-4"
-        data-testid="eyebrow-row"
+        class="mt-[5px] flex h-[3px] items-center justify-between gap-4"
+        data-testid="rule-row"
       >
-        <UiEyebrow>OVERZICHT</UiEyebrow>
+        <div class="flex min-w-0 items-center gap-3">
+          <UiAccentLine class="flex-none" data-testid="home-rule" />
+          <UiButton
+            variant="text-muted"
+            class="flex-none"
+            data-testid="section-toggle"
+            :aria-label="onTasks ? 'Naar Mijn lijstjes' : 'Naar Mijn taken'"
+            @click="toggleSection"
+          >
+            {{ onTasks ? "Mijn lijstjes" : "Mijn taken" }}
+            <template #trailing>
+              <svg
+                class="w-[21px] stroke-2"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </template>
+          </UiButton>
+        </div>
         <SyncIndicator />
       </div>
     </header>
 
-    <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
-      <ListCard
-        v-for="list in lists"
-        :key="list.id"
-        :list="list"
-        :dragging="list.id === draggingId"
-        :drop-side="list.id === overId ? side : null"
-        @open="openList(list)"
-        @delete="requestDelete(list)"
-        @handle-pointerdown="
-          (event, card) => onHandlePointerDown(list.id, event, card)
-        "
-      />
+    <div v-show="activeSection === 'tasks'" id="section-panel-tasks">
+      <TodoListsOverview />
     </div>
 
-    <!-- Zwevende kopie van de gesleepte kaart (§8.15); geen klikdoel. -->
-    <Teleport to="body">
-      <div
-        v-if="ghost && draggedList"
-        class="pointer-events-none fixed z-60 origin-[24px_50%] scale-[1.03] rotate-[1.5deg] motion-reduce:scale-none motion-reduce:rotate-none"
-        :style="ghostStyle"
-        data-drag-ghost
-        aria-hidden="true"
-        inert
-      >
-        <ListCard :list="draggedList" ghost />
+    <div v-show="activeSection === 'lists'" id="section-panel-lists">
+      <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
+        <ListCard
+          v-for="list in lists"
+          :key="list.id"
+          :list="list"
+          :dragging="list.id === draggingId"
+          :drop-side="list.id === overId ? side : null"
+          @open="openList(list)"
+          @delete="requestDelete(list)"
+          @handle-pointerdown="
+            (event, card) => onHandlePointerDown(list.id, event, card)
+          "
+        />
       </div>
-    </Teleport>
 
-    <div
-      v-if="lists.length === 0"
-      class="rounded-dialog border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
-    >
-      <div
-        class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-full bg-accent-soft text-[29px] text-accent"
+      <!-- Zwevende kopie van de gesleepte kaart (§8.15); geen klikdoel. -->
+      <Teleport to="body">
+        <div
+          v-if="ghost && draggedList"
+          class="pointer-events-none fixed z-60 origin-[24px_50%] scale-[1.03] rotate-[1.5deg] motion-reduce:scale-none motion-reduce:rotate-none"
+          :style="ghostStyle"
+          data-drag-ghost
+          aria-hidden="true"
+          inert
+        >
+          <ListCard :list="draggedList" ghost />
+        </div>
+      </Teleport>
+
+      <!-- Met kaarten staat de koppeling eronder (LST-0052); zonder kaarten is
+           de knop van de lege staat de koppeling, dus geen tweede. -->
+      <!-- Een leeg apparaat vóór de eerste sync weet nog niet of er lijstjes
+           zijn: dan geen lege staat die zich daarna vult (LST-0060). -->
+      <template v-if="lists.length === 0">
+        <OverviewEmpty
+          v-if="listsKnown"
+          title="Nog geen lijstjes"
+          text="Maak je eerste lijstje en houd alles heerlijk overzichtelijk."
+          action="Maak een lijstje"
+          @create="openNewListDialog"
+        />
+        <p
+          v-else
+          class="text-center text-sm text-muted"
+          data-testid="lists-loading"
+        >
+          Lijstjes ophalen…
+        </p>
+      </template>
+      <OverviewCreateLink
+        v-else
+        data-testid="new-list"
+        @click="openNewListDialog"
       >
-        +
-      </div>
-      <h2 class="text-[26px]">Nog geen lijstjes</h2>
-      <p
-        class="mx-auto mt-[10px] mb-[18px] max-w-[300px] leading-[1.55] text-muted"
-      >
-        Maak je eerste lijstje en houd alles heerlijk overzichtelijk.
-      </p>
-      <UiButton variant="text" @click="openNewListDialog">
-        Maak een lijstje
-      </UiButton>
+        + Nieuw lijstje
+      </OverviewCreateLink>
     </div>
 
     <UiDialog v-model:open="newListOpen" closable @submit="onCreateList">
@@ -322,7 +422,11 @@ const ghostStyle = computed(() =>
         autocomplete="off"
         autofocus
         aria-label="Naam van het lijstje"
+        :aria-invalid="newListError ? 'true' : undefined"
       />
+      <p v-if="newListError" class="mt-2 text-sm text-negative" role="alert">
+        {{ newListError }}
+      </p>
       <UiButton type="submit" block class="mt-[25px]">
         Maak lijstje
         <template #trailing>&#8594;</template>

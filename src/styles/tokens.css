@@ -1,8 +1,9 @@
 /*
- * Designtokens: de enige plek met losse kleur-, radius- en schaduwwaarden.
- * Elk token wordt een Tailwind-utility (`bg-paper`, `text-accent`,
- * `rounded-card`, `shadow-dialog`, ...). De waarden zijn exact het uiterlijk
- * van vóór de Tailwind-migratie (GitHub-issues #13–#24).
+ * Designtokens: de enige plek met losse kleur-, radius-, lettergrootte- en
+ * schaduwwaarden. Elk token wordt een Tailwind-utility (`bg-paper`,
+ * `text-accent`, `rounded-md`, `shadow-lg`, `text-sm`, ...). Kleuren zijn exact
+ * het uiterlijk van vóór de Tailwind-migratie (GitHub-issues #13–#24); radii,
+ * lettergroottes en schaduwen zijn een kleinere schaal (LST-0031, AGENTS.md §9).
  */
 @theme {
   /* Geen standaardpalet: alleen deze kleuren bestaan, dus `bg-orange-500`
@@ -28,7 +29,7 @@
   --color-negative-soft: #f6dddd;
   /* Knoppen (GitHub-issue #15): tekst op de accentkleur, de hoverrand van
      de accountknop, de iconen op een item en de uitgeschakelde tekstknop. */
-  --color-white: #fff;
+  --color-on-accent: #fff;
   --color-accent-line: #e7b69d;
   --color-icon: #aa9e91;
   --color-disabled: #c6bdb3;
@@ -63,28 +64,32 @@
   --font-sans: "DM Sans", sans-serif;
   --font-display: "Playfair Display", serif;
 
-  /* Exact de huidige radii; samenvoegen is een latere beslissing. */
-  --radius-check: 5px;
-  --radius-control: 10px;
-  --radius-button: 11px;
-  --radius-icon: 12px;
-  --radius-row: 13px;
-  --radius-popover: 14px;
-  --radius-form: 15px;
-  --radius-card: 18px;
-  --radius-dialog: 20px;
-  --radius-panel: 22px;
+  /* Radii: vier stappen en de pil. Geen standaardschaal van Tailwind. */
+  --radius-*: initial;
+  --radius-sm: 6px; /* vinkje, accentstreepjes, kleine iconknop */
+  --radius-md: 12px; /* knoppen, velden, iconen, itemrij */
+  --radius-lg: 16px; /* kaart, popover, invoerformulier */
+  --radius-xl: 20px; /* dialoog, paneel, lege staat */
   --radius-pill: 999px;
 
-  --shadow-card-hover: 0 11px 25px #51382312;
-  --shadow-dialog: 0 22px 60px #3322143b;
-  --shadow-popover: 0 13px 28px rgba(68, 45, 27, 0.14);
-  --shadow-panel: 0 15px 42px rgba(75, 50, 29, 0.08);
-  --shadow-ghost: 0 14px 30px rgba(52, 46, 42, 0.18);
+  /* Lettergroottes: acht stappen, zonder regelhoogte (die erft van `html`).
+     Een losse `text-[13px]` komt niet meer voor. */
+  --text-*: initial;
+  --text-xs: 12px; /* bijschriften, eyebrows, synchronisatiestatus */
+  --text-sm: 14px; /* knoppen, labels, meta */
+  --text-base: 16px; /* itemtekst, invoer */
+  --text-lg: 20px; /* pijl, kleine titel */
+  --text-xl: 24px; /* kaarttitel, dialoogtitel */
+  --text-2xl: 28px; /* h2, logoletter, middelgrote titel */
+  --text-3xl: 36px; /* h1 op mobiel, grote titel op mobiel */
+  --text-4xl: 40px; /* h1 en titel op desktop */
+
+  /* Schaduwen: drie dieptes plus de focusring. */
+  --shadow-*: initial;
+  --shadow-sm: 0 4px 14px rgba(52, 46, 42, 0.12); /* formulier, indicator */
+  --shadow-md: 0 12px 30px rgba(68, 45, 27, 0.14); /* zwevend: kaart-hover, popover, paneel, sleepkopie, banner */
+  --shadow-lg: 0 22px 60px #3322143b; /* dialoog */
   --shadow-focus: 0 0 0 3px #e66d351a;
-  --shadow-form: 0 5px 13px #5d412109;
-  --shadow-banner: 0 10px 26px rgba(46, 92, 63, 0.16);
-  --shadow-indicator: 0 4px 14px rgba(52, 46, 42, 0.16);
 
   --animate-fade: fade 0.22s ease both;
   --animate-spin-fast: spin 0.7s linear infinite;
@@ -111,6 +116,71 @@
   --breakpoint-sm: 521px;
 
   --spacing-touch: 44px;
+}
+
+/*
+ * Donker thema (LST-0053): `<html data-theme="dark">` (index.html en
+ * `useTheme` zetten het opgeloste thema: Licht, Donker of Systeem). Elk
+ * kleurtoken en elke schaduw krijgt hier een donkere waarde, in de familie van
+ * het Casita-thema van Home Assistant; de utilities lezen de custom properties,
+ * dus componenten wisselen geen klassen. `color-scheme` laat velden,
+ * scrollbalken en de native datumkiezer meedoen. Contrast: WCAG AA voor tekst
+ * en bedieningselementen (docs/plans/LST-0053/PLAN.md §3).
+ */
+@layer theme {
+  :root {
+    color-scheme: light;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-paper: #1b1815;
+    --color-surface: #25211d;
+    --color-ink: #f3ece2;
+    --color-muted: #a69b8e;
+    --color-subtle: #857a6e;
+    --color-line: #3a332c;
+    --color-line-strong: #453d35;
+    --color-focus: #a4603f;
+    --color-accent: #f0804a;
+    /* Hover en ingedrukt: in het donker lichter, niet donkerder. */
+    --color-accent-dark: #f59b6e;
+    --color-accent-soft: #40271a;
+    --color-positive: #8cc7a1;
+    --color-positive-soft: #1f3327;
+    --color-warning: #e9b04e;
+    --color-warning-soft: #3a2f16;
+    --color-warning-dot: #e9b04e;
+    --color-negative: #f2928c;
+    --color-negative-soft: #4a2220;
+    /* Donkere tekst op de accentkleur, zoals Casita (wit haalt geen AA). */
+    --color-on-accent: #1b1815;
+    --color-accent-line: #7a4a33;
+    --color-icon: #958a7e;
+    --color-disabled: #5c544b;
+    --color-line-hover: #7a4a33;
+    --color-line-dashed: #4a4037;
+    --color-scrim: #000000a0;
+    --color-check-line: #7a6f63;
+    --color-row-line: #332d27;
+    --color-row-line-hover: #3d362f;
+    --color-row: rgba(37, 33, 29, 0.6);
+    --color-row-hover: #2b2621;
+    --color-form-line: #3f3730;
+    --color-placeholder: #958a7e;
+    --color-done: #958a7e;
+    --color-empty: #958a7e;
+    --color-field: fieldtext;
+    --color-field-placeholder: #8f877e;
+    --color-success: #8fd1a6;
+    --color-success-soft: #1d3325;
+    --color-success-line: #2f5a3e;
+
+    --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 22px 60px rgba(0, 0, 0, 0.6);
+    --shadow-focus: 0 0 0 3px #f0804a33;
+  }
 }
 
 @theme inline {

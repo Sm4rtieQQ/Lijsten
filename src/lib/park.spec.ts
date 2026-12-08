@@ -155,6 +155,20 @@ const idOf = (e: OutboxEntry): string => {
       return "order";
     case "item.reorder":
       return `order:${e.listId}`;
+    case "task.create":
+    case "task.update":
+      return e.task.id;
+    case "task.delete":
+      return e.taskId;
+    case "task.reorder":
+      return "order:tasks";
+    case "todo_list.create":
+    case "todo_list.update":
+      return e.todoList.id;
+    case "todo_list.delete":
+      return e.todoListId;
+    case "todo_list.reorder":
+      return "order:todo_lists";
     default:
       return e.listId;
   }
@@ -180,6 +194,7 @@ describe("isPermanentError — permanent vs. tijdelijk (#10)", () => {
     ["53300", "te veel verbindingen"],
     ["40001", "serialisatie"],
     ["XX000", "onbekend"],
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- _why is only the %s label of the table row
   ])("%s (%s) is tijdelijk", (code, _why) =>
     expect(isPermanentError(code)).toBe(false),
   );

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shallowMount, type VueWrapper } from "@vue/test-utils";
-import { nextTick, ref } from "vue";
+import { nextTick, ref, type Ref } from "vue";
 
 const {
   auth,
@@ -37,6 +37,11 @@ vi.mock("./composables/useSync", () => ({
   bindSyncUser: mockBindSyncUser,
   flushNow: mockFlushNow,
   syncWithServerIfStale: mockSyncIfStale,
+  // HomeView laadt de Taken-sectie, en daarmee useTasks (LST-0041).
+  onSyncUserChange: vi.fn(),
+  getSyncUser: vi.fn(() => null),
+  registerPuller: vi.fn(),
+  markDirty: vi.fn(),
 }));
 vi.mock("./composables/useDeepLink", () => ({
   useDeepLink: () => ({}),
@@ -67,6 +72,7 @@ beforeEach(() => {
   });
   Object.assign(lists, {
     activeListId: ref(null),
+    activeTodoListId: ref(null),
     hydrate,
     reset,
     refreshData: vi.fn(),
@@ -123,6 +129,54 @@ describe("App — sessiewissel (AGENTS.md §8.13)", () => {
     user.value = null;
     await nextTick();
     expect(reset).toHaveBeenLastCalledWith({ keepStoredData: true });
+  });
+});
+
+describe("App — welk scherm een ingelogde gebruiker ziet (LST-0051)", () => {
+  let wrapper: VueWrapper | undefined;
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    wrapper?.unmount();
+    vi.useRealTimers();
+  });
+
+  /** Ingelogd en voorbij het laadscherm (minimaal 400 ms, §8.7). */
+  async function mountLoggedIn(): Promise<VueWrapper> {
+    wrapper = shallowMount(App);
+    user.value = { id: "a" };
+    await vi.runAllTimersAsync();
+    await nextTick();
+    return wrapper;
+  }
+  /** `v-show` zet `display: none` op de (gestubde) view. */
+  const shown = (w: VueWrapper, name: string) =>
+    !(w.findComponent({ name }).attributes("style") ?? "").includes(
+      "display: none",
+    );
+
+  it("geen open lijst of takenlijst: het overzicht", async () => {
+    const w = await mountLoggedIn();
+    expect(shown(w, "HomeView")).toBe(true);
+    expect(shown(w, "ListDetailView")).toBe(false);
+    expect(shown(w, "TodoListDetailView")).toBe(false);
+  });
+
+  it("een open takenlijst: zijn pagina, niet het overzicht", async () => {
+    const w = await mountLoggedIn();
+    (lists.activeTodoListId as Ref<string | null>).value = "T1";
+    await nextTick();
+    expect(shown(w, "HomeView")).toBe(false);
+    expect(shown(w, "ListDetailView")).toBe(false);
+    expect(shown(w, "TodoListDetailView")).toBe(true);
+  });
+
+  it("een open lijst: de lijstpagina", async () => {
+    const w = await mountLoggedIn();
+    (lists.activeListId as Ref<string | null>).value = "L1";
+    await nextTick();
+    expect(shown(w, "HomeView")).toBe(false);
+    expect(shown(w, "ListDetailView")).toBe(true);
+    expect(shown(w, "TodoListDetailView")).toBe(false);
   });
 });
 
@@ -201,5 +255,19 @@ describe("App — wisselen van app/tabblad (AGENTS.md §7.3/§7.4)", () => {
     setVisibility("visible");
     await vi.advanceTimersByTimeAsync(1000);
     expect(mockSyncIfStale).toHaveBeenCalledOnce();
+  });
+});
+
+describe("App — Weergave (LST-0053)", () => {
+  afterEach(() => {
+    localStorage.removeItem("lijstjes:theme");
+    delete document.documentElement.dataset.theme;
+  });
+
+  it("past bij het starten het onthouden thema van dit toestel toe", () => {
+    localStorage.setItem("lijstjes:theme", "dark");
+    const wrapper = shallowMount(App);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    wrapper.unmount();
   });
 });

@@ -18,10 +18,7 @@ const tones: Record<Tone, string> = {
   muted: "font-semibold text-muted",
 };
 
-const classes = computed(() => [
-  "grid gap-[6px] text-[13px]",
-  tones[props.tone],
-]);
+const classes = computed(() => ["grid gap-[6px] text-sm", tones[props.tone]]);
 </script>
 
 <template>

@@ -1,0 +1,10 @@
+# Voeg in de open lijst één item toe (nieuwe items komen bovenaan).
+appId: com.lijstjes.app.debug
+---
+- tapOn: "Nieuw item toevoegen"
+- inputText: ${ITEM}
+- pressKey: Enter
+- runFlow: close-keyboard.yaml
+- extendedWaitUntil:
+    visible: ${ITEM}
+    timeout: 10000

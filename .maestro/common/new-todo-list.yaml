@@ -1,0 +1,13 @@
+# Maak een takenlijst via het Taken-overzicht; de app opent daarna de lijst.
+appId: com.lijstjes.app.debug
+---
+- runFlow: open-new-todo-list.yaml
+- extendedWaitUntil:
+    visible: "Hoe heet de takenlijst\\?"
+    timeout: 10000
+- inputText: ${TITLE}
+- runFlow: close-keyboard.yaml
+- tapOn: "Maak takenlijst.*"
+- extendedWaitUntil:
+    visible: "Alle taken"
+    timeout: 10000

@@ -42,7 +42,7 @@ describe("UiButton", () => {
     });
     const classes = wrapper.classes();
     expect(classes).toContain("aria-pressed:bg-accent");
-    expect(classes).toContain("aria-pressed:text-white");
+    expect(classes).toContain("aria-pressed:text-on-accent");
   });
 
   it("zet het icoon vóór de tekst en de #trailing-inhoud erachter", () => {
@@ -85,5 +85,24 @@ describe("UiButton", () => {
         .join(" "),
     );
     expect(others).not.toContain(own.join(" "));
+  });
+
+  it("de tekstknop heeft een onzichtbaar klikvlak van 44 px (after:h-touch)", () => {
+    expect(mount(UiButton, { props: { variant: "text" } }).classes()).toContain(
+      "after:h-touch",
+    );
+  });
+
+  it("text-muted heeft een onzichtbaar klikvlak van 44px hoog (§9, LST-0041)", () => {
+    const classes = mount(UiButton, {
+      props: { variant: "text-muted" },
+    }).classes();
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "relative",
+        "after:absolute",
+        "after:-inset-y-1.5",
+      ]),
+    );
   });
 });

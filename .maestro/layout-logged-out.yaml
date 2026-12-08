@@ -1,0 +1,19 @@
+# device-tests.md §4 (Android, uitgelogd): laadscherm, header onder de
+# statusbalk/uitsnede, onderkant boven de gebarenbalk. run.sh zet de
+# schermstand (ORIENT = staand of liggend).
+appId: com.lijstjes.app.debug
+name: "§4 Notch uitgelogd"
+---
+- launchApp:
+    clearState: true
+# Het laadscherm staat er maar even; deze screenshot is best effort.
+- takeScreenshot: notch-uitgelogd-${ORIENT}-01-laadscherm
+# In liggend valt de knop "Inloggen" onder de vouw: wacht op de kop.
+- extendedWaitUntil:
+    visible: "WELKOM BIJ"
+    timeout: 30000
+- takeScreenshot: notch-uitgelogd-${ORIENT}-02-inlogscherm-boven
+- scrollUntilVisible:
+    element: "Registreren"
+    direction: DOWN
+- takeScreenshot: notch-uitgelogd-${ORIENT}-03-inlogscherm-onder
