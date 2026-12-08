@@ -12,8 +12,7 @@ name: "§3 Terugknop ingelogd"
     timeout: 30000
 
 # Geval 1: dialoog open → terug sluit de dialoog, het overzicht blijft.
-- tapOn: "Account en acties"
-- tapOn: ".*Nieuw lijstje"
+- runFlow: common/open-new-list.yaml
 - extendedWaitUntil:
     visible: "Hoe heet het lijstje\\?"
     timeout: 10000

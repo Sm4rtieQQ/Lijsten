@@ -10,6 +10,7 @@ import { useLists } from "../composables/useLists";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
+import OverviewCreateLink from "./OverviewCreateLink.vue";
 import OverviewEmpty from "./OverviewEmpty.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import TodoListsOverview from "./TodoListsOverview.vue";
@@ -40,9 +41,6 @@ const accountButtonRef = ref<InstanceType<typeof UiIconButton> | null>(null);
 const newListTitle = ref("");
 const newListOpen = ref(false);
 const deleteTarget = ref<List | null>(null);
-const todoListsOverview = ref<InstanceType<typeof TodoListsOverview> | null>(
-  null,
-);
 
 /**
  * Wisselen tussen Lijstjes en Taken (LST-0041): een knop naast de oranje
@@ -109,16 +107,6 @@ function openNewListDialog(): void {
   newListOpen.value = true;
 }
 
-/** `+ Nieuw lijstje` volgt de sectie: op Taken een nieuwe takenlijst (LST-0051). */
-function onMenuCreate(): void {
-  if (!onTasks.value) {
-    openNewListDialog();
-    return;
-  }
-  accountOpen.value = false;
-  todoListsOverview.value?.openCreate();
-}
-
 function onCreateList(): void {
   const listId = createNewList(newListTitle.value);
   newListTitle.value = "";
@@ -182,9 +170,7 @@ const menu = {
     "absolute top-12 right-0 z-5 grid w-[210px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
   action:
     "rounded-sm px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
-  add: "text-sm font-bold text-accent",
-  /* Ruimte en een dunne lijn tussen '+ Nieuw lijstje' en het Account-blok. */
-  divider: "mx-2 mt-[10px] border-t border-line pt-[10px]",
+  divider: "mx-2",
   email: "overflow-hidden px-2 pt-[2px] pb-1 text-xs text-ellipsis text-muted",
   note: "mx-2 mt-1 text-xs leading-[1.4] text-accent-dark",
   logout:
@@ -250,14 +236,6 @@ const ghostStyle = computed(() =>
             </svg>
           </UiIconButton>
           <div id="account-panel" :class="menu.panel" :hidden="!accountOpen">
-            <button
-              :class="[menu.action, menu.add]"
-              type="button"
-              data-testid="new-list"
-              @click="onMenuCreate"
-            >
-              {{ onTasks ? "+ Nieuwe takenlijst" : "+ Nieuw lijstje" }}
-            </button>
             <div :class="menu.divider">
               <UiEyebrow>Account</UiEyebrow>
             </div>
@@ -330,7 +308,7 @@ const ghostStyle = computed(() =>
     </header>
 
     <div v-show="activeSection === 'tasks'" id="section-panel-tasks">
-      <TodoListsOverview ref="todoListsOverview" />
+      <TodoListsOverview />
     </div>
 
     <div v-show="activeSection === 'lists'" id="section-panel-lists">
@@ -363,6 +341,8 @@ const ghostStyle = computed(() =>
         </div>
       </Teleport>
 
+      <!-- Met kaarten staat de koppeling eronder (LST-0052); zonder kaarten is
+           de knop van de lege staat de koppeling, dus geen tweede. -->
       <OverviewEmpty
         v-if="lists.length === 0"
         title="Nog geen lijstjes"
@@ -370,6 +350,13 @@ const ghostStyle = computed(() =>
         action="Maak een lijstje"
         @create="openNewListDialog"
       />
+      <OverviewCreateLink
+        v-else
+        data-testid="new-list"
+        @click="openNewListDialog"
+      >
+        + Nieuw lijstje
+      </OverviewCreateLink>
     </div>
 
     <UiDialog v-model:open="newListOpen" closable @submit="onCreateList">

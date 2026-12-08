@@ -8,6 +8,7 @@ import { useTodoLists } from "../composables/useTodoLists";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import type { TodoList } from "../types/app";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
+import OverviewCreateLink from "./OverviewCreateLink.vue";
 import OverviewEmpty from "./OverviewEmpty.vue";
 import TodoListCard from "./TodoListCard.vue";
 import UiButton from "./ui/UiButton.vue";
@@ -46,7 +47,6 @@ const openTasksOf = (id: string): number => openCounts.value.get(id) ?? 0;
 const newOpen = ref(false);
 const newTitle = ref("");
 
-/** Opent de dialoog; ook vanuit het accountmenu (`HomeView`). */
 function openCreate(): void {
   newOpen.value = true;
 }
@@ -130,6 +130,16 @@ const ghostStyle = computed(() =>
         />
       </div>
     </Teleport>
+
+    <!-- Onder de kaarten (LST-0052); zonder kaarten is de knop van de lege
+         staat de koppeling, dus geen tweede. -->
+    <OverviewCreateLink
+      v-if="todoLists.length > 0"
+      data-testid="new-list"
+      @click="openCreate"
+    >
+      + Nieuwe takenlijst
+    </OverviewCreateLink>
 
     <!-- Een leeg apparaat vóór de eerste sync weet nog niet of er lijsten
          zijn: dan geen lege staat die zich daarna vult. -->
