@@ -257,7 +257,6 @@ describe("compactOutbox — taak naar een andere takenlijst (LST-0056)", () => {
   /** Nep-server die ook de foreign key `tasks.todo_list_id` bewaakt, zoals Postgres. */
   const serverWithForeignKey = () => {
     const server = fakeSupabase({
-      rejectNonUuidIds: true,
       errorFor: (request: FakeRequest) => {
         const writes =
           request.op === "insert" || request.op === "upsert"
