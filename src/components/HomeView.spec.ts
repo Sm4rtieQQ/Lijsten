@@ -41,12 +41,7 @@ describe("HomeView (accountmenu, AGENTS.md §8.8)", () => {
       .findAll("#account-panel > *")
       .map((el) => el.text().trim())
       .filter(Boolean);
-    expect(items).toEqual([
-      "+ Nieuw lijstje",
-      "Account",
-      "piet@voorbeeld.nl",
-      "Uitloggen",
-    ]);
+    expect(items).toEqual(["Account", "piet@voorbeeld.nl", "Uitloggen"]);
   });
 
   it("zet aria-expanded op de accountknop (de oranje stijl hangt daaraan)", async () => {
@@ -272,7 +267,7 @@ describe("HomeView — secties Lijstjes en Taken (LST-0041)", () => {
   });
 });
 
-describe("HomeView — '+ Nieuw' volgt de sectie (LST-0051, §8.8)", () => {
+describe("HomeView — de koppeling onder het overzicht (LST-0052, §8.8)", () => {
   const L = useLists();
   let wrapper: VueWrapper | undefined;
   let restore: () => void;
@@ -287,6 +282,8 @@ describe("HomeView — '+ Nieuw' volgt de sectie (LST-0051, §8.8)", () => {
     wrapper = undefined;
     restore();
     L.setActiveSection("lists");
+    L.lists.value = [];
+    TODO.todoLists.value = [];
     AUTH.user.value = null;
     TODO.todoListsKnown.value = false;
   });
@@ -297,27 +294,42 @@ describe("HomeView — '+ Nieuw' volgt de sectie (LST-0051, §8.8)", () => {
       .filter((d) => d.attributes("open") !== undefined);
   }
 
-  it("op Taken: '+ Nieuwe takenlijst' opent de dialoog voor een takenlijst", async () => {
-    L.setActiveSection("tasks");
+  it("het menu heeft geen aanmaakkoppeling meer", async () => {
+    L.lists.value = [createList("Boodschappen")];
     wrapper = mount(HomeView, { attachTo: document.body });
-    await wrapper.get(ACCOUNT_BUTTON).trigger("click");
-    const item = wrapper.get('[data-testid="new-list"]');
+    expect(
+      wrapper.find('#account-panel [data-testid="new-list"]').exists(),
+    ).toBe(false);
+  });
+
+  it("op Taken: '+ Nieuwe takenlijst' staat onder de kaarten en opent de dialoog", async () => {
+    L.setActiveSection("tasks");
+    TODO.todoLists.value = [todoList("L1")];
+    wrapper = mount(HomeView, { attachTo: document.body });
+    const item = wrapper.get('#section-panel-tasks [data-testid="new-list"]');
     expect(item.text()).toBe("+ Nieuwe takenlijst");
+    expect(item.attributes("type")).toBe("button");
     await item.trigger("click");
     await nextTick();
-    expect(wrapper.get("#account-panel").attributes("hidden")).toBeDefined();
     const dialogs = openDialogs();
     expect(dialogs).toHaveLength(1);
     expect(dialogs[0]!.text()).toContain("Hoe heet de takenlijst?");
   });
 
-  it("op Lijstjes blijft het '+ Nieuw lijstje'", async () => {
+  it("op Lijstjes: '+ Nieuw lijstje' staat onder de kaarten en opent de dialoog", async () => {
+    L.lists.value = [createList("Boodschappen")];
     wrapper = mount(HomeView, { attachTo: document.body });
-    await wrapper.get(ACCOUNT_BUTTON).trigger("click");
-    const item = wrapper.get('[data-testid="new-list"]');
+    const item = wrapper.get('#section-panel-lists [data-testid="new-list"]');
     expect(item.text()).toBe("+ Nieuw lijstje");
     await item.trigger("click");
     await nextTick();
     expect(openDialogs()[0]!.text()).toContain("Hoe heet het lijstje?");
+  });
+
+  it("zonder kaarten is alleen de knop van de lege staat er, geen tweede koppeling", () => {
+    wrapper = mount(HomeView, { attachTo: document.body });
+    expect(wrapper.findAll('[data-testid="new-list"]')).toHaveLength(0);
+    expect(wrapper.text()).toContain("Maak een lijstje");
+    expect(wrapper.text()).toContain("Maak een takenlijst");
   });
 });
