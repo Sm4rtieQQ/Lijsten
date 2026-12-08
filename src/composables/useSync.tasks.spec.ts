@@ -47,7 +47,7 @@ import {
   useSync,
 } from "./useSync";
 
-const USER = "user-a";
+const USER = "00000000-0000-4000-8000-0000000000e1";
 // UUIDs: `bindSyncUser` geeft elk ander lokaal id een nieuwe UUID (LST-0054).
 const L1 = "6f1e2d3c-4b5a-4968-8776-655443322110";
 const A = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
@@ -319,7 +319,7 @@ describe("useSync — wisselen van gebruiker en andere tabbladen (LST-0039)", ()
     expect(getSyncUser()).toBe(USER);
     bindSyncUser(null);
     stop();
-    bindSyncUser("user-b");
+    bindSyncUser("00000000-0000-4000-8000-0000000000e2");
 
     expect(seen).toEqual([USER, null]);
   });

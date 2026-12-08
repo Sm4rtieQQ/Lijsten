@@ -157,7 +157,7 @@ describe("migrateLocalIds — takenlijsten en taken", () => {
   });
 
   it("daarna synchroniseert het apparaat weer tegen een server die alleen UUIDs neemt", async () => {
-    const server = fakeSupabase({ rejectNonUuidIds: true });
+    const server = fakeSupabase();
     const mem = memoryStorage();
     seedTaskDevice(mem);
     // Zonder reparatie: geparkeerd, en een nieuwe poging gaat mis op 22P02.
@@ -311,7 +311,7 @@ describe("nieuwe ids zonder randomUUID (insecure context)", () => {
     vi.stubGlobal("crypto", {
       getRandomValues: getRandomValues.bind(globalThis.crypto),
     });
-    const server = fakeSupabase({ rejectNonUuidIds: true });
+    const server = fakeSupabase();
     const mem = memoryStorage();
     const list = todoList(createId());
     saveTaskQueue(
@@ -330,7 +330,7 @@ describe("nieuwe ids zonder randomUUID (insecure context)", () => {
   });
 
   it("de nep-server weigert een niet-UUID-id zoals Postgres (22P02)", async () => {
-    const server = fakeSupabase({ rejectNonUuidIds: true });
+    const server = fakeSupabase();
     const mem = memoryStorage();
     saveTaskQueue(
       USER,
