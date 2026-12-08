@@ -30,7 +30,7 @@ Commander approved (2026-12-08): always generate a UUID v4, and repair devices t
 ## Fix
 
 - `lib/utils.ts`: `createId()` keeps `randomUUID` when present, else builds a v4 UUID from `crypto.getRandomValues` (works in insecure contexts). New `isUuid()`.
-- `lib/idMigration.ts`: `migrateLocalIds(userId, backend)` collects every non-UUID entity id in the lists, tasks and todo-lists caches, both outbox queues and the stored view, maps each to a new UUID, and rewrites every reference (`id`, `listId`, `itemId`, `taskId`, `todoListId` and the id arrays) with that one map. Rewritten queue entries get a fresh attempt state (unparked); other entries, including parked ones with another cause, are untouched. Idempotent; missing or corrupt keys are skipped; all values are computed before any write, and only changed keys are written.
+- `lib/idMigration.ts`: `migrateLocalIds(userId, backend)` collects every non-UUID entity id in the lists, tasks and todo-lists caches, both outbox queues and the stored view, maps each to a new UUID, and rewrites every reference (`id`, `listId`, `itemId`, `taskId`, `todoListId` and the id arrays) with that one map. Rewritten queue entries get a fresh attempt state (unparked); other entries, including parked ones with another cause, are untouched. Idempotent; missing or corrupt keys are skipped; all values are computed before any write, only changed keys are written, and the write is all or nothing (a failing `setItem`, e.g. quota, restores the keys already written, so a rerun never pairs two different maps).
 - `composables/useSync.ts`: `bindSyncUser(userId)` runs the migration first, before any cache or queue is read (best effort: a storage error does not break binding).
 - `lib/testing/fakeSupabase.ts`: opt-in `rejectNonUuidIds` returns `22P02` for a non-UUID `id`/`*_id` on insert/upsert and in `reorder_*` id arrays. Opt-in because older specs use ids like `"L1"`; a later issue can flip the default.
 - `useSync.tasks.spec.ts` uses UUID ids now (it binds a user over real storage, so the migration would rewrite `"A"`/`"L1"`).
@@ -38,4 +38,5 @@ Commander approved (2026-12-08): always generate a UUID v4, and repair devices t
 ## Verification
 
 - `npx vitest run` — all specs pass, including the new ones.
+- `bug-fix-verifier`: PASS (9/10). The new specs fail on the base `createId` and pass on the fix; full suite and typecheck green.
 - Bonus after merge: open the re-served LAN build in headless Chromium and confirm `createId` returns UUIDs there.

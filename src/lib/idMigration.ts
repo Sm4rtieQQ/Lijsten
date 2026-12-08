@@ -13,7 +13,7 @@ import { createId, isUuid } from "./utils";
 /**
  * Eenmalige reparatie van lokale ids (LST-0054).
  *
- * Tot en met 1.6.0 gaf `createId` buiten een secure context (http op het LAN)
+ * Vóór LST-0054 gaf `createId` buiten een secure context (http op het LAN)
  * een id als `1796726846955-qzucqr43`. De server weigert die (`22P02`, alle
  * id-kolommen zijn `uuid`), dus zulke rijen staan alleen lokaal en hun
  * operaties blijven hangen of zijn geparkeerd. Deze functie geeft elk id dat
@@ -24,7 +24,7 @@ import { createId, isUuid } from "./utils";
  * Idempotent: na één keer staat er geen niet-UUID-id meer, dus een tweede
  * keer schrijft niets. Een key die ontbreekt of geen geldige JSON is, wordt
  * overgeslagen. Eerst worden alle nieuwe waarden berekend, daarna pas
- * geschreven, en alleen de keys die echt veranderen.
+ * geschreven (alles of niets), en alleen de keys die echt veranderen.
  */
 
 /** Velden met één entiteit-id (`opId` hoort er bewust niet bij: alleen lokaal). */
@@ -119,9 +119,14 @@ export function migrateLocalIds(
   const view = viewKey(userId);
 
   const stored = new Map<string, Json>();
+  const originals = new Map<string, string>();
   for (const key of [...cacheKeys, ...queueKeys, view]) {
-    const value = parse(backend.getItem(key));
-    if (value !== undefined) stored.set(key, value);
+    const raw = backend.getItem(key);
+    const value = parse(raw);
+    if (value !== undefined && raw !== null) {
+      stored.set(key, value);
+      originals.set(key, raw);
+    }
   }
 
   const map = new Map<string, string>();
@@ -143,6 +148,19 @@ export function migrateLocalIds(
     const raw = JSON.stringify(next);
     if (raw !== JSON.stringify(value)) writes.push([key, raw]);
   }
-  for (const [key, raw] of writes) backend.setItem(key, raw);
+  // Alles of niets: de vertaling is willekeurig, dus een half geschreven
+  // reparatie zou bij de volgende start een andere vertaling krijgen en
+  // cache en wachtrij uit elkaar trekken. Lukt een write niet (bv. vol), dan
+  // gaan de al geschreven keys terug naar hun oude waarde.
+  const done: string[] = [];
+  try {
+    for (const [key, raw] of writes) {
+      backend.setItem(key, raw);
+      done.push(key);
+    }
+  } catch (error) {
+    for (const key of done) backend.setItem(key, originals.get(key)!);
+    throw error;
+  }
   return map.size;
 }

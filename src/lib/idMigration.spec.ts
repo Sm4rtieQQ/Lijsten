@@ -18,6 +18,10 @@ import {
   saveTodoLists,
   saveView,
   queueKey,
+  taskQueueKey,
+  tasksKey,
+  todoListsKey,
+  viewKey,
   type StorageBackend,
 } from "./storage";
 import { flushOutbox } from "./sync";
@@ -258,6 +262,29 @@ describe("migrateLocalIds — veilig", () => {
     expect(() => migrateLocalIds(USER, mem)).not.toThrow();
     expect(isUuid(loadTasks(USER, mem)![0]!.id)).toBe(true);
     expect(mem.getItem(queueKey(USER))).toBe("{kapot");
+  });
+
+  it("alles of niets: mislukt een write (vol), dan blijft alles zoals het was", () => {
+    const mem = memoryStorage();
+    seedTaskDevice(mem);
+    // De caches worden vóór de taakwachtrij geschreven; die faalt.
+    const keys = [todoListsKey, tasksKey, taskQueueKey, viewKey].map((k) =>
+      k(USER),
+    );
+    const before = keys.map((k) => mem.getItem(k));
+    const failing: StorageBackend = {
+      getItem: mem.getItem,
+      removeItem: mem.removeItem,
+      setItem: (key, value) => {
+        if (key === taskQueueKey(USER)) {
+          throw new DOMException("vol", "QuotaExceededError");
+        }
+        mem.setItem(key, value);
+      },
+    };
+
+    expect(() => migrateLocalIds(USER, failing)).toThrow("vol");
+    expect(keys.map((k) => mem.getItem(k))).toEqual(before);
   });
 
   it("laat een geparkeerde entry met een andere oorzaak zoals hij is", () => {
