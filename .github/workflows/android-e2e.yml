@@ -1,6 +1,6 @@
 name: Android e2e (emulator)
 
-# Draait de device-tests (docs/device-tests.md §2–§4) met Maestro op een
+# Draait de device-tests (docs/device-tests.md §2–§6) met Maestro op een
 # Android-emulator en bewaart van elke stap een screenshot (artifact
 # `e2e-screenshots`, één map per checklist-sectie). Draait op elke push naar
 # `development` die de app raakt, en op aanvraag (Actions-tab of

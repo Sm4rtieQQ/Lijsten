@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Draait de device-tests (docs/device-tests.md §2–§4) met Maestro op de
+# Draait de device-tests (docs/device-tests.md §2–§6) met Maestro op de
 # emulator. Aangeroepen door .github/workflows/android-e2e.yml, binnen de
 # emulator-stap (adb is verbonden met precies één emulator).
 #
@@ -461,8 +461,7 @@ if [ "$HAS_LOGIN" = true ]; then
     fi
 
     # Taken (§5): takenlijst maken, taken toevoegen, afvinken, verwijderen en een
-    # dag verder; dan Drie (nr. 2) boven Een (nr. 0) slepen. Weergave (§6):
-    # Donker kiezen, koude start, terug naar Systeem.
+    # dag verder; dan Drie (nr. 2) boven Een (nr. 0) slepen.
     run_flow 05-taken tasks-basic -e "TASK_LIST=$TASK_LIST"
     sleep 3
     if drag_item 2 0 "Sleep taak om te verplaatsen"; then
@@ -471,7 +470,6 @@ if [ "$HAS_LOGIN" = true ]; then
       record "05-taken / taak slepen" "**mislukt** (handvat niet gevonden)"
       FAILED=1
     fi
-    run_flow 06-weergave theme-dark -e "TASK_LIST=$TASK_LIST"
 
     if ! seed_long_list "$LIST_LONG"; then
       record "04-notch / lange lijst klaarzetten" "**mislukt** (API)"
@@ -494,6 +492,11 @@ if [ "$HAS_LOGIN" = true ]; then
     else
       skip "02-deeplink / herstelmail aanvragen" "alleen bij een handmatige run met reset_mail"
     fi
+
+    # Weergave (§6) draait als laatste: de voorkeur Donker blijft op het toestel
+    # staan als de flow halverwege mislukt, en dan lopen er geen flows meer na.
+    # De flow zet zelf terug naar Systeem.
+    run_flow 06-weergave theme-dark -e "TASK_LIST=$TASK_LIST"
   else
     wait "$verified_pid" || true
     record "02-deeplink / bevestigingslink" "**mislukt** (geen sessie)"
