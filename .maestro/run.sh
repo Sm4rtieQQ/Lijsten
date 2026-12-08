@@ -484,6 +484,11 @@ if [ "$HAS_LOGIN" = true ]; then
     run_flow 04-notch layout-logged-in -e ORIENT=liggend -e "LIST=$LIST_LONG"
     rotate 0
 
+    # Weergave (§6) staat na de notch-flows en vóór forgot-open (dat uitlogt): de
+    # voorkeur Donker blijft op het toestel staan als de flow halverwege mislukt,
+    # en daarna loopt geen flow die op licht rekent. De flow zet zelf terug naar Systeem.
+    run_flow 06-weergave theme-dark -e "TASK_LIST=$TASK_LIST"
+
     if [ "${RESET_MAIL:-false}" = "true" ]; then
       run_flow 02-deeplink forgot-open
       # Het adres via adb, niet via Maestro: dan staat het niet in het rapport.
@@ -492,11 +497,6 @@ if [ "$HAS_LOGIN" = true ]; then
     else
       skip "02-deeplink / herstelmail aanvragen" "alleen bij een handmatige run met reset_mail"
     fi
-
-    # Weergave (§6) draait als laatste: de voorkeur Donker blijft op het toestel
-    # staan als de flow halverwege mislukt, en dan lopen er geen flows meer na.
-    # De flow zet zelf terug naar Systeem.
-    run_flow 06-weergave theme-dark -e "TASK_LIST=$TASK_LIST"
   else
     wait "$verified_pid" || true
     record "02-deeplink / bevestigingslink" "**mislukt** (geen sessie)"
