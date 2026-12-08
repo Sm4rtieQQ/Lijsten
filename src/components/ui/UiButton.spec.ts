@@ -99,4 +99,10 @@ describe("UiButton", () => {
     );
     expect(others).not.toContain(own.join(" "));
   });
+
+  it("de tekstknop is minstens 44 px hoog (min-h-touch)", () => {
+    expect(mount(UiButton, { props: { variant: "text" } }).classes()).toContain(
+      "min-h-touch",
+    );
+  });
 });

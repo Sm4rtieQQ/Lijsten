@@ -14,7 +14,7 @@ import UiInput from "./ui/UiInput.vue";
 /**
  * De pagina van één takenlijst (LST-0051), zoals de pagina van een lijst
  * (`ListDetailView`): de naam als titel (hernoemen zoals een lijst), dan
- * `< Alle taken` op de plek van `< Alle lijstjes`, dan de dagweergave en
+ * `< Mijn taken` op de plek van `< Alle lijstjes`, dan de dagweergave en
  * Niet ingepland van deze lijst (`TasksSection`). Geen sectieknop.
  */
 const { activeTodoListId, setActiveTodoList } = useLists();
@@ -106,7 +106,7 @@ onBeforeUnmount(() => {
               <path d="m15 18-6-6 6-6" />
             </svg>
           </template>
-          Alle taken
+          Mijn taken
         </UiButton>
         <SyncIndicator />
       </header>

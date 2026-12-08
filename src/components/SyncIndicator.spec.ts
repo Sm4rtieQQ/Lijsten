@@ -161,4 +161,37 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
       true,
     );
   });
+
+  it("toont het tijdstip als de taken: alleen de tijd vandaag, anders met datum", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 8, 15, 0, 0));
+      const wrapper = await mountPill("synced");
+      holder.refs!.lastSyncedAt.value = new Date(
+        2026,
+        11,
+        8,
+        14,
+        5,
+        9,
+      ).toISOString();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.text()).toContain("14:05");
+      expect(wrapper.text()).not.toContain("14:05:");
+      expect(wrapper.text()).not.toContain("08/12/2026");
+
+      holder.refs!.lastSyncedAt.value = new Date(
+        2026,
+        11,
+        7,
+        9,
+        30,
+        0,
+      ).toISOString();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.text()).toContain("07/12/2026, 09:30");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

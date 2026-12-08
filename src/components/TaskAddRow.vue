@@ -102,7 +102,7 @@ function onBlur(): void {
       ref="openButton"
       variant="text"
       size="sm"
-      class="min-h-touch px-[2px]"
+      class="px-[2px]"
       data-testid="task-add-open"
       aria-expanded="false"
       @click="open = true"

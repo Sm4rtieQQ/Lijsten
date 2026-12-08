@@ -148,3 +148,30 @@ describe("toAuthErrorMessage (auth-laag, AGENTS.md §7.6)", () => {
     );
   });
 });
+
+describe("alle meldingen eindigen op een punt", () => {
+  it("de vaste teksten en de auth-teksten", async () => {
+    const messages = await import("./errorMessages");
+    const validation = await import("./validation");
+    const task = await import("./taskValidation");
+    const all = [
+      ...Object.values(messages),
+      ...Object.values(validation),
+      ...Object.values(task),
+    ].filter((v) => typeof v === "string") as string[];
+    expect(all.length).toBeGreaterThan(10);
+    for (const text of all) expect(text.endsWith(".")).toBe(true);
+    for (const raw of [
+      "invalid login credentials",
+      "user_already_exists",
+      "password is too short",
+      "invalid email",
+      "rate limit",
+      "expired",
+    ]) {
+      expect(messages.toAuthErrorMessage(new Error(raw)).endsWith(".")).toBe(
+        true,
+      );
+    }
+  });
+});

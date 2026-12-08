@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useSync, type SyncStatus } from "../composables/useSync";
+import { formatDateTime, formatTime } from "../lib/taskFormat";
 import UiSpinner from "./ui/UiSpinner.vue";
 
 const { status, lastSyncedAt, queueLength, syncNow } = useSync();
@@ -49,18 +50,29 @@ const actionLabel = computed(() =>
   status.value === "error" ? "Probeer opnieuw" : "Synchroniseer nu",
 );
 
-function fullTimestamp(iso: string | null): string {
-  if (!iso) return "nog niet gesynchroniseerd";
-  return new Date(iso).toLocaleString("nl-NL");
+/**
+ * Het tijdstip van de laatste sync in de vorm van de taken (`08/12/2026,
+ * 14:05`, zonder seconden), of alleen `14:05` als dat vandaag was.
+ */
+function syncTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const now = new Date();
+  const today =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  return today ? formatTime(iso) : formatDateTime(iso);
 }
 
-/** Korte tijd voor naast de pill (datum staat in de tooltip). */
+function fullTimestamp(iso: string | null): string {
+  if (!iso) return "nog niet gesynchroniseerd";
+  return syncTime(iso);
+}
+
+/** Tijd voor naast de pill. */
 function shortTime(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString("nl-NL", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return iso ? syncTime(iso) : "—";
 }
 
 const tooltip = computed(

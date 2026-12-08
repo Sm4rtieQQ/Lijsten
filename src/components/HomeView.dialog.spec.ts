@@ -94,7 +94,7 @@ describe("HomeView — dialogen (AGENTS.md §8.3, §8.13)", () => {
     lists.value = [createList("Boodschappen")];
     wrapper = mount(HomeView, { attachTo: document.body });
     await wrapper
-      .get('button[aria-label="Lijst Boodschappen verwijderen"]')
+      .get('button[aria-label="Lijstje Boodschappen verwijderen"]')
       .trigger("click");
     await nextTick();
     return wrapper;
