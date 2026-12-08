@@ -87,14 +87,14 @@ Lijsten/
 │   ├── App.vue             # View-switching: splash / login / registratie / verificatie / overzicht / detail
 │   ├── main.ts
 │   ├── styles/main.css     # Enige CSS-ingang (main.ts): laagvolgorde, Tailwind, base-laag
-│   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, lettergroottes, schaduwen, animaties, safe-area
+│   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, lettergroottes, schaduwen, animaties, safe-area; plus de donkere waarden (§8.20)
 │   ├── styles/fonts.css    # @font-face van de zelf gehoste fonts (src/assets/fonts/)
 │   ├── env.d.ts            # TypeScript env types
 │   ├── components/
 │   │   ├── AuthCard.vue          # Gedeelde kaart van de auth-schermen
 │   │   ├── PasswordInput.vue     # Wachtwoordveld met oog-toggle
 │   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, prullenbak)
-│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine
+│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
 │   │   ├── LoginView.vue         # Inloggen + knop Registreren
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
@@ -133,6 +133,7 @@ Lijsten/
 │   │   ├── useDragReorder.ts     # Herschikken binnen één container, bovenop useDragMove (§8.15)
 │   │   ├── useDeepLink.ts        # Deep link: bevestiging + herstel (§8.11)
 │   │   ├── useSplash.ts          # Laadscherm-timers: min. 400 ms + 3 s hydrate-vangnet (§8.7)
+│   │   ├── useTheme.ts           # Weergave: voorkeur, live volgen, data-theme, theme-color, systeembalken (§8.20)
 │   │   └── *.spec.ts
 │   ├── pwa/
 │   │   └── register-sw.ts       # Service worker-registratie (PWA, §8.12)
@@ -154,6 +155,7 @@ Lijsten/
 │       ├── sync.ts             # Offline-first sync logica
 │       ├── errorMessages.ts    # Fout -> leesbare NL-tekst (§7.5)
 │       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts)
+│       ├── theme.ts            # Weergave: voorkeur Licht/Donker/Systeem → thema, key, theme-color (§8.20)
 │       └── utils.ts
 ├── dist/               # Build output (Vite) — NIET handmatig bewerken
 └── android/            # Capacitor Android project
@@ -194,7 +196,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.1 Kernprincipes
 
-- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina en sectie, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). Taken (LST-0039) hebben drie **eigen** keys: `lijstjes:tasks:<userId>` (cache), `lijstjes:task-queue:<userId>` (taak-outbox) en `lijstjes:task-sync:<userId>` (sync-meta van de taakwachtrij, alleen diagnose). Takenlijsten (LST-0050) hebben een eigen cache-key, `lijstjes:todo-lists:<userId>`; hun operaties staan in de taakwachtrij (§7.3). Een oudere app-versie leest of schrijft die nooit: in de gedeelde lijstenwachtrij zou hij een onbekend operatietype als verstuurd weggooien, en de gedeelde sync-meta overschrijft hij bij elke flush. `clearUserData` wist ze mee. **Nooit** een globale key zonder userId (enige uitzondering: de auth-diagnoselog zonder persoonsgegevens, hieronder). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
+- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina en sectie, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). Taken (LST-0039) hebben drie **eigen** keys: `lijstjes:tasks:<userId>` (cache), `lijstjes:task-queue:<userId>` (taak-outbox) en `lijstjes:task-sync:<userId>` (sync-meta van de taakwachtrij, alleen diagnose). Takenlijsten (LST-0050) hebben een eigen cache-key, `lijstjes:todo-lists:<userId>`; hun operaties staan in de taakwachtrij (§7.3). Een oudere app-versie leest of schrijft die nooit: in de gedeelde lijstenwachtrij zou hij een onbekend operatietype als verstuurd weggooien, en de gedeelde sync-meta overschrijft hij bij elke flush. `clearUserData` wist ze mee. **Nooit** een globale key zonder userId (twee uitzonderingen: de auth-diagnoselog zonder persoonsgegevens, hieronder, en `lijstjes:theme`, de Weergave van dit toestel (§8.20): het inlogscherm en de eerste paint komen vóór een gebruiker bekend is; uitloggen wist hem niet). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
 - **Server als gedeelde bron, client offline-first.** Wijzigingen gaan eerst naar de lokale cache + een operationele outbox (queue). Sync pusht de outbox naar Supabase in order.
 - **Nooit bulk-wipe naar server.** `syncToSupabase()` in de oude code deed `DELETE` van alle lijsten van de gebruiker en her-insertte alles — dat is de oorzaak van het cross-user datalek. **Deze destructieve bulk-sync wordt niet overgenomen.** Gebruik per-entiteit operaties (create/update/delete) vanuit de outbox.
 - **Defense in depth:** queries filteren **expliciet** op `owner_id = auth.uid()` waar mogelijk, en RLS blijft tweede beveiligingslaag (zoals in `supabase/schema.sql`).
@@ -362,9 +364,10 @@ Regels:
 Het accountmenu (`HomeView.vue`) heeft deze **volgorde**, exact:
 
 1. `+ Nieuw lijstje` (op Taken: `+ Nieuwe takenlijst`, met de dialoog `NIEUWE TAKENLIJST` / `Hoe heet de takenlijst?`, LST-0051)
-2. `Account`
-3. `<email>` van de ingelogde gebruiker
-4. `Uitloggen`
+2. `Weergave` met de keuze `Licht` / `Donker` / `Systeem` (§8.20, LST-0053)
+3. `Account`
+4. `<email>` van de ingelogde gebruiker
+5. `Uitloggen`
 
 - De **accountknop wordt oranje** zodra het menu open is, en wordt **hersteld** naar de normale stijl zodra het menu weer sluit (de stijl hangt aan `aria-expanded="true"`, `UiIconButton`).
 - **In de Android-app wordt de knop niet blauw bij tikken.** Onderdruk de standaard tap-highlight van het platform: `-webkit-tap-highlight-color: transparent` (en `touch-action: manipulation`) voor knoppen. Dat staat voor alle knoppen in de base-laag van `src/styles/main.css`. De focusring blijft zichtbaar via de globale `:focus-visible` daar — dus nooit `outline-none` zonder alternatief.
@@ -405,7 +408,7 @@ De app draait als **Android-app zonder webhost**. Er is dus geen webadres; de **
 Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is **geen** Capacitor-schil voor nodig: het is de webapp + een manifest + een service worker, geïnstalleerd door de browser.
 
 - **Bestanden:** `public/manifest.webmanifest`, `public/sw.js`, `public/icons/*` (192/512 + maskable + `apple-touch-icon` 180) en `public/favicon.svg`. De registratie staat in `src/pwa/register-sw.ts` (niet in dev, niet in de Capacitor-app, faalt stil).
-- **`index.html`** bevat de iOS-meta's: `apple-touch-icon`, `apple-mobile-web-app-capable/status-bar-style/title`, `mobile-web-app-capable`, `theme-color` en `viewport-fit=cover`.
+- **`index.html`** bevat de iOS-meta's: `apple-touch-icon`, `apple-mobile-web-app-capable/status-bar-style/title`, `mobile-web-app-capable`, `theme-color` (volgt het thema, §8.20) en `viewport-fit=cover`, plus het inline themascript (§8.20).
 - **Safari iOS:** installeren via **Delen → Zet op beginscherm**. `display: standalone` uit het manifest (plus de meta-tag) laat de app zonder browserchrome openen.
 - **Veilige zones:** de app-shell in `App.vue` verrekent de safe-area-tokens (`--spacing-safe-*` in `tokens.css`, `env(safe-area-inset-*)`) in zijn padding (notch + home-indicator), voor desktop en via `max-sm:` voor mobiel. Wijzig beide reeksen samen; elementen met `fixed` bovenin gebruiken dezelfde tokens (bv. `top-safe-top`).
 - **Deep links verschillen:** een browser kent `com.lijstjes.app://` niet. Op het web is `emailRedirectTo` daarom de volledige pagina-URL (`window.location.origin` **plus** `window.location.pathname`, zie §8.11), zodat een projectpagina onder `/Lijsten/` klopt. Voor de PWA moet dat **https-adres** in Supabase bij **Redirect URLs** staan (en in Site URL). Dat is dashboard-configuratie, geen code.
@@ -485,11 +488,23 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **Verhuizen** (een andere lijst kiezen) behoudt de datum en plaatst de taak achteraan in de dag of in Niet ingepland van de doellijst (`updateTask`, LST-0050). Uit de getoonde lijst verdwijnt hij meteen.
 - **Velden volgen de stand bij openen:** een wijziging van buiten (sync) overschrijft niet wat de gebruiker typt; alleen de tijden onderaan volgen de taak.
 
+### 8.20 Weergave: licht en donker (LST-0053)
+
+- **Keuze:** in het accountmenu (§8.8) een `UiSegmented` (`role="radiogroup"`, label `Weergave`) met `Licht`, `Donker` en `Systeem`; standaard `Systeem`. Een keuze geldt meteen en het menu blijft open. De gekozen knop heeft `aria-checked="true"`; pijltjes, Home en End kiezen (ARIA-radiopatroon).
+- **Per toestel:** de voorkeur staat in `lijstjes:theme` (`light` / `dark` / `system`), zonder userId (§7.1). Een onbekende of ontbrekende waarde is `system`; zonder werkende opslag geldt de keuze alleen in deze sessie.
+- **Eén attribuut:** `<html data-theme="light|dark">` is altijd het **opgeloste** thema. `Systeem` volgt `prefers-color-scheme` live (`matchMedia`-`change`). De pure regels staan in `src/lib/theme.ts`; `useTheme` (gestart in `App.vue`, `onMounted`) past het toe.
+- **Geen flits:** een klein inline script in `index.html` leest de voorkeur en zet `data-theme` en de `theme-color`-meta vóór de eerste paint, ook op het inlogscherm en het laadscherm. Het herhaalt de key, de media query en de twee papierkleuren van `theme.ts`; `theme.spec.ts` houdt die gelijk en voert het script uit.
+- **Tokens:** `tokens.css` heeft na `@theme` een blok `:root[data-theme="dark"]` in de themalaag dat **elk** kleurtoken en elke schaduw een donkere waarde geeft (familie: het Casita-thema van Home Assistant: achtergrond `#1b1815`, kaart `#25211d`, tekst `#f3ece2`, accent `#f0804a`) en `color-scheme` zet. Componenten wisselen geen klassen. Een nieuw kleurtoken krijgt dus altijd ook een donkere waarde (`tokens.spec.ts`). Tekst op de accentkleur is `text-on-accent`: wit in licht, donker in donker (wit haalt op `#f0804a` geen AA).
+- **Contrast:** het donkere thema haalt WCAG AA voor tekst (4,5) en bediening (3). Het lichte thema is ongewijzigd (zie de PR van LST-0053 voor de cijfers).
+- **Android:** `useTheme` zet de iconen van status- en navigatiebalk met `SystemBars.setStyle` uit `@capacitor/core` (donker thema → lichte iconen), alleen native. Het native opstartscherm volgt de **toestelinstelling** (`drawable-night`, `drawable-port-night-*`, `drawable-land-night-*`), want de keuze van de app is pas bekend als de WebView draait; het laadscherm van de app (`SplashView`) volgt de keuze wel.
+- **PWA:** de `theme-color`-meta volgt het thema (`#f7f1e8` / `#1b1815`); `manifest.webmanifest` blijft licht (een manifest kan niet wisselen).
+
 ## 9. Stijl, conventies & kwaliteit
 
 - **Prettier verplicht.** Bij elke wijziging aan bewerkte bestanden Prettier toepassen (`npm run format` of editor-integratie). Geen ongevormatteerde diffs.
 - **Geen `console.log`** in productiecode (debug alleen tijdelijk, verwijderen voor commit). Dev-only `console.warn` achter `import.meta.env.DEV` is toegestaan en wordt becommentarieerd.
 - **Tailwind CSS v4.** Alle styling staat in utility-klassen in de templates. `src/styles/main.css` is de enige ingang (`main.ts` importeert alleen dat bestand) en legt de laagvolgorde vast: `theme, base, components, utilities`. Een utility wint dus altijd. Importeer nooit CSS zonder laag.
+- **Donker thema** (§8.20): elk kleurtoken heeft ook een waarde in het blok `:root[data-theme="dark"]` van `tokens.css`. Kies in templates nooit een kleur per thema (geen `dark:`-variant); de tokens wisselen.
 - **Alleen tokens.** Kleuren, radii, lettergroottes, schaduwen, animaties en de safe-area-afstanden staan in `src/styles/tokens.css` (`@theme`). Er is **geen standaardpalet en geen standaardschaal**: `bg-orange-500` en andere losse kleuren leveren geen CSS op, en ook `rounded-2xl` of `shadow-xl` bestaan niet. Een nieuwe waarde wordt eerst een token, met een comment waarvoor hij is. Losse afstanden (`mb-[18px]`, `size-[46px]`) zijn toegestaan; losse kleuren, radii, lettergroottes (`text-[13px]`) en schaduwen niet. Een spec in `tokens.spec.ts` bewaakt dat, en dat elke `rounded-*`, `shadow-*` en `text-<maat>` die in de templates staat een token heeft.
 - **De schaal** (LST-0031). Elke waarde in de app is een van deze stappen; kies de dichtstbijzijnde in plaats van een nieuwe toe te voegen.
   - **Radius:** `rounded-sm` 6px (vinkje, accentstreepje, kleine iconknop, menu-item), `rounded-md` 12px (knoppen, velden, iconknop, itemrij), `rounded-lg` 16px (kaart, popover, invoerformulier), `rounded-xl` 20px (dialoog, auth-paneel, lege staat), `rounded-pill` (pil en cirkel; ook voor ronde elementen, geen `rounded-full`).
