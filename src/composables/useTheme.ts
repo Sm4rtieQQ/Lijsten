@@ -86,16 +86,18 @@ function onSystemChange(): void {
   if (preference.value === "system") apply();
 }
 
+function readStored(from: ThemeEnv): string | null {
+  try {
+    return from.storage?.getItem(THEME_STORAGE_KEY) ?? null;
+  } catch {
+    return null; // opslag geblokkeerd: Systeem
+  }
+}
+
 /** Start de weergave; geeft de stopfunctie terug. */
 export function startTheme(next: ThemeEnv = defaultEnv()): () => void {
   env = next;
-  let stored: string | null = null;
-  try {
-    stored = next.storage?.getItem(THEME_STORAGE_KEY) ?? null;
-  } catch {
-    stored = null;
-  }
-  preference.value = parseThemePreference(stored);
+  preference.value = parseThemePreference(readStored(next));
   media = next.matchMedia?.(DARK_QUERY) ?? null;
   media?.addEventListener("change", onSystemChange);
   apply();
