@@ -45,33 +45,6 @@ export function readParams(url: string): Map<string, string> {
   return params;
 }
 
-/**
- * Is dit de herstel-link van Supabase?
- *
- * Met `redirectTo: "com.lijstjes.app://"` komt de mail terug als
- * `com.lijstjes.app://#access_token=…&type=recovery`. De herkenning loopt op de
- * `type`-parameter, niet op het pad: het pad is niet gegarandeerd.
- */
-export function isRecoveryUrl(url: string): boolean {
-  return readParams(url).get("type") === "recovery";
-}
-
-/**
- * Is dit de bevestigings-link van een nieuwe account (`Confirm email`)?
- *
- * Alleen dan mag de app de sessie opzetten en de groene bevestiging tonen.
- * Zonder het onderscheid met `type` zou een bevestigingslink ten onrechte als
- * herstel-link behandeld worden.
- */
-export function isSignupConfirmationUrl(url: string): boolean {
-  const params = readParams(url);
-  const type = params.get("type");
-  const hasTokens = Boolean(
-    params.get("access_token") && params.get("refresh_token"),
-  );
-  return (type === "signup" || type === "email_change") && hasTokens;
-}
-
 /** Soort auth-link; `unknown` = een foutlink van Supabase zonder `type`. */
 export type AuthLinkKind = "recovery" | "signup" | "unknown";
 

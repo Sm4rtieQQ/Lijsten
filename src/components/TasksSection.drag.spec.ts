@@ -37,7 +37,7 @@ vi.mock("../lib/sync", () => ({ TASK_WINDOW_DAYS: 90 }));
 
 import { SUPPRESS_CLICK_MS } from "../composables/useDragMove";
 import TasksSection from "./TasksSection.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 
 const TODAY = "2026-12-07";
 const task = (id: string, patch: Partial<Task> = {}): Task => ({

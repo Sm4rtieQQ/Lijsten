@@ -49,6 +49,16 @@ describe("UiIconButton", () => {
     expect(wrapper.classes()).toContain("aria-expanded:bg-accent");
   });
 
+  it("kan de focus krijgen via focus()", () => {
+    const wrapper = mount(UiIconButton, {
+      props: { label: "Account" },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { focus: () => void }).focus();
+    expect(document.activeElement).toBe(wrapper.element);
+    wrapper.unmount();
+  });
+
   it("reveal: verborgen tot hover of focus, maar altijd zichtbaar op smal en touch", () => {
     const hidden = mount(UiIconButton, {
       props: { label: "x", variant: "ghost", reveal: true },
@@ -66,15 +76,5 @@ describe("UiIconButton", () => {
       props: { label: "x", variant: "ghost" },
     }).classes();
     expect(shown).not.toContain("opacity-0");
-  });
-
-  it("kan de focus krijgen via focus()", () => {
-    const wrapper = mount(UiIconButton, {
-      props: { label: "Account" },
-      attachTo: document.body,
-    });
-    (wrapper.vm as unknown as { focus: () => void }).focus();
-    expect(document.activeElement).toBe(wrapper.element);
-    wrapper.unmount();
   });
 });

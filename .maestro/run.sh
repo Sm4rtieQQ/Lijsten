@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Draait de device-tests (docs/device-tests.md §2–§4) met Maestro op de
+# Draait de device-tests (docs/device-tests.md §2–§6) met Maestro op de
 # emulator. Aangeroepen door .github/workflows/android-e2e.yml, binnen de
 # emulator-stap (adb is verbonden met precies één emulator).
 #
@@ -33,6 +33,8 @@ LIST_MAIN="$RUN_TAG"
 LIST_A="$RUN_TAG A"
 LIST_B="$RUN_TAG B"
 LIST_LONG="$RUN_TAG lang"
+# Takenlijst (tabel todo_lists) voor de flows tasks-basic, tasks-drag, theme-dark.
+TASK_LIST="$RUN_TAG taken"
 
 HAS_SUPABASE=false
 if [ "${SUPABASE_BUILT:-}" = "true" ] && [ -n "${VITE_SUPABASE_URL:-}" ] && [ -n "${VITE_SUPABASE_ANON_KEY:-}" ]; then
@@ -214,9 +216,19 @@ seed_long_list() { # $1 = titel
 # Verwijder lijsten van het testaccount via de REST-API (RLS beperkt dit tot
 # zijn eigen lijsten). $1 = PostgREST-filter op de titel.
 delete_lists() {
+  delete_rows lists "$1"
+}
+
+# Idem voor takenlijsten (tabel todo_lists; hun taken verdwijnen mee).
+# shellcheck disable=SC2329 # aangeroepen via finish() (EXIT-trap)
+delete_todo_lists() {
+  delete_rows todo_lists "$1"
+}
+
+delete_rows() { # $1 = tabel, $2 = PostgREST-filter op de titel
   mint_session || return 1
   curl -sS --fail -o /dev/null -X DELETE \
-    "$VITE_SUPABASE_URL/rest/v1/lists?title=$1" \
+    "$VITE_SUPABASE_URL/rest/v1/$1?title=$2" \
     -H "apikey: $VITE_SUPABASE_ANON_KEY" \
     -H "Authorization: Bearer $ACCESS_TOKEN"
 }
@@ -259,6 +271,60 @@ node_bounds() { # $1 = label, $2 = index
   return 1
 }
 
+# Helderheid (0-255) van de pagina-achtergrond: de pixel 4 px van de linkerrand, op
+# halve hoogte (de marge naast de inhoud). Maestro en de UI-boom geven het thema
+# niet door: aria-checked op de opties staat daar als checkable=false. De
+# screencap blijft in een tijdelijk bestand (het menu toont het e-mailadres) en
+# wordt gewist. De kop is 12 of 16 bytes (breedte, hoogte, formaat[, kleurruimte]).
+# shellcheck disable=SC2329 # alleen bereikbaar via theme_is, dat via check() draait
+bg_luma() {
+  local f w h size hdr off r g b
+  f="$(mktemp)"
+  if ! adb exec-out screencap > "$f"; then
+    rm -f "$f"
+    return 1
+  fi
+  w="$(od -An -tu4 -j0 -N4 "$f" | tr -d ' ')"
+  h="$(od -An -tu4 -j4 -N4 "$f" | tr -d ' ')"
+  size="$(stat -c %s "$f")"
+  hdr=$((size - w * h * 4))
+  off=$((hdr + ((h / 2) * w + 4) * 4))
+  read -r r g b < <(od -An -tu1 -j"$off" -N3 "$f")
+  rm -f "$f"
+  echo $(((r * 299 + g * 587 + b * 114) / 1000))
+}
+
+# Is de pagina donker (papier #1b1815, helderheid ~25) of licht (#f7f1e8, ~241)?
+# shellcheck disable=SC2329 # aangeroepen via check()
+theme_is() { # $1 = dark of light
+  local l
+  sleep 2
+  l="$(bg_luma)" || return 1
+  echo "Achtergrond links op halve hoogte: helderheid $l (verwacht $1)" >&2
+  if [ "$1" = dark ]; then [ "$l" -lt 90 ]; else [ "$l" -gt 170 ]; fi
+}
+
+# Tijdelijke diagnose (LST-0063): wat staat er op het scherm na een flow? Alleen
+# tekst en content-desc uit de UI-boom, e-mailadressen en token-achtige strings
+# gemaskeerd; geen screenshot en geen ruwe dump. Mislukt nooit zelf.
+redact() { sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/<e-mail>/g; s/[A-Za-z0-9_+\/=.-]{32,}/<token>/g'; }
+
+diag_screen() { # $1 = label
+  echo "::group::Diagnose scherm: $1"
+  echo "Voorgrond:"
+  { adb shell dumpsys window | grep -m1 mCurrentFocus; } 2>&1 | redact || true
+  echo "UI-tekst:"
+  if adb shell uiautomator dump /sdcard/e2e-diag.xml > /dev/null 2>&1; then
+    { adb exec-out cat /sdcard/e2e-diag.xml | grep -oE '(text|content-desc)="[^"]+"' | head -60; } 2>&1 | redact || true
+    adb shell rm -f /sdcard/e2e-diag.xml || true
+  else
+    echo "(uiautomator dump mislukt)"
+  fi
+  echo "Logcat (Capacitor/Console, chromium; warn en error):"
+  { adb logcat -d -v brief '*:W' | grep -iE 'capacitor|chromium|console' | tail -n 40; } 2>&1 | redact || true
+  echo "::endgroup::"
+}
+
 # CSS-pixels naar schermpixels.
 px() { echo $(($1 * DENSITY / 160)); }
 
@@ -275,21 +341,22 @@ drag() { # x1 y1 x2 y2
 # hoog) op 1 + 21 + 14 = 36 CSS-px vanaf boven.
 drag_list() { # $1 = titel die versleept wordt, $2 = titel van het doel
   local b from to
-  b="$(node_bounds "Lijst $1 openen" 0)" || return 1
+  b="$(node_bounds "Lijstje $1 openen" 0)" || return 1
   read -r -a from <<< "$b"
-  b="$(node_bounds "Lijst $2 openen" 0)" || return 1
+  b="$(node_bounds "Lijstje $2 openen" 0)" || return 1
   read -r -a to <<< "$b"
   drag $((from[0] + $(px 33))) $((from[1] + $(px 36))) \
     $((from[0] + $(px 33))) $(((to[1] + to[3]) / 2))
 }
 
 # Sleep item-handvat nr. $1 naar de hoogte van handvat nr. $2 (vanaf 0, van
-# boven). In een item is het handvat wel een eigen element.
-drag_item() { # $1 = index die versleept wordt, $2 = index van het doel
-  local b from to
-  b="$(node_bounds "Sleep item om te verplaatsen" "$1")" || return 1
+# boven). In een item is het handvat wel een eigen element. $3 = label van het
+# handvat (standaard dat van een item; een taak heeft een eigen label).
+drag_item() { # $1 = index die versleept wordt, $2 = index van het doel, $3 = label
+  local b from to label="${3:-Sleep item om te verplaatsen}"
+  b="$(node_bounds "$label" "$1")" || return 1
   read -r -a from <<< "$b"
-  b="$(node_bounds "Sleep item om te verplaatsen" "$2")" || return 1
+  b="$(node_bounds "$label" "$2")" || return 1
   read -r -a to <<< "$b"
   drag $(((from[0] + from[2]) / 2)) $(((from[1] + from[3]) / 2)) \
     $(((from[0] + from[2]) / 2)) $(((to[1] + to[3]) / 2))
@@ -307,8 +374,11 @@ finish() {
   local code=$?
   if [ "$HAS_LOGIN" = true ]; then
     delete_lists "like.$(urlencode "$RUN_TAG")*" || echo "::warning::Opruimen van de E2E-lijsten van deze run mislukte."
+    delete_todo_lists "like.$(urlencode "$RUN_TAG")*" || echo "::warning::Opruimen van de E2E-takenlijsten van deze run mislukte."
     delete_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
       echo "::warning::Opruimen van oude E2E-lijsten mislukte."
+    delete_todo_lists "like.$(urlencode 'E2E ')*&created_at=lt.$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" ||
+      echo "::warning::Opruimen van oude E2E-takenlijsten mislukte."
   fi
   local i file tags leaked=false
   for i in "${!SECRETS[@]}"; do
@@ -445,6 +515,17 @@ if [ "$HAS_LOGIN" = true ]; then
       FAILED=1
     fi
 
+    # Taken (§5): takenlijst maken, taken toevoegen, afvinken, verwijderen en een
+    # dag verder; dan Drie (nr. 2) boven Een (nr. 0) slepen.
+    run_flow 05-taken tasks-basic -e "TASK_LIST=$TASK_LIST"
+    sleep 3
+    if drag_item 2 0 "Sleep taak om te verplaatsen"; then
+      run_flow 05-taken tasks-drag -e "TASK_LIST=$TASK_LIST"
+    else
+      record "05-taken / taak slepen" "**mislukt** (handvat niet gevonden)"
+      FAILED=1
+    fi
+
     if ! seed_long_list "$LIST_LONG"; then
       record "04-notch / lange lijst klaarzetten" "**mislukt** (API)"
       FAILED=1
@@ -457,6 +538,18 @@ if [ "$HAS_LOGIN" = true ]; then
     rotate 1
     run_flow 04-notch layout-logged-in -e ORIENT=liggend -e "LIST=$LIST_LONG"
     rotate 0
+
+    # Weergave (§6) staat na de notch-flows en vóór forgot-open (dat uitlogt): de
+    # voorkeur Donker blijft op het toestel staan als de flow halverwege mislukt,
+    # en daarna loopt geen flow die op licht rekent. De flow zet zelf terug naar Systeem.
+    run_flow 06-weergave theme-dark
+    check "06-weergave / pagina is donker na kiezen" theme_is dark
+    run_flow 06-weergave theme-dark-view -e "TASK_LIST=$TASK_LIST"
+    diag_screen "na koude start met Donker"
+    check "06-weergave / pagina is donker na koude start" theme_is dark
+    run_flow 06-weergave theme-dark-reset
+    diag_screen "na terug naar Systeem"
+    check "06-weergave / pagina is weer licht bij Systeem" theme_is light
 
     if [ "${RESET_MAIL:-false}" = "true" ]; then
       run_flow 02-deeplink forgot-open

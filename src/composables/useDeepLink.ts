@@ -150,7 +150,7 @@ function readCurrentLocation(): void {
 }
 
 /** Verwijder de `appUrlOpen`-listener. Aanroepen vanuit `App.vue`. */
-export function disposeDeepLink(): void {
+function disposeDeepLink(): void {
   while (pendingHandles.length > 0) {
     const handle = pendingHandles.pop();
     void handle?.remove();

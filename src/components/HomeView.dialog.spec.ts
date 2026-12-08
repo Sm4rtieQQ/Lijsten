@@ -28,7 +28,7 @@ vi.mock("../composables/useLists", async (importOriginal) => {
 });
 
 import HomeView from "./HomeView.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 import { useAuth } from "../composables/useAuth";
 import { handleBack } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
@@ -118,7 +118,7 @@ describe("HomeView — dialogen (AGENTS.md §8.3, §8.13)", () => {
     lists.value = [createList("Boodschappen")];
     wrapper = mount(HomeView, { attachTo: document.body });
     await wrapper
-      .get('button[aria-label="Lijst Boodschappen verwijderen"]')
+      .get('button[aria-label="Lijstje Boodschappen verwijderen"]')
       .trigger("click");
     await nextTick();
     return wrapper;

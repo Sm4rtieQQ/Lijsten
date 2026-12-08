@@ -39,7 +39,7 @@ vi.mock("../lib/sync", () => ({ TASK_WINDOW_DAYS: 90 }));
 import { NETWORK_ERROR } from "../lib/errorMessages";
 import { handleBack } from "../composables/useBackNavigation";
 import TasksSection from "./TasksSection.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 
 const TODAY = "2026-12-07";
 let counter = 0;

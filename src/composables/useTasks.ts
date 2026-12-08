@@ -70,7 +70,7 @@ export type TaskResult =
   /** `error` is `null` als er niemand ingelogd is of de taak niet bestaat. */
   | { ok: false; error: string | null };
 
-export interface NewTask {
+interface NewTask {
   /** De takenlijst van de taak (verplicht, LST-0050). */
   todoListId: string;
   name: string;

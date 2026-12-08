@@ -19,7 +19,7 @@ vi.mock("../composables/useTodoLists", () => ({
 import { handleBack } from "../composables/useBackNavigation";
 import { formatDateTime } from "../lib/taskFormat";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 
 const CREATED = new Date(2026, 11, 1, 8, 0).toISOString();
 const UPDATED = new Date(2026, 11, 5, 17, 30).toISOString();
@@ -121,7 +121,7 @@ describe("TaskDetailDialog — velden (LST-0042)", () => {
       [name().element, "Naam"],
       [description().element, "Beschrijving"],
       [dateButton().element, "Datum"],
-      [listSelect().element, "Lijst"],
+      [listSelect().element, "Takenlijst"],
     ];
     for (const [field, label] of fields) {
       expect(field.labels).toHaveLength(1);

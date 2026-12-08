@@ -6,7 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import type { TodoList } from "../types/app";
 
 import HomeView from "./HomeView.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 import { useAuth } from "../composables/useAuth";
 import { handleBack } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";

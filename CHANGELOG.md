@@ -13,6 +13,14 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Een nieuw lijstje zonder naam krijgt geen `Nieuw lijstje` meer: de dialoog blijft open met `Geef het lijstje een naam.`, zoals bij een nieuwe takenlijst.
 - Hernoemen volgt voor lijstjes en takenlijsten dezelfde regels (1 tot 24 tekens). Een naam die niet verandert, wordt niet opnieuw verstuurd.
 
+### Taal en vorm
+
+- De terugknop op de pagina van een takenlijst heet nu `Mijn taken` (was `Alle taken`).
+- In het taakdetail heet het veld `Takenlijst` (was `Lijst`).
+- Het tijdstip van de laatste synchronisatie ziet er uit als bij een taak: `08/12/2026, 14:05`, of alleen `14:05` als het vandaag was. Zonder seconden.
+- Tekstknoppen (zoals `Verwijder afgevinkt` en de knop in een leeg overzicht) hebben een tikvlak van minstens 44 px hoog. Ze zien er hetzelfde uit en niets verschuift.
+- Schermlezers horen `Lijstje … openen` en `Lijstje … verwijderen` bij een lijstjeskaart, en `Item verwijderen: …` bij een item.
+
 ## [1.6.0] — 2026-12-07
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)

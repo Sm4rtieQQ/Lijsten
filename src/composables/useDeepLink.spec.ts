@@ -15,13 +15,7 @@ import {
   useDeepLink,
 } from "./useDeepLink";
 import { useAuth } from "./useAuth";
-import {
-  authLinkKind,
-  isRecoveryUrl,
-  isSignupConfirmationUrl,
-  readParams,
-  stripUrlHash,
-} from "../lib/urlParams";
+import { authLinkKind, readParams, stripUrlHash } from "../lib/urlParams";
 
 const AUTH = useAuth();
 
@@ -36,21 +30,6 @@ describe("urlParams — pure URL-parser (AGENTS.md §8.11)", () => {
     expect(params.get("access_token")).toBe("abc");
     expect(params.get("refresh_token")).toBe("def");
     expect(params.get("type")).toBe("signup");
-  });
-
-  it("herkent de herstel-link aan type=recovery", () => {
-    expect(isRecoveryUrl(RECOVERY_URL)).toBe(true);
-    expect(isRecoveryUrl(SIGNUP_URL)).toBe(false);
-  });
-
-  it("herkent de bevestigingslink alleen met type=signup én tokenpaar", () => {
-    expect(isSignupConfirmationUrl(SIGNUP_URL)).toBe(true);
-    // Zonder tokenpaar is het geen bruikbare bevestigingslink.
-    expect(isSignupConfirmationUrl("http://localhost:5173/#type=signup")).toBe(
-      false,
-    );
-    // Een herstel-link mag nooit als bevestiging doorgaan.
-    expect(isSignupConfirmationUrl(RECOVERY_URL)).toBe(false);
   });
 
   it("benoemt het soort auth-link, ook zonder tokenpaar en bij een foutlink", () => {

@@ -3,7 +3,7 @@ import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 
 /**
  * De Lijstjes-teksten staan in `HomeView.dialog.spec.ts` (§8.3); hier de

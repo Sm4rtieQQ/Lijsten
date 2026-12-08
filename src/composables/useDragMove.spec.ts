@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  AUTO_SCROLL_EDGE,
+  AUTO_SCROLL_SPEED,
   SUPPRESS_CLICK_MS,
   targetAtPointInDocument,
   useDragMove,
@@ -123,5 +125,92 @@ describe("useDragMove (LST-0043, §8.15)", () => {
     expect(drag.target.value).toBeNull();
     window.dispatchEvent(pointer("pointerup", 0, 100));
     expect(onDrop).not.toHaveBeenCalled();
+  });
+});
+
+describe("useDragMove — automatisch scrollen aan de schermrand", () => {
+  let frames: FrameRequestCallback[];
+  let scrollBy: ReturnType<typeof vi.fn>;
+  let dispose: (() => void) | undefined;
+
+  /** Eén animatieframe uitvoeren (de stap plant zelf de volgende in). */
+  const runFrame = (): void => {
+    const next = frames.shift();
+    next?.(0);
+  };
+
+  beforeEach(() => {
+    frames = [];
+    scrollBy = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      frames = [];
+    });
+    window.scrollBy = scrollBy as unknown as typeof window.scrollBy;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 700,
+    });
+  });
+
+  afterEach(async () => {
+    dispose?.();
+    vi.unstubAllGlobals();
+    await new Promise((resolve) => setTimeout(resolve, SUPPRESS_CLICK_MS + 10));
+  });
+
+  function dragTo(y: number) {
+    const drag = useDragMove({
+      accepts: () => true,
+      onDrop: vi.fn(),
+      targetAt: () => null,
+    });
+    dispose = drag.dispose;
+    // Starten in het midden, dan naar `y` slepen (pas na 4 px is het een sleep).
+    drag.onHandlePointerDown("d1", pointer("pointerdown", 0, 350), row);
+    window.dispatchEvent(pointer("pointermove", 0, y));
+    return drag;
+  }
+
+  it("scrolt omhoog zolang de vinger binnen de bovenrand staat, ook zonder te bewegen", () => {
+    dragTo(AUTO_SCROLL_EDGE - 10);
+
+    runFrame();
+    runFrame();
+
+    expect(scrollBy).toHaveBeenCalledTimes(2);
+    expect(scrollBy).toHaveBeenCalledWith(0, -AUTO_SCROLL_SPEED);
+  });
+
+  it("scrolt omlaag binnen de onderrand", () => {
+    dragTo(700 - AUTO_SCROLL_EDGE + 10);
+
+    runFrame();
+
+    expect(scrollBy).toHaveBeenCalledWith(0, AUTO_SCROLL_SPEED);
+  });
+
+  it("scrolt niet in het midden van het scherm", () => {
+    dragTo(360);
+
+    runFrame();
+    runFrame();
+
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("stopt na het loslaten of afbreken: geen frame meer, geen scroll", () => {
+    const drag = dragTo(5);
+    runFrame();
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+
+    drag.cancel();
+    runFrame();
+
+    expect(frames).toEqual([]);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
   });
 });

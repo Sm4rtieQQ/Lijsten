@@ -13,8 +13,7 @@ export const TASK_NAME_REQUIRED = "Geef de taak een naam.";
 export const TASK_NAME_TOO_LONG = `De naam mag hooguit ${TASK_NAME_MAX} tekens hebben.`;
 export const TASK_DESCRIPTION_TOO_LONG = `De beschrijving mag hooguit ${TASK_DESCRIPTION_MAX} tekens hebben.`;
 
-export type Normalized<T> =
-  { ok: true; value: T } | { ok: false; error: string };
+type Normalized<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /** Aantal tekens zoals Postgres `char_length` ze telt (code points). */
 function charLength(value: string): number {

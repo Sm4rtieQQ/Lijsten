@@ -9,7 +9,7 @@ name: "§3 Lijst slepen"
 # Loslaten boven een kaart opent hem niet (SUPPRESS_CLICK_MS).
 - assertNotVisible: "Alle lijstjes"
 - assertVisible:
-    text: "Lijst ${LIST_A} openen"
+    text: "Lijstje ${LIST_A} openen"
     above:
-      text: "Lijst ${LIST_B} openen"
+      text: "Lijstje ${LIST_B} openen"
 - takeScreenshot: slepen-01-lijst-verplaatst

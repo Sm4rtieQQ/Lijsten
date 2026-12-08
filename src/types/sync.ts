@@ -13,7 +13,7 @@ import type { ListItem, Task, TodoList } from "./app";
 export type OutboxEntry = ListOutboxEntry | TaskOutboxEntry;
 
 /** Operaties op lijsten en items: de wachtrij `lijstjes:queue:<userId>`. */
-export type ListOutboxEntry =
+type ListOutboxEntry =
   | CreateListOp
   | UpdateListOp
   | DeleteListOp
@@ -32,7 +32,7 @@ export type ListOutboxEntry =
  * gooien. Zo gaat `todo_list.create` altijd vóór de `task.create` van een
  * taak in die lijst (FIFO).
  */
-export type TaskOutboxEntry =
+type TaskOutboxEntry =
   | CreateTaskOp
   | UpdateTaskOp
   | DeleteTaskOp
@@ -70,45 +70,45 @@ interface OutboxEntryBase {
   parkedAt?: string;
 }
 
-export interface CreateListOp extends OutboxEntryBase {
+interface CreateListOp extends OutboxEntryBase {
   type: "list.create";
   listId: string;
   title: string;
 }
 
-export interface UpdateListOp extends OutboxEntryBase {
+interface UpdateListOp extends OutboxEntryBase {
   type: "list.update";
   listId: string;
   title: string;
 }
 
-export interface DeleteListOp extends OutboxEntryBase {
+interface DeleteListOp extends OutboxEntryBase {
   type: "list.delete";
   listId: string;
 }
 
-export interface CreateItemOp extends OutboxEntryBase {
+interface CreateItemOp extends OutboxEntryBase {
   type: "item.create";
   item: ListItem;
 }
 
-export interface UpdateItemOp extends OutboxEntryBase {
+interface UpdateItemOp extends OutboxEntryBase {
   type: "item.update";
   item: ListItem;
 }
 
-export interface DeleteItemOp extends OutboxEntryBase {
+interface DeleteItemOp extends OutboxEntryBase {
   type: "item.delete";
   itemId: string;
   listId: string;
 }
 
-export interface ReorderListsOp extends OutboxEntryBase {
+interface ReorderListsOp extends OutboxEntryBase {
   type: "list.reorder";
   listIds: string[];
 }
 
-export interface ReorderItemsOp extends OutboxEntryBase {
+interface ReorderItemsOp extends OutboxEntryBase {
   type: "item.reorder";
   listId: string;
   itemIds: string[];
@@ -120,12 +120,12 @@ export interface CreateTaskOp extends OutboxEntryBase {
 }
 
 /** Schrijft de hele (bewerkbare) rij: naam, beschrijving, datum, volgorde en afvinken. */
-export interface UpdateTaskOp extends OutboxEntryBase {
+interface UpdateTaskOp extends OutboxEntryBase {
   type: "task.update";
   task: Task;
 }
 
-export interface DeleteTaskOp extends OutboxEntryBase {
+interface DeleteTaskOp extends OutboxEntryBase {
   type: "task.delete";
   taskId: string;
 }
@@ -134,7 +134,7 @@ export interface DeleteTaskOp extends OutboxEntryBase {
  * Zet `position` van precies deze taken op hun index (`reorder_tasks`). Een
  * deel van de taken van één takenlijst (bv. één dag of Niet ingepland).
  */
-export interface ReorderTasksOp extends OutboxEntryBase {
+interface ReorderTasksOp extends OutboxEntryBase {
   type: "task.reorder";
   /** De takenlijst van al deze taken (LST-0050). */
   todoListId: string;
@@ -142,19 +142,19 @@ export interface ReorderTasksOp extends OutboxEntryBase {
 }
 
 /** Maakt een takenlijst aan (LST-0050), met de tijden van het apparaat. */
-export interface CreateTodoListOp extends OutboxEntryBase {
+interface CreateTodoListOp extends OutboxEntryBase {
   type: "todo_list.create";
   todoList: TodoList;
 }
 
 /** Schrijft titel en `updatedAt` van een takenlijst. */
-export interface UpdateTodoListOp extends OutboxEntryBase {
+interface UpdateTodoListOp extends OutboxEntryBase {
   type: "todo_list.update";
   todoList: TodoList;
 }
 
 /** Verwijdert een takenlijst; de server verwijdert zijn taken mee (cascade). */
-export interface DeleteTodoListOp extends OutboxEntryBase {
+interface DeleteTodoListOp extends OutboxEntryBase {
   type: "todo_list.delete";
   todoListId: string;
   /**
@@ -167,7 +167,7 @@ export interface DeleteTodoListOp extends OutboxEntryBase {
 }
 
 /** Zet `position` van de takenlijsten op hun index (`reorder_todo_lists`). */
-export interface ReorderTodoListsOp extends OutboxEntryBase {
+interface ReorderTodoListsOp extends OutboxEntryBase {
   type: "todo_list.reorder";
   todoListIds: string[];
 }
@@ -208,7 +208,7 @@ export function isParked(entry: OutboxEntry): boolean {
   return typeof entry.parkedAt === "string";
 }
 
-export function isOutboxEntry(value: unknown): value is OutboxEntry {
+function isOutboxEntry(value: unknown): value is OutboxEntry {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return (

@@ -10,6 +10,6 @@ name: "§3 Lijst elders verwijderd"
 - extendedWaitUntil:
     visible: "Mijn lijstjes"
     timeout: 30000
-- assertNotVisible: "Lijst ${LIST} openen"
+- assertNotVisible: "Lijstje ${LIST} openen"
 - assertNotVisible: "Alle lijstjes"
 - takeScreenshot: verwijderd-elders-01-terug-op-overzicht

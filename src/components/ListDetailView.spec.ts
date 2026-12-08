@@ -149,12 +149,12 @@ describe("ListDetailView — terugknop en gewapend verwijderen (LST-0060)", () =
     const trash = () => wrapper!.get('button[aria-label*="verwijderen"]');
     await trash().trigger("click");
     expect(trash().attributes("aria-label")).toBe(
-      "Bevestigen: item verwijderen",
+      "Bevestigen: item verwijderen: Melk",
     );
 
     expect(handleBack()).toBe(true);
     await flushPromises();
-    expect(trash().attributes("aria-label")).toBe("Item verwijderen");
+    expect(trash().attributes("aria-label")).toBe("Item verwijderen: Melk");
     expect(activeListId.value).not.toBeNull();
     expect(lists.value[0]?.items).toHaveLength(1);
 

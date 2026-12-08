@@ -68,19 +68,6 @@ describe("UiButton", () => {
     expect(wrapper.find("span").exists()).toBe(false);
   });
 
-  it("text-muted heeft een onzichtbaar klikvlak van 44px hoog (§9, LST-0041)", () => {
-    const classes = mount(UiButton, {
-      props: { variant: "text-muted" },
-    }).classes();
-    expect(classes).toEqual(
-      expect.arrayContaining([
-        "relative",
-        "after:absolute",
-        "after:-inset-y-1.5",
-      ]),
-    );
-  });
-
   const VARIANTS = [
     "primary",
     "secondary",
@@ -98,5 +85,24 @@ describe("UiButton", () => {
         .join(" "),
     );
     expect(others).not.toContain(own.join(" "));
+  });
+
+  it("de tekstknop heeft een onzichtbaar klikvlak van 44 px (after:h-touch)", () => {
+    expect(mount(UiButton, { props: { variant: "text" } }).classes()).toContain(
+      "after:h-touch",
+    );
+  });
+
+  it("text-muted heeft een onzichtbaar klikvlak van 44px hoog (§9, LST-0041)", () => {
+    const classes = mount(UiButton, {
+      props: { variant: "text-muted" },
+    }).classes();
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "relative",
+        "after:absolute",
+        "after:-inset-y-1.5",
+      ]),
+    );
   });
 });

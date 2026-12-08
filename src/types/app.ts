@@ -24,7 +24,7 @@ export interface ListItem {
   createdAt: string;
 }
 
-export function isListItem(value: unknown): value is ListItem {
+function isListItem(value: unknown): value is ListItem {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return (

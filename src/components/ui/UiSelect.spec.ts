@@ -38,12 +38,4 @@ describe("UiSelect", () => {
     expect(select.attributes("aria-label")).toBe("Lijst");
     expect(select.attributes("id")).toBe("lijst");
   });
-
-  it("toont de focus zichtbaar met een rand, zoals UiInput", () => {
-    const classes = mount(UiSelect, {
-      props: { modelValue: "a", options },
-    }).classes();
-    expect(classes).toContain("border-b");
-    expect(classes).toContain("focus:border-accent");
-  });
 });

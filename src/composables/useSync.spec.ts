@@ -393,3 +393,43 @@ describe("useSync — sync-tijdstip bewaren na een flush (issue #7)", () => {
     expect(mockFlushOutbox).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("useSync — onverwachte fout tijdens het versturen (vangnet)", () => {
+  beforeEach(() => {
+    setOnline(true);
+    mockFlushOutbox.mockReset();
+    mockLoadQueue.mockReset();
+    mockLoadSyncMeta.mockReset();
+    mockLoadQueue.mockReturnValue([{ id: "e1" }]);
+    mockLoadSyncMeta.mockReturnValue({ lastSyncedAt: null });
+    bindSyncUser("user-1");
+  });
+
+  afterEach(() => {
+    bindSyncUser(null);
+  });
+
+  it("zet de pill op error met een Nederlandse tekst, en geeft het slot vrij", async () => {
+    mockFlushOutbox.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await expect(flushNow()).resolves.toBe(false);
+    expect(status.value).toBe("error");
+    expect(lastError.value).toBe(NETWORK_ERROR);
+
+    // `flushing` is vrijgegeven: een volgende flush gaat gewoon door.
+    mockFlushOutbox.mockResolvedValue({ ok: true, queue: [], error: null });
+    mockLoadQueue.mockReturnValue([]);
+    await expect(flushNow()).resolves.toBe(true);
+    expect(status.value).toBe("synced");
+  });
+
+  it("plant een nieuwe poging in na de fout", async () => {
+    mockFlushOutbox.mockRejectedValueOnce(new Error("boom"));
+    mockFlushOutbox.mockResolvedValue({ ok: true, queue: [], error: null });
+
+    await flushNow();
+
+    // `backoffMs` is hier 0: de ingeplande retry vuurt direct.
+    await vi.waitFor(() => expect(mockFlushOutbox).toHaveBeenCalledTimes(2));
+  });
+});

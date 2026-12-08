@@ -53,7 +53,7 @@ interface Pending {
   width: number;
 }
 
-export interface DragMoveOptions {
+interface DragMoveOptions {
   /** Mag `fromId` hier landen? Een geweigerd doel telt als geen doel. */
   accepts: (fromId: string, target: DropTarget) => boolean;
   /** Een geslaagde drop op een geaccepteerd doel (één keer per sleep). */

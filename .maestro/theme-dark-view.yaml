@@ -1,0 +1,25 @@
+# device-tests.md §6, deel 2: menu dicht, het overzicht en een takenlijst in het
+# donker, koude start (de keuze is per toestel bewaard en geldt vóór de eerste
+# paint) en het menu weer open voor de controle van run.sh. Geen launchApp aan
+# het begin: het menu staat nog open van deel 1.
+appId: com.lijstjes.app.debug
+name: "§6 Weergave donker bekijken"
+---
+- tapOn: "Account en acties"
+- takeScreenshot: weergave-01-overzicht-donker
+- tapOn: "Takenlijst ${TASK_LIST} openen"
+- extendedWaitUntil:
+    visible: "Alle taken"
+    timeout: 10000
+- takeScreenshot: weergave-02-takenlijst-donker
+- tapOn: "Alle taken"
+- extendedWaitUntil:
+    visible: "Mijn taken"
+    timeout: 10000
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Mijn lijstjes|Mijn taken"
+    timeout: 30000
+- takeScreenshot: weergave-03-koude-start-donker
+- tapOn: "Account en acties"
