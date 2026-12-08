@@ -1,6 +1,6 @@
 # Device-tests — één checklist voor de telefoon
 
-> **Standaard is de emulator-run (LST-0048).** De workflow `android-e2e.yml` draait §2–§4 (de
+> **Standaard is de emulator-run (LST-0048).** De workflow `android-e2e.yml` draait §2–§6 (de
 > Android-delen) met Maestro op een Android-emulator (API 35, notch en gebarennavigatie) bij elke
 > push naar `development` die de app raakt, en op aanvraag. Je installeert tijdens de ontwikkeling
 > niets meer op de telefoon: je bekijkt de screenshots.
@@ -12,7 +12,7 @@
 > ```
 >
 > Het artifact `e2e-screenshots` (14 dagen) heeft één map per sectie: `00-apparaat`,
-> `02-deeplink`, `03-navigatie`, `03-sync-slepen`, `04-notch`. De stap-samenvatting van de run
+> `02-deeplink`, `03-navigatie`, `03-sync-slepen`, `04-notch`, `05-taken`, `06-weergave`. De stap-samenvatting van de run
 > zegt per flow geslaagd, mislukt of overgeslagen (met de reden, bv. ontbrekende secrets
 > `E2E_EMAIL`/`E2E_PASSWORD`). Een echte herstelmail aanvragen gebeurt alleen bij een handmatige
 > run met `-f reset_mail=true`. Wat de emulator niet kan, staat per sectie bij "Handmatig".
@@ -241,6 +241,43 @@ Niet geautomatiseerd (geen iOS in CI): alleen in de handmatige pass bij een rele
 - [ ] Safari-balk komt niet terug en de pagina herlaadt niet bij swipe omlaag
       (`overscroll-behavior`) — _AGENTS.md §8.14_
 
+## 5. Taken (LST-0041, LST-0043, LST-0050)
+
+**Automatisch (map `05-taken`, ingelogd):** een takenlijst maken, vier taken toevoegen aan
+vandaag (Een, Twee, Drie, Weg; nieuwe taken komen onderaan), de vierde afvinken en weer
+ongedaan maken, hem verwijderen in twee stappen (eerst wapenen, dan bevestigen), een dag verder
+(`Niets gepland.`) en `Terug naar vandaag`. Daarna sleept `run.sh` met `adb shell input swipe`
+het handvat van Drie naar Een (de handvatten zitten niet als eigen element in de kaart van
+Maestro; zie de opmerking bij `drag_item`); de flow `tasks-drag` controleert de nieuwe volgorde,
+ook na een koude start. De takenlijst heet `E2E <run> taken` en wordt na de run met de lijsten
+opgeruimd (tabel `todo_lists`, de taken verdwijnen mee). Flows: `tasks-basic`, `tasks-drag`.
+**Handmatig:** slepen naar de pijlen en naar Niet ingepland, het detailvenster van een taak,
+verleden dagen en het gedrag van de zwevende kopie onder een echte vinger.
+
+- [ ] **Taak toevoegen** in vandaag en in Niet ingepland: het veld blijft open na Enter, Esc of
+      terugknop sluit het — _LST-0041_
+- [ ] **Afvinken** en weer ongedaan maken; **verwijderen** vraagt een tweede tik — _AGENTS.md §8.6_
+- [ ] **Taak slepen met de vinger** binnen de dag, naar Niet ingepland en op een pijl (vorige/
+      volgende dag): kopie volgt de vinger, de dagkop blijft staan, de taak komt op de juiste
+      plek — _LST-0043, AGENTS.md §8.15_
+- [ ] **Tik op een taak** opent het detailvenster; de terugknop sluit eerst dat venster — _LST-0042_
+
+## 6. Weergave: donker (LST-0053)
+
+**Automatisch (map `06-weergave`, ingelogd):** Donker kiezen onder `Account en acties` →
+`Weergave` (de emulator staat op licht), het overzicht en een takenlijst in het donker,
+koude start (de keuze blijft staan), en terug naar Systeem. Maestro meet geen kleuren: `run.sh` neemt een screencap, leest de helderheid van de
+pagina-achtergrond (donker bij Donker, ook na een koude start, weer licht bij Systeem) en bewaart
+die opname niet (het menu toont het e-mailadres, dus nooit een screenshot of rapportdump met het
+menu open). De opties zelf staan in de UI-boom als `checkable=false`: `aria-checked` komt daar
+niet doorheen. De kleuren beoordeel je op de screenshots. Flows: `theme-dark`, `theme-dark-view`, `theme-dark-reset`.
+**Handmatig:** echt systeemthema van het toestel (Systeem volgt het mee, ook als je het
+tijdens het gebruik wisselt), en of de statusbalk en navigatiebalk bij donker passen.
+
+- [ ] **Donker:** tekst blijft leesbaar op elk scherm (overzicht, lijst, taken, dialogen) — _LST-0053_
+- [ ] **Systeem** volgt het thema van het toestel, ook na wisselen terwijl de app open staat — _LST-0053_
+- [ ] **Geen witte flits** bij een koude start in donker — _LST-0053_
+
 ## Uitkomst
 
 Datum: …………………… Toestel(len) en Android/iOS-versie: ……………………………………………
@@ -256,6 +293,8 @@ Geteste build: ☐ ondertekende release-APK (release-pass) ☐ CI-APK met Supaba
 | 3. Swipe, pill, slepen                | ☐        | ☐       |           |
 | 4. Notch/home-indicator Android       | ☐        | ☐       |           |
 | 4. Notch/home-indicator iOS-PWA       | ☐        | ☐       |           |
+| 5. Taken (LST-0041/0043/0050)         | ☐        | ☐       |           |
+| 6. Weergave donker (LST-0053)         | ☐        | ☐       |           |
 
 Fouten en vervolgacties: …………………………………………………………………………………………………………
 
