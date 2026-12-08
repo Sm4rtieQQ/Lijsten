@@ -111,6 +111,7 @@ Lijsten/
 │   │   ├── OverviewCard.vue      # Kaart van een overzicht, gedeeld door lijsten en takenlijsten (LST-0051)
 │   │   ├── ListCard.vue          # Lijstkaart (ook als zwevende kopie, §8.15)
 │   │   ├── TodoListCard.vue      # Takenlijstkaart: naam + open taken (LST-0051)
+│   │   ├── OverviewCreateLink.vue # Koppeling onder de kaarten (LST-0052)
 │   │   ├── OverviewEmpty.vue     # Lege staat van een overzicht (LST-0051)
 │   │   ├── ItemRow.vue           # Item-rij (ook als zwevende kopie, §8.15)
 │   │   ├── ConfirmDeleteDialog.vue  # Verwijderen na de titel (§8.3), ook voor een takenlijst
@@ -363,11 +364,12 @@ Regels:
 
 Het accountmenu (`HomeView.vue`) heeft deze **volgorde**, exact:
 
-1. `+ Nieuw lijstje` (op Taken: `+ Nieuwe takenlijst`, met de dialoog `NIEUWE TAKENLIJST` / `Hoe heet de takenlijst?`, LST-0051)
-2. `Weergave` met de keuze `Licht` / `Donker` / `Systeem` (§8.20, LST-0053)
-3. `Account`
-4. `<email>` van de ingelogde gebruiker
-5. `Uitloggen`
+1. `Weergave` met de keuze `Licht` / `Donker` / `Systeem` (§8.20, LST-0053)
+2. `Account`
+3. `<email>` van de ingelogde gebruiker
+4. `Uitloggen`
+
+`+ Nieuw lijstje` en `+ Nieuwe takenlijst` staan **niet meer in het menu** (LST-0052): ze staan onder de laatste kaart van het eigen overzicht (`OverviewCreateLink`, `data-testid="new-list"`, 44 px hoog) en openen dezelfde dialoog als voorheen (`NIEUWE TAKENLIJST` / `Hoe heet de takenlijst?`, LST-0051). Zonder kaarten is de knop van de lege staat (`OverviewEmpty`) de koppeling; er komt dan geen tweede bij.
 
 - De **accountknop wordt oranje** zodra het menu open is, en wordt **hersteld** naar de normale stijl zodra het menu weer sluit (de stijl hangt aan `aria-expanded="true"`, `UiIconButton`).
 - **In de Android-app wordt de knop niet blauw bij tikken.** Onderdruk de standaard tap-highlight van het platform: `-webkit-tap-highlight-color: transparent` (en `touch-action: manipulation`) voor knoppen. Dat staat voor alle knoppen in de base-laag van `src/styles/main.css`. De focusring blijft zichtbaar via de globale `:focus-visible` daar — dus nooit `outline-none` zonder alternatief.
@@ -461,7 +463,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 ### 8.18 Taken-sectie: takenoverzicht, pagina, dag en Niet ingepland (LST-0041, LST-0051)
 
 - **Indeling** (research 05 §3, design check Martin 2026-12-07): de titel volgt de sectie (`Mijn lijstjes` / `Mijn taken`). Onder de titel staat de oranje streep (`UiAccentLine`, dezelfde als op de lijstpagina), met direct ernaast een knop in de stijl van `< Alle lijstjes` (`UiButton` `text-muted`, de chevron erachter) met de titel van de andere sectie: `Mijn taken >` op Lijstjes, `Mijn lijstjes >` op Taken (`aria-label` `Naar Mijn taken` / `Naar Mijn lijstjes`: bevat de zichtbare tekst, en omdat Maestro de hele toegankelijke naam vergelijkt, blijft de markering `Mijn lijstjes` alleen de titel treffen), en rechts de pill. Het is een knop, geen link: hij wisselt state, geen URL. De sectieknop staat alleen op de twee overzichten. Beide overzichten hebben dezelfde kop (`mb-9`).
-- **Takenoverzicht** (`TodoListsOverview`, LST-0051, epic-besluiten 14–16): de takenlijsten als kaarten die er precies zo uitzien als de lijstkaarten. `ListCard` en `TodoListCard` delen `OverviewCard` (handvat, titel met `titleSize`, regeltje, pijl, prullenbak), en beide overzichten delen `OverviewEmpty`. Het regeltje telt de open taken: `3 open taken`, `1 open taak`, `Geen open taken` (alle open taken staan op het apparaat, besluit 7). Nieuw via het menu (`+ Nieuwe takenlijst`) of de lege staat (`Nog geen takenlijsten` / `Maak een takenlijst`), met dezelfde dialoog als Nieuw lijstje (max. 24 tekens, §8.16); een nieuwe takenlijst gaat meteen open. Slepen zoals lijsten (§8.15), verwijderen zoals lijsten (§8.3, met het aantal open taken). Zolang de takenlijsten op dit apparaat niet bekend zijn (`todoListsKnown`) staat er `Takenlijsten ophalen…` in plaats van de lege staat.
+- **Takenoverzicht** (`TodoListsOverview`, LST-0051, epic-besluiten 14–16): de takenlijsten als kaarten die er precies zo uitzien als de lijstkaarten. `ListCard` en `TodoListCard` delen `OverviewCard` (handvat, titel met `titleSize`, regeltje, pijl, prullenbak), en beide overzichten delen `OverviewEmpty`. Het regeltje telt de open taken: `3 open taken`, `1 open taak`, `Geen open taken` (alle open taken staan op het apparaat, besluit 7). Nieuw via de koppeling onder de kaarten (`+ Nieuwe takenlijst`, LST-0052) of de lege staat (`Nog geen takenlijsten` / `Maak een takenlijst`), met dezelfde dialoog als Nieuw lijstje (max. 24 tekens, §8.16); een nieuwe takenlijst gaat meteen open. Slepen zoals lijsten (§8.15), verwijderen zoals lijsten (§8.3, met het aantal open taken). Zolang de takenlijsten op dit apparaat niet bekend zijn (`todoListsKnown`) staat er `Takenlijsten ophalen…` in plaats van de lege staat.
 - **Pagina van een takenlijst** (`TodoListDetailView`, LST-0051), zoals de pagina van een lijst: de naam als titelveld (hernoemen bij `change`, leeg zet de oude naam terug, `Naam van de takenlijst`), dan `< Alle taken` met de pill op de plek van `< Alle lijstjes`, dan `TasksSection` voor die lijst (`key` = id: een andere lijst begint op vandaag). `App.vue` toont hem bij `activeTodoListId` (in `useLists`, naast `activeListId`).
 - **Dag** (`TasksSection`): de dagkop over de volle breedte: `<` en `>` aan de randen, de dag ertussen in twee regels (Martin): de weekdag met hoofdletter (`Maandag`) en daaronder klein `07-12`, met het jaar alleen buiten dit jaar (`07-12-2025`, `formatDayHeader`); de kop heeft als naam `maandag 07-12` (`formatDayLabel`). Onder die rij `Terug naar vandaag` (LST-0051; Martin: tekst zonder pijltje; `UiButton` `text-muted`, `data-testid="day-today"`). Op vandaag is hij `inert`, `aria-hidden` en onzichtbaar, maar houdt hij zijn plek, zodat de taken eronder niet verspringen; de pijlen staan verticaal gecentreerd op de dag (`data-testid="day-row"`). Na `Terug naar vandaag` gaat de focus naar de datum (de knop zelf wordt onbereikbaar). `Terug naar vandaag`, de sectieknop en `< Alle lijstjes`/`< Alle taken` hebben een onzichtbaar klikvlak van 44px hoog. Dan de taken van die dag, `+ Taak toevoegen`, en altijd `NIET INGEPLAND (n)` met een eigen `+ Taak toevoegen`. Een takenlijst opent op vandaag.
 - **Toestand** in `useTaskDay(todoListId)` (niet gedeeld, geen DOM): de getoonde dag, `dayTasks` (`tasksForDay(…, today)` plus een geladen oudere dag), `unassigned`, en het laden van oudere dagen. Na middernacht schuift de getoonde dag mee als hij vandaag was; een andere dag blijft staan. `TasksSection` start de klok van `useToday` (§8.17).

@@ -50,10 +50,8 @@ describe("HomeView — dialogen (AGENTS.md §8.3, §8.13)", () => {
   });
 
   async function openNewList(): Promise<VueWrapper> {
+    lists.value = [createList("Boodschappen")];
     wrapper = mount(HomeView, { attachTo: document.body });
-    await wrapper
-      .get('button[aria-label="Account en acties"]')
-      .trigger("click");
     await wrapper.get('[data-testid="new-list"]').trigger("click");
     await nextTick();
     await nextTick();

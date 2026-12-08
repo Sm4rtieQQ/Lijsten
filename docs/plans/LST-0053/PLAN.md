@@ -2,6 +2,11 @@
 
 Lean plan (handoff flow "short plan, then implement"). Sources: the issue's Done-when, Martin's words ("Build a dark mode similar to the home assistant. Dark/light/system toggleable in the menu tray."), the commander's handoff, the Casita HA theme (`home-assistant/config/themes/casita.yaml`, dark mode, read only) and AGENTS.md §7.1, §8.7, §8.8, §8.12, §9.
 
+## Added after the plan
+
+- LST-0052 moved `+ Nieuw lijstje` / `+ Nieuwe takenlijst` out of the menu (merged in). The menu is now `Weergave`, then `Account`; where this plan says the block sits between the create action and Account, read "first, above Account".
+- Martin approved the look and the design points of §5 (2026-12-08, d31). Dark mode ships in 1.6.0.
+
 ## 1. Approach
 
 - **Tokens stay the single source.** `tokens.css` keeps the light values in `@theme` (Tailwind emits them as `:root` custom properties in the `theme` layer). A second block, `:root[data-theme="dark"]` in the `theme` layer, overrides every colour token (and the shadows) with its dark value and sets `color-scheme: dark` (so `fieldtext`, scrollbars and native pickers follow). Utilities read `var(--color-…)`, so no component changes colour classes.
