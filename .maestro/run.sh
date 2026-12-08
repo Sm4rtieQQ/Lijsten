@@ -271,27 +271,36 @@ node_bounds() { # $1 = label, $2 = index
   return 1
 }
 
-# Staat de optie met dit label (Licht, Donker, Systeem) van het thema aangevinkt
-# (aria-checked)? De dump blijft in deze shell: het menu toont het e-mailadres
-# van het testaccount. De log krijgt alleen de attributen van de drie opties.
+# Helderheid (0-255) van de pagina-achtergrond: de pixel 4 px van de linkerrand, op
+# halve hoogte (de marge naast de inhoud). Maestro en de UI-boom geven het thema
+# niet door: aria-checked op de opties staat daar als checkable=false. De
+# screencap blijft in een tijdelijk bestand (het menu toont het e-mailadres) en
+# wordt gewist. De kop is 12 of 16 bytes (breedte, hoogte, formaat[, kleurruimte]).
+bg_luma() {
+  local f w h size hdr off r g b
+  f="$(mktemp)"
+  if ! adb exec-out screencap > "$f"; then
+    rm -f "$f"
+    return 1
+  fi
+  w="$(od -An -tu4 -j0 -N4 "$f" | tr -d ' ')"
+  h="$(od -An -tu4 -j4 -N4 "$f" | tr -d ' ')"
+  size="$(stat -c %s "$f")"
+  hdr=$((size - w * h * 4))
+  off=$((hdr + ((h / 2) * w + 4) * 4))
+  read -r r g b < <(od -An -tu1 -j"$off" -N3 "$f")
+  rm -f "$f"
+  echo $(((r * 299 + g * 587 + b * 114) / 1000))
+}
+
+# Is de pagina donker (papier #1b1815, helderheid ~25) of licht (#f7f1e8, ~241)?
 # shellcheck disable=SC2329 # aangeroepen via check()
-radio_checked() { # $1 = label
-  local _ xml
-  for _ in 1 2 3; do
-    if adb shell uiautomator dump /sdcard/e2e-boom.xml > /dev/null 2>&1; then
-      xml="$(adb exec-out cat /sdcard/e2e-boom.xml)"
-      adb shell rm -f /sdcard/e2e-boom.xml
-      if grep -qE "text=\"$1\"" <<< "$xml"; then
-        grep -oE "text=\"(Licht|Donker|Systeem)\"[^>]*" <<< "$xml" |
-          sed -E 's/^text="([^"]*)".* (checkable="[a-z]*") (checked="[a-z]*").*/radio \1: \2 \3/' >&2
-        grep -qE "text=\"$1\"[^>]*checked=\"true\"" <<< "$xml"
-        return
-      fi
-    fi
-    sleep 2
-  done
-  echo "::warning::Optie \"$1\" niet gevonden in de UI-boom." >&2
-  return 1
+theme_is() { # $1 = dark of light
+  local l
+  sleep 2
+  l="$(bg_luma)" || return 1
+  echo "Achtergrond links op halve hoogte: helderheid $l (verwacht $1)" >&2
+  if [ "$1" = dark ]; then [ "$l" -lt 90 ]; else [ "$l" -gt 170 ]; fi
 }
 
 # CSS-pixels naar schermpixels.
@@ -512,11 +521,11 @@ if [ "$HAS_LOGIN" = true ]; then
     # voorkeur Donker blijft op het toestel staan als de flow halverwege mislukt,
     # en daarna loopt geen flow die op licht rekent. De flow zet zelf terug naar Systeem.
     run_flow 06-weergave theme-dark
-    check "06-weergave / Donker aangevinkt" radio_checked Donker
+    check "06-weergave / pagina is donker na kiezen" theme_is dark
     run_flow 06-weergave theme-dark-view -e "TASK_LIST=$TASK_LIST"
-    check "06-weergave / Donker aangevinkt na koude start" radio_checked Donker
+    check "06-weergave / pagina is donker na koude start" theme_is dark
     run_flow 06-weergave theme-dark-reset
-    check "06-weergave / Systeem aangevinkt" radio_checked Systeem
+    check "06-weergave / pagina is weer licht bij Systeem" theme_is light
 
     if [ "${RESET_MAIL:-false}" = "true" ]; then
       run_flow 02-deeplink forgot-open
