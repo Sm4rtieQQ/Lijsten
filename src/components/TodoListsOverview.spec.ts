@@ -128,13 +128,37 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
     expect(wrapper.get("dialog").attributes("open")).toBeUndefined();
   });
 
-  it("een geweigerde naam opent niets", async () => {
+  it("een geweigerde naam opent niets en sluit niets", async () => {
     mocks.createTodoList.mockReturnValue({ ok: false, error: null });
     wrapper = mount(TodoListsOverview, { attachTo: document.body });
     (wrapper.vm as unknown as { openCreate(): void }).openCreate();
     await nextTick();
     await wrapper.get("form").trigger("submit");
     expect(L.activeTodoListId.value).toBeNull();
+  });
+
+  it("een lege naam toont een fout in de dialoog, die bij typen verdwijnt (LST-0055)", async () => {
+    mocks.createTodoList.mockReturnValue({
+      ok: false,
+      error: "Geef de takenlijst een naam.",
+    });
+    wrapper = mount(TodoListsOverview, { attachTo: document.body });
+    (wrapper.vm as unknown as { openCreate(): void }).openCreate();
+    await nextTick();
+    const input = wrapper.get('input[aria-label="Naam van de takenlijst"]');
+    expect(input.attributes("aria-invalid")).toBeUndefined();
+    await wrapper.get("form").trigger("submit");
+    await nextTick();
+    expect(wrapper.get("dialog").attributes("open")).toBeDefined();
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      "Geef de takenlijst een naam.",
+    );
+    expect(input.attributes("aria-invalid")).toBe("true");
+    expect(L.activeTodoListId.value).toBeNull();
+
+    await input.setValue("W");
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(input.attributes("aria-invalid")).toBeUndefined();
   });
 
   it("verwijderen: de dialoog noemt de open taken; pas de exacte naam verwijdert", async () => {
