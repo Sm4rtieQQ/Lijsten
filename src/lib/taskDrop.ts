@@ -16,15 +16,15 @@ export type TaskDropZone = "day" | "unassigned" | "prev" | "next";
  * door naar Niet ingepland (`was: …`). Uit: de pijl naar gisteren en een
  * verleden dag zijn geen doel om naartoe te verplaatsen.
  */
-export const ALLOW_MOVE_TO_PAST_DAY = false;
+const ALLOW_MOVE_TO_PAST_DAY = false;
 
 /**
  * Keuze C: mag een afgeronde taak naar een ander blok of een pijl? Zijn plek
  * is de dag van afronden (§8.17). Uit: hij herschikt alleen binnen zijn dag.
  */
-export const ALLOW_MOVE_COMPLETED = false;
+const ALLOW_MOVE_COMPLETED = false;
 
-export type TaskDropAction =
+type TaskDropAction =
   /** Nieuwe volgorde binnen het eigen blok: `reorderTasks`. */
   | { kind: "reorder"; ids: string[] }
   /** Naar het andere blok: `moveTask` (datum + volgorde van het doelblok). */

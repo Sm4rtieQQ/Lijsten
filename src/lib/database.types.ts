@@ -159,7 +159,5 @@ export interface Database {
   };
 }
 
-export type ListsRow = Database["public"]["Tables"]["lists"]["Row"];
-export type ListItemsRow = Database["public"]["Tables"]["list_items"]["Row"];
 export type TasksRow = Database["public"]["Tables"]["tasks"]["Row"];
 export type TodoListsRow = Database["public"]["Tables"]["todo_lists"]["Row"];

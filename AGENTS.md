@@ -4,7 +4,7 @@
 
 ## 1. Doel & werkwijze
 
-- Lees altijd eerst `docs/tasks.md` en het actieve planbestand (`docs/tasks_06.md`) voordat je begint met implementeren.
+- Lees eerst het Kendo-issue en, als die er is, `docs/plans/<KEY>/PLAN.md` (met `DECISIONS.md`) voordat je begint met implementeren. `docs/tasks*.md` zijn historie (fases 5 t/m 9); er staat geen open werk meer in.
 - Werk **web-first**: bouw en test eerst in de browser (`npm run dev`). De Android-export gebeurt **alleen** nadat de gebruiker expliciet heeft aangegeven dat de webversie goed is.
 - Houd veranderingen klein en testbaar. Eén taak per keer, en zet een taak pas op `[x]` nadat deze aantoonbaar is afgerond en getest.
 - Nieuwe of gewijzigde **logica hoort getest te worden met vitest** (`npm run test`), naast handmatig testen in de browser.
@@ -60,12 +60,19 @@ Lijsten/
 ├── .prettierrc.json
 ├── AGENTS.md               # Deze file
 ├── docs/
-│   ├── tasks.md            # Voortgang per fase (verwijst naar het actieve plan)
+│   ├── tasks.md            # Historie: voortgang per fase
 │   ├── task_02.md          # Afgerond plan: fase 5 (uitnodiging, dubbele bevestiging, laadscherm, UI-fixes)
 │   ├── tasks_03.md         # Plan fase 6: open registratie + e-mailverificatie
 │   ├── tasks_04.md         # Refactor (gedrag ongewijzigd)
 │   ├── tasks_05.md         # Plan fase 8: navigatie, synchroniseren en slepen (N6 wacht op akkoord)
-│   └── tasks_06.md         # Actief plan: minder verkeer tussen app en server
+│   ├── tasks_06.md         # Afgerond plan: minder verkeer tussen app en server
+│   ├── plans/<KEY>/        # PLAN.md + DECISIONS.md per Kendo-issue (nieuw werk)
+│   ├── bugs/<slug>/        # BUG.md per bugfix
+│   ├── research/           # Onderzoeksnotities (Navigator), o.a. de repo-review
+│   └── device-tests.md     # Handmatige apparaattests (Android)
+├── .maestro/               # Maestro-flows + common/ en run.sh (Android-UI-tests)
+├── CHANGELOG.md            # Wijzigingen per versie
+├── README.md               # Korte introductie en commando's
 ├── .gitattributes          # eol=lf, zodat Prettier ook op Windows schoon is
 ├── index.html              # Vite entry (PWA-/iOS-meta)
 ├── package.json
@@ -90,6 +97,9 @@ Lijsten/
 │   ├── styles/tokens.css   # Designtokens (@theme): kleuren, radii, lettergroottes, schaduwen, animaties, safe-area; plus de donkere waarden (§8.20)
 │   ├── styles/fonts.css    # @font-face van de zelf gehoste fonts (src/assets/fonts/)
 │   ├── env.d.ts            # TypeScript env types
+│   ├── types/
+│   │   ├── app.ts          # Domeintypes: Lijst, Item, Taak, Takenlijst
+│   │   └── sync.ts         # Outbox-operaties en OutboxEntry
 │   ├── components/
 │   │   ├── AuthCard.vue          # Gedeelde kaart van de auth-schermen
 │   │   ├── PasswordInput.vue     # Wachtwoordveld met oog-toggle
@@ -155,15 +165,16 @@ Lijsten/
 │       ├── flushLock.ts        # Eén verzender over tabbladen: Web Locks of lease (§7.3)
 │       ├── authLog.ts          # Ring buffer van auth-events (diagnose onverwacht uitloggen, §7.1)
 │       ├── sync.ts             # Offline-first sync logica
+│       ├── titleSize.ts        # Lettergrootte van een titel naar lengte
 │       ├── errorMessages.ts    # Fout -> leesbare NL-tekst (§7.5)
-│       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts; `rejectNonUuidIds` weigert niet-UUID-ids met `22P02`)
+│       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts; `rejectNonUuidIds` weigert niet-UUID-ids met `22P02`) en dialogStub.ts (jsdom-stub voor `<dialog>`)
 │       ├── theme.ts            # Weergave: voorkeur Licht/Donker/Systeem → thema, key, theme-color (§8.20)
 │       └── utils.ts
 ├── dist/               # Build output (Vite) — NIET handmatig bewerken
 └── android/            # Capacitor Android project
 ```
 
-> De legacy-bestanden (`legacy/`, `www/`, `app.js`, `supabase.config.js`, `Lijstjes.apk`) zijn in fase 4 verwijderd. `www/` komt nog voor in `.gitignore` en in `tsconfig`-gerelateerde restanten; dat is cosmetisch en mag bij een volgende opschoonronde verdwijnen.
+> De legacy-bestanden (`legacy/`, `www/`, `app.js`, `supabase.config.js`, `Lijstjes.apk`) zijn in fase 4 verwijderd.
 
 ## 5. Vue 3 & TypeScript richtlijnen
 

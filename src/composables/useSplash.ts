@@ -10,7 +10,7 @@ export const MIN_SPLASH_MS = 400;
 // nooit langer dan dit.
 export const HYDRATE_MAX_MS = 3000;
 
-export interface UseSplash {
+interface UseSplash {
   hydrating: Ref<boolean>;
   minSplashDone: Ref<boolean>;
   startMinSplash: () => void;

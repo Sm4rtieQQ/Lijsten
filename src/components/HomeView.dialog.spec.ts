@@ -23,7 +23,7 @@ vi.mock("../composables/useLists", async (importOriginal) => {
 });
 
 import HomeView from "./HomeView.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 import { useAuth } from "../composables/useAuth";
 import { handleBack } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";

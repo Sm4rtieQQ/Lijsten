@@ -14,7 +14,7 @@ vi.mock("../composables/useTodoLists", async (importOriginal) => {
 });
 
 import TodoListDetailView from "./TodoListDetailView.vue";
-import { stubDialog } from "./ui/dialogStub";
+import { stubDialog } from "../lib/testing/dialogStub";
 import { handleBack } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
 import { useTasks } from "../composables/useTasks";

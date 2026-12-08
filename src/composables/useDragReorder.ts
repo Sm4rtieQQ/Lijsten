@@ -26,7 +26,7 @@ export function dropSide(
   return ids.indexOf(fromId) < ids.indexOf(overId) ? "after" : "before";
 }
 
-export interface DragReorderOptions {
+interface DragReorderOptions {
   /** De huidige volgorde van de ids. */
   ids: () => string[];
   /** Nieuwe volgorde na een geslaagde drop (één keer per sleep). */
