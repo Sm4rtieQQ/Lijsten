@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
@@ -46,14 +46,26 @@ const openTasksOf = (id: string): number => openCounts.value.get(id) ?? 0;
 // --- Nieuwe takenlijst (dialoog, zoals Nieuw lijstje) ---
 const newOpen = ref(false);
 const newTitle = ref("");
+const newError = ref<string | null>(null);
 
 function openCreate(): void {
+  newError.value = null;
   newOpen.value = true;
 }
 defineExpose({ openCreate });
 
+// De fout verdwijnt zodra de gebruiker verder typt.
+watch(newTitle, () => {
+  newError.value = null;
+});
+
 function onCreate(): void {
   const result = createTodoList(newTitle.value);
+  if (!result.ok && result.error) {
+    // Een lege of te lange naam: de dialoog blijft open met de melding.
+    newError.value = result.error;
+    return;
+  }
   newTitle.value = "";
   newOpen.value = false;
   if (result.ok) setActiveTodoList(result.id);
@@ -172,7 +184,11 @@ const ghostStyle = computed(() =>
         autocomplete="off"
         autofocus
         aria-label="Naam van de takenlijst"
+        :aria-invalid="newError ? 'true' : undefined"
       />
+      <p v-if="newError" class="mt-2 text-sm text-negative" role="alert">
+        {{ newError }}
+      </p>
       <UiButton type="submit" block class="mt-[25px]">
         Maak takenlijst
         <template #trailing>&#8594;</template>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Task } from "../types/app";
+import type { Task, TodoList } from "../types/app";
 import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
 import {
   compactOutbox,
@@ -10,6 +10,10 @@ import {
   readyEntries,
   blockKeys,
 } from "./outbox";
+import { loadTaskQueue, saveTaskQueue, type StorageBackend } from "./storage";
+import { flushOutbox } from "./sync";
+import { fakeSupabase, type FakeRequest } from "./testing/fakeSupabase";
+import { createId } from "./utils";
 
 /**
  * De taakoperaties gaan door dezelfde engine als lijsten (LST-0039):
@@ -222,5 +226,184 @@ describe("pruneQueueForList — raakt geen taken", () => {
   it("laat taakoperaties staan", () => {
     const queue = [entry({ type: "task.create", task: task("A") })];
     expect(pruneQueueForList(queue, "L1")).toHaveLength(1);
+  });
+});
+
+/**
+ * LST-0056: een taak verplaatsen naar een takenlijst die ná de taak is
+ * aangemaakt. Zou de `task.update` op de plek van de `task.create` worden
+ * opgevouwen, dan gaat de taak vóór zijn nieuwe lijst de deur uit en weigert
+ * de server hem (foreign key `tasks.todo_list_id`, `23503`).
+ */
+describe("compactOutbox — taak naar een andere takenlijst (LST-0056)", () => {
+  const USER = createId();
+  const T0 = "2026-12-08T09:00:00.000Z";
+  const todoList = (id: string): TodoList => ({
+    id,
+    title: "Klussen",
+    createdAt: T0,
+    updatedAt: T0,
+  });
+
+  const memoryStorage = (): StorageBackend => {
+    const store = new Map<string, string>();
+    return {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => void store.set(key, value),
+      removeItem: (key) => void store.delete(key),
+    };
+  };
+
+  /** Nep-server die ook de foreign key `tasks.todo_list_id` bewaakt, zoals Postgres. */
+  const serverWithForeignKey = () => {
+    const server = fakeSupabase({
+      rejectNonUuidIds: true,
+      errorFor: (request: FakeRequest) => {
+        const writes =
+          request.op === "insert" || request.op === "upsert"
+            ? request.rows.map((row) => row.todo_list_id)
+            : request.op === "update"
+              ? [request.patch?.todo_list_id]
+              : [];
+        const known = new Set(server.rows("todo_lists").map((r) => r.id));
+        const missing = writes.find(
+          (id) =>
+            request.table === "tasks" &&
+            id !== undefined &&
+            !known.has(id as string),
+        );
+        return missing === undefined
+          ? null
+          : {
+              code: "23503",
+              message: `insert or update on table "tasks" violates foreign key constraint "tasks_todo_list_id_fkey"`,
+            };
+      },
+    });
+    return server;
+  };
+
+  const L1 = createId();
+  const L2 = createId();
+  const T = task(createId(), { todoListId: L1 });
+  const moved = { ...T, todoListId: L2, position: 0 };
+
+  /** Taak T in L1, dan L2 aanmaken, dan T naar L2: nog niets verstuurd. */
+  const moveQueue = (): OutboxEntry[] => [
+    entry({ type: "todo_list.create", todoList: todoList(L1) }),
+    entry({ type: "task.create", task: T }),
+    entry({ type: "todo_list.create", todoList: todoList(L2) }),
+    entry({ type: "task.update", task: moved }),
+  ];
+
+  /** Elke taakoperatie die naar L2 wijst staat ná de `todo_list.create` van L2. */
+  const listCreatedFirst = (queue: OutboxEntry[]): boolean => {
+    const created = queue.findIndex(
+      (e) => e.type === "todo_list.create" && e.todoList.id === L2,
+    );
+    return queue.every(
+      (e, index) =>
+        !(e.type === "task.create" || e.type === "task.update") ||
+        e.task.todoListId !== L2 ||
+        index > created,
+    );
+  };
+
+  it("vouwt de verplaatsing niet vóór de nieuwe lijst; nog steeds één task.create", () => {
+    const out = compactOutbox(moveQueue());
+    expect(listCreatedFirst(out)).toBe(true);
+    expect(types(out)).toEqual([
+      "todo_list.create",
+      "todo_list.create",
+      "task.create",
+    ]);
+    expect(out[2]).toMatchObject({ task: { id: T.id, todoListId: L2 } });
+  });
+
+  it("binnen dezelfde takenlijst blijft het opvouwen op de plek van de create", () => {
+    const out = compactOutbox([
+      entry({ type: "task.create", task: T }),
+      entry({ type: "todo_list.create", todoList: todoList(L2) }),
+      entry({ type: "task.update", task: { ...T, name: "b" } }),
+    ]);
+    expect(types(out)).toEqual(["task.create", "todo_list.create"]);
+    expect(out[0]).toMatchObject({ task: { todoListId: L1, name: "b" } });
+  });
+
+  it("synchroniseert in een geldige volgorde (FK en UUIDs zoals Postgres)", async () => {
+    const server = serverWithForeignKey();
+    const mem = memoryStorage();
+    saveTaskQueue(USER, moveQueue(), mem);
+
+    const result = await flushOutbox(USER, server.client, mem, {
+      queue: "tasks",
+    });
+
+    expect(result).toMatchObject({ ok: true, queuedCount: 0, parkedCount: 0 });
+    expect(loadTaskQueue(USER, mem)).toEqual([]);
+    expect(server.rows("tasks")).toEqual([
+      expect.objectContaining({ id: T.id, todo_list_id: L2 }),
+    ]);
+  });
+
+  it("ook als de oude lijst daarna (nooit verstuurd) weer is verwijderd", async () => {
+    const server = serverWithForeignKey();
+    const mem = memoryStorage();
+    saveTaskQueue(
+      USER,
+      [...moveQueue(), entry({ type: "todo_list.delete", todoListId: L1 })],
+      mem,
+    );
+
+    const result = await flushOutbox(USER, server.client, mem, {
+      queue: "tasks",
+    });
+
+    expect(result).toMatchObject({ ok: true, queuedCount: 0, parkedCount: 0 });
+    expect(server.rows("todo_lists").map((r) => r.id)).toEqual([L2]);
+    expect(server.rows("tasks")).toEqual([
+      expect.objectContaining({ id: T.id, todo_list_id: L2 }),
+    ]);
+  });
+
+  it("een task.reorder die T noemt, tussen create en verplaatsing: de eindvolgorde klopt", async () => {
+    const server = serverWithForeignKey();
+    const mem = memoryStorage();
+    const U = task(createId(), { todoListId: L1, position: 0 });
+    const first = { ...T, position: 1 };
+    saveTaskQueue(
+      USER,
+      [
+        entry({ type: "todo_list.create", todoList: todoList(L1) }),
+        entry({ type: "task.create", task: U }),
+        entry({ type: "task.create", task: first }),
+        entry({ type: "task.reorder", todoListId: L1, taskIds: [T.id, U.id] }),
+        entry({ type: "todo_list.create", todoList: todoList(L2) }),
+        entry({ type: "task.update", task: moved }),
+      ],
+      mem,
+    );
+
+    const result = await flushOutbox(USER, server.client, mem, {
+      queue: "tasks",
+    });
+
+    expect(result).toMatchObject({ ok: true, queuedCount: 0, parkedCount: 0 });
+    const rows = new Map(server.rows("tasks").map((r) => [r.id, r]));
+    expect(rows.get(U.id)).toMatchObject({ todo_list_id: L1, position: 1 });
+    expect(rows.get(T.id)).toMatchObject({ todo_list_id: L2, position: 0 });
+  });
+
+  it("weer terug naar de oude lijst → één task.create in L1", () => {
+    const out = compactOutbox([
+      ...moveQueue(),
+      entry({ type: "task.update", task: { ...moved, todoListId: L1 } }),
+    ]);
+    expect(types(out)).toEqual([
+      "todo_list.create",
+      "todo_list.create",
+      "task.create",
+    ]);
+    expect(out[2]).toMatchObject({ task: { todoListId: L1 } });
   });
 });
