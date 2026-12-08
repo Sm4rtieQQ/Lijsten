@@ -58,4 +58,23 @@ describe("UiIconButton", () => {
     expect(document.activeElement).toBe(wrapper.element);
     wrapper.unmount();
   });
+
+  it("reveal: verborgen tot hover of focus, maar altijd zichtbaar op smal en touch", () => {
+    const hidden = mount(UiIconButton, {
+      props: { label: "x", variant: "ghost", reveal: true },
+    }).classes();
+    expect(hidden).toEqual(
+      expect.arrayContaining([
+        "opacity-0",
+        "group-hover:opacity-100",
+        "focus:opacity-100",
+        "max-sm:opacity-100",
+        "pointer-coarse:opacity-100",
+      ]),
+    );
+    const shown = mount(UiIconButton, {
+      props: { label: "x", variant: "ghost" },
+    }).classes();
+    expect(shown).not.toContain("opacity-0");
+  });
 });

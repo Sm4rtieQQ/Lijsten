@@ -16,4 +16,9 @@ describe("UiAccentLine — de oranje streep onder een titel", () => {
     });
     expect(wrapper.attributes("data-testid")).toBe("rule");
   });
+
+  it("`grow`: groeit naar de volle breedte zolang de peer focus heeft", () => {
+    const wrapper = mount(UiAccentLine, { props: { grow: true } });
+    expect(wrapper.classes()).toContain("peer-focus:w-full");
+  });
 });
