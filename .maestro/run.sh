@@ -274,6 +274,7 @@ node_bounds() { # $1 = label, $2 = index
 # Staat de optie met dit label (Licht, Donker, Systeem) van het thema aangevinkt
 # (aria-checked)? De dump blijft in deze shell: het menu toont het e-mailadres
 # van het testaccount. De log krijgt alleen de attributen van de drie opties.
+# shellcheck disable=SC2329 # aangeroepen via check()
 radio_checked() { # $1 = label
   local _ xml
   for _ in 1 2 3; do
