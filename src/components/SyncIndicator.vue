@@ -54,16 +54,34 @@ const actionLabel = computed(() =>
  * Het tijdstip van de laatste sync in de vorm van de taken (`08/12/2026,
  * 14:05`, zonder seconden), of alleen `14:05` als dat vandaag was.
  */
-function syncTime(iso: string): string {
+function isToday(iso: string): boolean {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
   const now = new Date();
-  const today =
+  return (
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
-  return today ? formatTime(iso) : formatDateTime(iso);
+    date.getDate() === now.getDate()
+  );
 }
+
+function syncTime(iso: string): string {
+  if (Number.isNaN(new Date(iso).getTime())) return "—";
+  return isToday(iso) ? formatTime(iso) : formatDateTime(iso);
+}
+
+/**
+ * Een gesynchroniseerde pill met een datum (een sync van een andere dag)
+ * laat het woord weg: dot en datum passen dan op één rij naast
+ * `Mijn taken >` op 360px (LST-0068). Het woord blijft in `aria-label` en
+ * tooltip. Fout en wachtrij houden hun tekst altijd.
+ */
+const hidesLabel = computed(
+  () =>
+    status.value === "synced" &&
+    !!lastSyncedAt.value &&
+    !Number.isNaN(new Date(lastSyncedAt.value).getTime()) &&
+    !isToday(lastSyncedAt.value),
+);
 
 function fullTimestamp(iso: string | null): string {
   if (!iso) return "nog niet gesynchroniseerd";
@@ -136,7 +154,9 @@ const ariaLabel = computed(
       <!-- Niet bezig: gekleurde dot + status. -->
       <template v-else>
         <span :class="dot" data-testid="sync-dot" aria-hidden="true" />
-        <span :class="label" data-testid="sync-label">{{ statusLabel }}</span>
+        <span v-if="!hidesLabel" :class="label" data-testid="sync-label">{{
+          statusLabel
+        }}</span>
         <span :class="time">{{ shortTime(lastSyncedAt) }}</span>
       </template>
     </button>

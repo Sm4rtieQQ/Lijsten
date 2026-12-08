@@ -190,6 +190,37 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
       ).toISOString();
       await vi.advanceTimersByTimeAsync(0);
       expect(wrapper.text()).toContain("07/12/2026, 09:30");
+      // LST-0068: met een datum geen woord in de pill, wel in de aria-label.
+      expect(wrapper.find('[data-testid="sync-label"]').exists()).toBe(false);
+      expect(wrapper.get("button").attributes("aria-label")).toContain(
+        "Gesynchroniseerd",
+      );
+      expect(wrapper.get("button").attributes("aria-label")).toContain(
+        "07/12/2026, 09:30",
+      );
+
+      // Vandaag en een fout houden hun woord.
+      holder.refs!.lastSyncedAt.value = new Date(
+        2026,
+        11,
+        8,
+        14,
+        5,
+        0,
+      ).toISOString();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.find('[data-testid="sync-label"]').exists()).toBe(true);
+      holder.refs!.lastSyncedAt.value = new Date(
+        2026,
+        11,
+        7,
+        9,
+        30,
+        0,
+      ).toISOString();
+      holder.refs!.status.value = "error";
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.find('[data-testid="sync-label"]').exists()).toBe(true);
     } finally {
       vi.useRealTimers();
     }
