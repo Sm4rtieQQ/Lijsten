@@ -8,7 +8,7 @@ import {
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 import { pullTodoListsFromServer } from "../lib/sync";
-import { normalizeTodoListTitle } from "../lib/taskValidation";
+import { normalizeListTitle } from "../lib/taskValidation";
 import { createId, reorderedBy } from "../lib/utils";
 import type { TodoList } from "../types/app";
 import type { TaskOpPayload } from "../types/sync";
@@ -72,10 +72,10 @@ function persist(): void {
 
 // --- Acties ---
 
-/** Nieuwe takenlijst bovenaan; de titel wordt gevalideerd (1–60 tekens). */
+/** Nieuwe takenlijst bovenaan; de titel wordt gevalideerd (1–24 tekens). */
 function createTodoList(title: string): TaskResult {
   if (!boundUser) return { ok: false, error: null };
-  const clean = normalizeTodoListTitle(title);
+  const clean = normalizeListTitle(title, "todo");
   if (!clean.ok) return clean;
   const now = new Date().toISOString();
   const todoList: TodoList = {
@@ -94,7 +94,7 @@ function createTodoList(title: string): TaskResult {
 function renameTodoList(id: string, title: string): TaskResult {
   const current = todoLists.value.find((l) => l.id === id);
   if (!boundUser || !current) return { ok: false, error: null };
-  const clean = normalizeTodoListTitle(title);
+  const clean = normalizeListTitle(title, "todo", current.title);
   if (!clean.ok) return clean;
   if (clean.value === current.title) return { ok: true, id };
   const todoList: TodoList = {

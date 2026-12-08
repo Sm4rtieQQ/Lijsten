@@ -43,7 +43,7 @@ import {
 } from "../lib/storage";
 import {
   TODO_LIST_TITLE_REQUIRED,
-  TODO_LIST_TITLE_TOO_LONG,
+  LIST_TITLE_TOO_LONG,
 } from "../lib/taskValidation";
 import { useTasks } from "./useTasks";
 import { useTodoLists } from "./useTodoLists";
@@ -164,11 +164,11 @@ describe("useTodoLists — aanmaken en hernoemen", () => {
       ok: false,
       error: TODO_LIST_TITLE_REQUIRED,
     });
-    expect(L.createTodoList("x".repeat(61))).toEqual({
+    expect(L.createTodoList("x".repeat(25))).toEqual({
       ok: false,
-      error: TODO_LIST_TITLE_TOO_LONG,
+      error: LIST_TITLE_TOO_LONG,
     });
-    expect(L.createTodoList("x".repeat(60)).ok).toBe(true);
+    expect(L.createTodoList("x".repeat(24)).ok).toBe(true);
     expect(opTypes()).toEqual(["todo_list.create"]);
   });
 

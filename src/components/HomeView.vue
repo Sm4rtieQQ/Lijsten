@@ -28,6 +28,7 @@ import type { ThemePreference } from "../lib/theme";
 const { user, signOut } = useAuth();
 const {
   lists,
+  listsKnown,
   activeListId,
   activeSection,
   activeTodoListId,
@@ -55,6 +56,12 @@ const accountRef = ref<HTMLElement | null>(null);
 const accountButtonRef = ref<InstanceType<typeof UiIconButton> | null>(null);
 const newListTitle = ref("");
 const newListOpen = ref(false);
+const newListError = ref<string | null>(null);
+
+// De fout verdwijnt zodra de gebruiker verder typt.
+watch(newListTitle, () => {
+  newListError.value = null;
+});
 const deleteTarget = ref<List | null>(null);
 
 /**
@@ -119,14 +126,20 @@ function toggleAccount(): void {
 
 function openNewListDialog(): void {
   accountOpen.value = false;
+  newListError.value = null;
   newListOpen.value = true;
 }
 
 function onCreateList(): void {
-  const listId = createNewList(newListTitle.value);
+  const result = createNewList(newListTitle.value);
+  if (!result.ok && result.error) {
+    // Een lege of te lange naam: de dialoog blijft open met de melding.
+    newListError.value = result.error;
+    return;
+  }
   newListTitle.value = "";
   newListOpen.value = false;
-  if (listId) setActiveList(listId);
+  if (result.ok) setActiveList(result.id);
 }
 
 function openList(list: List): void {
@@ -370,13 +383,24 @@ const ghostStyle = computed(() =>
 
       <!-- Met kaarten staat de koppeling eronder (LST-0052); zonder kaarten is
            de knop van de lege staat de koppeling, dus geen tweede. -->
-      <OverviewEmpty
-        v-if="lists.length === 0"
-        title="Nog geen lijstjes"
-        text="Maak je eerste lijstje en houd alles heerlijk overzichtelijk."
-        action="Maak een lijstje"
-        @create="openNewListDialog"
-      />
+      <!-- Een leeg apparaat vóór de eerste sync weet nog niet of er lijstjes
+           zijn: dan geen lege staat die zich daarna vult (LST-0060). -->
+      <template v-if="lists.length === 0">
+        <OverviewEmpty
+          v-if="listsKnown"
+          title="Nog geen lijstjes"
+          text="Maak je eerste lijstje en houd alles heerlijk overzichtelijk."
+          action="Maak een lijstje"
+          @create="openNewListDialog"
+        />
+        <p
+          v-else
+          class="text-center text-sm text-muted"
+          data-testid="lists-loading"
+        >
+          Lijstjes ophalen…
+        </p>
+      </template>
       <OverviewCreateLink
         v-else
         data-testid="new-list"
@@ -398,7 +422,11 @@ const ghostStyle = computed(() =>
         autocomplete="off"
         autofocus
         aria-label="Naam van het lijstje"
+        :aria-invalid="newListError ? 'true' : undefined"
       />
+      <p v-if="newListError" class="mt-2 text-sm text-negative" role="alert">
+        {{ newListError }}
+      </p>
       <UiButton type="submit" block class="mt-[25px]">
         Maak lijstje
         <template #trailing>&#8594;</template>

@@ -4,8 +4,13 @@ import { nextTick } from "vue";
 import type { User } from "@supabase/supabase-js";
 
 const { mockCreateNewList, mockDeleteList } = vi.hoisted(() => ({
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameter only types the mock's call signature
-  mockCreateNewList: vi.fn((_title: string) => ""),
+  mockCreateNewList: vi.fn(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameter only types the mock's call signature
+    (_title: string): { ok: boolean; id?: string; error?: string | null } => ({
+      ok: true,
+      id: "nieuw",
+    }),
+  ),
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameter only types the mock's call signature
   mockDeleteList: vi.fn((_id: string) => undefined),
 }));
@@ -88,6 +93,25 @@ describe("HomeView — dialogen (AGENTS.md §8.3, §8.13)", () => {
     await newListDialog(w).get("form").trigger("submit");
     expect(mockCreateNewList).toHaveBeenCalledWith("Vakantie");
     expect(newListDialog(w).attributes("open")).toBeUndefined();
+  });
+
+  it("nieuw lijstje: een lege naam laat de dialoog open met de melding, die verdwijnt bij typen (LST-0060)", async () => {
+    mockCreateNewList.mockReturnValueOnce({
+      ok: false,
+      error: "Geef het lijstje een naam.",
+    });
+    const w = await openNewList();
+    const input = w.get('input[aria-label="Naam van het lijstje"]');
+    await newListDialog(w).get("form").trigger("submit");
+    expect(newListDialog(w).attributes("open")).toBeDefined();
+    expect(newListDialog(w).get('[role="alert"]').text()).toBe(
+      "Geef het lijstje een naam.",
+    );
+    expect(input.attributes("aria-invalid")).toBe("true");
+
+    await input.setValue("V");
+    expect(newListDialog(w).find('[role="alert"]').exists()).toBe(false);
+    expect(input.attributes("aria-invalid")).toBeUndefined();
   });
 
   async function openConfirm(): Promise<VueWrapper> {
