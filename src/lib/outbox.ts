@@ -25,7 +25,9 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  *   meerdere `list.update` → alleen de laatste;
  * - meerdere `item.reorder` van één lijst / meerdere `list.reorder` → alleen
  *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt);
- * - taken (LST-0039) net als items; een `task.reorder` vervangt alleen een
+ * - taken (LST-0039) net als items, behalve een update naar een andere
+ *   takenlijst: die schuift de create naar de plek van de update (LST-0056),
+ *   zodat hij ná de create van zijn nieuwe lijst komt; een `task.reorder` vervangt alleen een
  *   eerdere `task.reorder` van dezelfde takenlijst waarvan hij alle ids noemt
  *   (een reorder zet een deel van de taken, bv. één dag);
  * - takenlijsten (LST-0050) net als lijsten: aangemaakt en hernoemd → één
@@ -118,7 +120,18 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         const created = lookup(`task.create:${entry.task.id}`);
         const target = created !== undefined ? out[created] : null;
         if (target?.type === "task.create") {
-          out[created!] = { ...target, task: entry.task };
+          const merged = { ...target, task: entry.task };
+          if (target.task.todoListId === entry.task.todoListId) {
+            out[created!] = merged;
+          } else {
+            // Naar een andere takenlijst (LST-0056): die kan ná de taak zijn
+            // aangemaakt, of de oude lijst kan nog wegvallen. De create gaat
+            // daarom mee naar de plek van de update, ná alles waar hij nu
+            // van afhangt. Een `task.reorder` die hij overslaat, slaat een
+            // nog onbekend id gewoon over; de create draagt de eindpositie.
+            out[created!] = null;
+            remember(`task.create:${entry.task.id}`, merged);
+          }
           break;
         }
         drop(`task.update:${entry.task.id}`);
