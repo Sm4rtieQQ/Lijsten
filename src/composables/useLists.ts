@@ -206,14 +206,16 @@ function findOwner(itemId: string): List | undefined {
 
 // --- Mutaties (enqueueen in de outbox + lokale cache bijwerken) ---
 
-function createNewList(title: string): string {
-  const list = createList(title.trim() || "Nieuw lijstje");
-  if (boundUser) {
-    lists.value = [list, ...lists.value];
-    persistLists();
-    enqueue({ type: "list.create", listId: list.id, title: list.title });
-  }
-  return list.id;
+/** Nieuw lijstje bovenaan; de titel wordt gevalideerd (1–24 tekens, LST-0060). */
+function createNewList(title: string): TaskResult {
+  if (!boundUser) return { ok: false, error: null };
+  const clean = normalizeListTitle(title, "list");
+  if (!clean.ok) return clean;
+  const list = createList(clean.value);
+  lists.value = [list, ...lists.value];
+  persistLists();
+  enqueue({ type: "list.create", listId: list.id, title: list.title });
+  return { ok: true, id: list.id };
 }
 
 /** Hernoemt een lijstje; dezelfde titel stuurt niets (zoals een takenlijst). */

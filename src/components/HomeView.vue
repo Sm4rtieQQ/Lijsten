@@ -56,6 +56,12 @@ const accountRef = ref<HTMLElement | null>(null);
 const accountButtonRef = ref<InstanceType<typeof UiIconButton> | null>(null);
 const newListTitle = ref("");
 const newListOpen = ref(false);
+const newListError = ref<string | null>(null);
+
+// De fout verdwijnt zodra de gebruiker verder typt.
+watch(newListTitle, () => {
+  newListError.value = null;
+});
 const deleteTarget = ref<List | null>(null);
 
 /**
@@ -120,14 +126,20 @@ function toggleAccount(): void {
 
 function openNewListDialog(): void {
   accountOpen.value = false;
+  newListError.value = null;
   newListOpen.value = true;
 }
 
 function onCreateList(): void {
-  const listId = createNewList(newListTitle.value);
+  const result = createNewList(newListTitle.value);
+  if (!result.ok && result.error) {
+    // Een lege of te lange naam: de dialoog blijft open met de melding.
+    newListError.value = result.error;
+    return;
+  }
   newListTitle.value = "";
   newListOpen.value = false;
-  if (listId) setActiveList(listId);
+  if (result.ok) setActiveList(result.id);
 }
 
 function openList(list: List): void {
@@ -410,7 +422,11 @@ const ghostStyle = computed(() =>
         autocomplete="off"
         autofocus
         aria-label="Naam van het lijstje"
+        :aria-invalid="newListError ? 'true' : undefined"
       />
+      <p v-if="newListError" class="mt-2 text-sm text-negative" role="alert">
+        {{ newListError }}
+      </p>
       <UiButton type="submit" block class="mt-[25px]">
         Maak lijstje
         <template #trailing>&#8594;</template>

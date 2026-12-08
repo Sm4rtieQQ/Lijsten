@@ -66,19 +66,40 @@ beforeEach(async () => {
   await L.hydrate(USER);
 });
 
+/** Maakt een lijstje met een geldige titel en geeft het id terug. */
+function mk(title: string): string {
+  const result = L.createNewList(title);
+  if (!result.ok) throw new Error("lijstje niet aangemaakt");
+  return result.id;
+}
+
 describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
   it("createNewList: bovenaan, in de cache en als list.create in de outbox", () => {
-    const first = L.createNewList("Eerste");
-    const second = L.createNewList("  ");
+    const first = mk("Eerste");
+    const second = mk(" Tweede ");
     expect(L.lists.value.map((l) => l.id)).toEqual([second, first]);
-    expect(L.lists.value[0]?.title).toBe("Nieuw lijstje");
+    expect(L.lists.value[0]?.title).toBe("Tweede");
     expect(loadLists(USER)?.length).toBe(2);
     expect(opTypes()).toEqual(["list.create", "list.create"]);
     expect(mockMarkDirty).toHaveBeenCalled();
   });
 
+  it("createNewList: een lege of te lange titel wordt geweigerd, zonder terugval op 'Nieuw lijstje'", () => {
+    expect(L.createNewList("  ")).toEqual({
+      ok: false,
+      error: LIST_TITLE_REQUIRED,
+    });
+    expect(L.createNewList("x".repeat(25))).toEqual({
+      ok: false,
+      error: LIST_TITLE_TOO_LONG,
+    });
+    expect(L.createNewList("x".repeat(24)).ok).toBe(true);
+    expect(L.lists.value).toHaveLength(1);
+    expect(opTypes()).toEqual(["list.create"]);
+  });
+
   it("renameList: trimt en weigert een lege titel", () => {
-    const id = L.createNewList("Oud");
+    const id = mk("Oud");
     expect(L.renameList(id, "  Nieuw  ")).toEqual({ ok: true, id });
     expect(L.renameList(id, "   ")).toEqual({
       ok: false,
@@ -89,7 +110,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
   });
 
   it("renameList: een titel van meer dan 24 tekens wordt geweigerd", () => {
-    const id = L.createNewList("Oud");
+    const id = mk("Oud");
     expect(L.renameList(id, "x".repeat(25))).toEqual({
       ok: false,
       error: LIST_TITLE_TOO_LONG,
@@ -98,7 +119,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
   });
 
   it("renameList: een oude titel van meer dan 24 tekens mag worden ingekort of gecorrigeerd, niet verlengd", () => {
-    const id = L.createNewList("x".repeat(24));
+    const id = mk("x".repeat(24));
     L.lists.value = L.lists.value.map((l) => ({ ...l, title: "y".repeat(40) }));
     expect(L.renameList(id, "z".repeat(30)).ok).toBe(true);
     expect(L.renameList(id, "z".repeat(31))).toEqual({
@@ -108,21 +129,21 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
   });
 
   it("renameList: dezelfde titel stuurt geen list.update", () => {
-    const id = L.createNewList("Oud");
+    const id = mk("Oud");
     expect(L.renameList(id, " Oud ")).toEqual({ ok: true, id });
     expect(opTypes()).toEqual(["list.create"]);
   });
 
   it("listsKnown: pas waar na een cache, een pull of een eigen lijst", async () => {
     expect(L.listsKnown.value).toBe(false);
-    L.createNewList("Eerste");
+    mk("Eerste");
     expect(L.listsKnown.value).toBe(true);
     L.reset();
     expect(L.listsKnown.value).toBe(false);
   });
 
   it("addItem: nieuwste bovenaan, één lager dan de bovenste; geen herschikking (§7.3)", () => {
-    const id = L.createNewList("Boodschappen");
+    const id = mk("Boodschappen");
     L.addItem(id, "melk");
     L.addItem(id, " brood ");
     L.addItem(id, "   ");
@@ -135,7 +156,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
   });
 
   it("toggleItem / renameItem: item.update met de nieuwe staat", () => {
-    const id = L.createNewList("x");
+    const id = mk("x");
     L.addItem(id, "melk");
     const itemId = L.lists.value[0]!.items[0]!.id;
     L.toggleItem(itemId);
@@ -150,7 +171,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
   });
 
   it("deleteItem en clearCompleted: item.delete per verwijderd item", () => {
-    const id = L.createNewList("x");
+    const id = mk("x");
     L.addItem(id, "a");
     L.addItem(id, "b");
     L.addItem(id, "c");
@@ -163,8 +184,8 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
   });
 
   it("deleteList: schrapt eerdere operaties van die lijst uit de outbox", () => {
-    const keep = L.createNewList("Blijft");
-    const gone = L.createNewList("Weg");
+    const keep = mk("Blijft");
+    const gone = mk("Weg");
     L.addItem(gone, "item");
     L.addItem(keep, "item");
     L.setActiveList(gone);
@@ -183,8 +204,8 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
   });
 
   it("reorderItems / reorderLists: alleen bij een echte, volledige wijziging", () => {
-    const a = L.createNewList("A");
-    const b = L.createNewList("B");
+    const a = mk("A");
+    const b = mk("B");
     L.reorderLists([b, a]); // al de huidige volgorde
     L.reorderLists([a]); // onvolledig
     L.reorderLists([a, b]);
@@ -213,7 +234,7 @@ describe("useLists — per-user isolatie (AGENTS.md §7.1)", () => {
         items: [createListItem({ listId: "x", text: "geheim" })],
       },
     ]);
-    L.createNewList("Van A");
+    mk("Van A");
 
     L.reset();
     expect(L.lists.value).toEqual([]);
@@ -226,7 +247,7 @@ describe("useLists — per-user isolatie (AGENTS.md §7.1)", () => {
 
   it("zonder gebonden gebruiker gebeurt er niets", () => {
     L.reset();
-    L.createNewList("Niemand");
+    expect(L.createNewList("Niemand")).toEqual({ ok: false, error: null });
     expect(L.lists.value).toEqual([]);
     expect(localStorage.length).toBe(0);
   });
@@ -234,7 +255,7 @@ describe("useLists — per-user isolatie (AGENTS.md §7.1)", () => {
 
 describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
   it("hydrate opent de laatst bezochte lijst weer", async () => {
-    const id = L.createNewList("Boodschappen");
+    const id = mk("Boodschappen");
     L.setActiveList(id);
     expect(loadView(USER)).toEqual({
       section: "lists",
@@ -247,7 +268,7 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
   });
 
   it("terug naar het overzicht wordt ook onthouden", async () => {
-    const id = L.createNewList("Boodschappen");
+    const id = mk("Boodschappen");
     L.setActiveList(id);
     L.setActiveList(null);
     await L.hydrate(USER);
@@ -255,7 +276,7 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
   });
 
   it("valt terug op het overzicht als de lijst niet meer bestaat", async () => {
-    const id = L.createNewList("Weg");
+    const id = mk("Weg");
     L.setActiveList(id);
     L.deleteList(id);
     expect(L.activeListId.value).toBeNull();
@@ -271,7 +292,7 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
   });
 
   it("reset wist de onthouden pagina (per-user, §7.1)", () => {
-    const id = L.createNewList("x");
+    const id = mk("x");
     L.setActiveList(id);
     L.reset();
     expect(loadView(USER).listId).toBeNull();
@@ -306,7 +327,7 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
 
   it("een lijst openen (bv. via '+ Nieuw lijstje' op Taken) zet de sectie op Lijstjes", async () => {
     L.setActiveSection("tasks");
-    const id = L.createNewList("Nieuw");
+    const id = mk("Nieuw");
     L.setActiveList(id);
     expect(L.activeSection.value).toBe("lists");
     expect(loadView(USER)).toEqual({
@@ -362,7 +383,7 @@ describe("useLists — een open takenlijst (LST-0051, §8.13)", () => {
 
   it("een lijst openen of van sectie wisselen sluit de takenlijst", () => {
     L.setActiveTodoList("T1");
-    const id = L.createNewList("Boodschappen");
+    const id = mk("Boodschappen");
     L.setActiveList(id);
     expect(L.activeTodoListId.value).toBeNull();
     expect(L.activeSection.value).toBe("lists");
@@ -450,7 +471,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     mocks.supabase = {};
     mocks.pullListsFromServer.mockReset();
     // De lijst staat al op de server: lege outbox, zodat de pull mag starten.
-    L.createNewList("Boodschappen");
+    mk("Boodschappen");
     saveQueue(USER, []);
   });
 
