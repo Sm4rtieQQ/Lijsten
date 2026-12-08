@@ -1,10 +1,29 @@
-/** Uniek id genereren (UUID waar mogelijk, anders tijd + random). */
+/**
+ * Uniek id: altijd een UUID v4, want elke id-kolom op de server is `uuid`
+ * (LST-0054). `crypto.randomUUID` bestaat alleen in een secure context
+ * (https/localhost); op een http-adres op het LAN valt dit terug op
+ * `crypto.getRandomValues`, dat er wel altijd is.
+ */
 export function createId(): string {
   const cryptoApi = globalThis.crypto;
-  if (cryptoApi && typeof cryptoApi.randomUUID === "function") {
+  if (typeof cryptoApi.randomUUID === "function") {
     return cryptoApi.randomUUID();
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40; // versie 4
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80; // variant RFC 4122
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Accepteert de `uuid`-kolom van Postgres dit id (canonieke vorm)? */
+export function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "../database.types";
+import { isUuid } from "../utils";
 
 /**
  * Nep-Supabase voor de specs (LST-0039): echte rijen per tabel, filters
@@ -33,6 +34,35 @@ export interface FakeSupabaseOptions {
   errorFor?: (request: FakeRequest) => PgError | null;
   /** Geen verbinding: elk request gooit `TypeError: Failed to fetch`. */
   offline?: () => boolean;
+  /**
+   * Weiger een id dat geen UUID is, zoals Postgres doet (`22P02`, LST-0054):
+   * `id` en elke `*_id`-kolom bij insert/upsert, en de id-lijst van een
+   * `reorder_*`. Staat nu nog uit omdat oudere specs ids als `"L1"` gebruiken;
+   * een later issue kan de standaard omzetten.
+   */
+  rejectNonUuidIds?: boolean;
+}
+
+const invalidUuidError = (value: string): PgError => ({
+  code: "22P02",
+  message: `invalid input syntax for type uuid: "${value}"`,
+});
+
+/** Het eerste id in dit request dat de `uuid`-kolom zou weigeren. */
+function firstNonUuid(request: FakeRequest): string | null {
+  const values: unknown[] = [];
+  if (request.op === "insert" || request.op === "upsert") {
+    for (const row of request.rows) {
+      for (const [column, value] of Object.entries(row)) {
+        if (column === "id" || column.endsWith("_id")) values.push(value);
+      }
+    }
+  } else if (request.op === "rpc") {
+    const spec = REORDER[request.table];
+    if (spec) values.push(...((request.args?.[spec.ids] ?? []) as unknown[]));
+  }
+  const bad = values.find((v) => typeof v === "string" && !isUuid(v));
+  return typeof bad === "string" ? bad : null;
 }
 
 export const missingTableError = (table: string): PgError => ({
@@ -104,6 +134,12 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         data: null,
         error: missingTableError(request.table),
       });
+    }
+    if (options.rejectNonUuidIds) {
+      const bad = firstNonUuid(request);
+      if (bad !== null) {
+        return Promise.resolve({ data: null, error: invalidUuidError(bad) });
+      }
     }
     const custom = options.errorFor?.(request);
     if (custom) return Promise.resolve({ data: null, error: custom });

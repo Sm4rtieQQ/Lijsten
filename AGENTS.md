@@ -151,11 +151,12 @@ Lijsten/
 │       ├── taskFormat.ts       # Dagkop `Maandag` + `07-12`, doorgerold `04-12`, datumveld `07/12/2026`, tijdstip `07/12/2026, 14:05` (eigen vormen, geen Intl)
 │       ├── outbox.ts           # Pure outbox-helpers (entry, prune, retry)
 │       ├── storage.ts          # Per-user storage + outbox
+│       ├── idMigration.ts      # Eenmalig bij het binden: lokale ids die geen UUID zijn → UUID, met alle verwijzingen (LST-0054, §7.3)
 │       ├── flushLock.ts        # Eén verzender over tabbladen: Web Locks of lease (§7.3)
 │       ├── authLog.ts          # Ring buffer van auth-events (diagnose onverwacht uitloggen, §7.1)
 │       ├── sync.ts             # Offline-first sync logica
 │       ├── errorMessages.ts    # Fout -> leesbare NL-tekst (§7.5)
-│       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts)
+│       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts; `rejectNonUuidIds` weigert niet-UUID-ids met `22P02`)
 │       ├── theme.ts            # Weergave: voorkeur Licht/Donker/Systeem → thema, key, theme-color (§8.20)
 │       └── utils.ts
 ├── dist/               # Build output (Vite) — NIET handmatig bewerken
@@ -176,7 +177,7 @@ Lijsten/
 - **Composables blijven testbaar:** `onMounted` hoort in de component die ze gebruikt, niet in de composable zelf. `useAuth` exposeert daarom `init()` en `App.vue` roept die aan.
 - Toegankelijkheid: gebruik semantische HTML, `aria-*` waar van toepassing (modal/dialog), focusbeheer in dialogs.
 - UI-teksten in het **Nederlands**, identifiers (vars/functies/props) in het **Engels**.
-- Gebruik `crypto.randomUUID()` waar mogelijk, met fallback.
+- Ids altijd via `createId()` (`lib/utils.ts`): een UUID v4, want elke id-kolom is `uuid`. `crypto.randomUUID()` bestaat alleen in een secure context (https/localhost); op een http-adres op het LAN valt `createId()` terug op `crypto.getRandomValues` (LST-0054).
 
 ## 6. Omgevingsvariabelen
 
@@ -245,6 +246,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
   - **Pull (voorlopige productkeuze):** zolang er geparkeerde of wachtende operaties zijn, is de outbox niet leeg en blijft de pull uit (§7.4): de lokale state blijft leidend en wijzigingen van andere apparaten komen pas binnen als de geparkeerde operatie lukt of na uitloggen. Alternatief (nog niet gekozen): toch pullen; dan verdwijnt het lokale effect van de geparkeerde operatie van het scherm, terwijl ze bewaard blijft.
   - **Samenvoegen:** een geparkeerde operatie is gefaald en wordt dus nooit samengevoegd (zie hierboven). **Lijst verwijderen** haalt nog steeds alle operaties van die lijst uit de wachtrij, ook geparkeerde (`pruneQueueForList`): de verwijdering door de gebruiker zelf vervangt ze.
   - **Geen migratie nodig:** `parkedAt` en `lastCode` zijn optioneel; een opgeslagen wachtrij van vóór #10 laadt ongewijzigd.
+  - **Lokale id-reparatie (LST-0054):** `bindSyncUser` roept eerst `migrateLocalIds` aan (`lib/idMigration.ts`). Elk id dat geen UUID is (gemaakt op een http-adres, vóór de fix van `createId`) krijgt een nieuwe UUID in de caches, beide wachtrijen en de laatst bezochte pagina, met alle verwijzingen mee. Een herschreven entry krijgt een schone pogingstatus (niet meer geparkeerd); andere entries blijven ongemoeid. Alles of niets, en idempotent.
 - **Eén verzender per gebruiker over tabbladen heen.** Tabbladen en de PWA naast een browsertab delen de outbox in localStorage. `runFlush` verstuurt daarom alleen met het slot `lijstjes-flush-<userId>` (`withFlushLock` in `lib/flushLock.ts`): Web Locks (`navigator.locks`) waar die bestaat, anders een lease in localStorage (`lijstjes:flush-lease:<userId>`, 15 s geldig, tijdens het versturen verlengd). Een tweede tabblad wacht op het slot (hooguit 30 s, `LOCK_WAIT_MS`; daarna verstuurt het zonder slot) en leest de wachtrij daarna opnieuw, dus een al verstuurde operatie gaat niet nog eens. Kan geen van beide (geen opslag, weigering), dan wordt zonder slot verstuurd zoals vroeger; creates zijn idempotent, dus dat blijft veilig. Het `storage`-event op de outbox- en sync-key ververst de wachtrijlengte, de pill en het sync-tijdstip in de andere tabbladen; daarvoor bewaart ook een geslaagde flush het tijdstip in de sync-meta.
 - **Timeout breekt af, nooit twee requests tegelijk.** Elk request van de sync (ook de pull) krijgt een `AbortSignal` (`.abortSignal(signal)`); na `REQUEST_TIMEOUT_MS` (10 s) wordt het afgebroken en telt de poging als mislukt. Schrijfrequests van één client lopen na elkaar: een nieuw request (ook de retry) wacht tot het vorige echt gestopt is. Stopt dat ook niet binnen 10 s, dan mislukt de nieuwe poging als timeout zonder iets te versturen en probeert de backoff het later opnieuw. Dit is een extra beveiliging; de idempotente creates hierboven blijven het echte vangnet.
 - **Item toevoegen herschikt de lijst niet.** Het nieuwe item komt bovenaan met positie `bovenste positie − 1` (negatief mag; server en pull sorteren op `position`), dus alleen een `item.create` en geen `item.reorder`. Slepen nummert de lijst wel opnieuw door.
