@@ -404,8 +404,10 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     });
     // Uitgelogd of gewisseld tijdens het versturen: dit resultaat hoort bij
     // een andere gebruiker. Niets aan de status, meta of retry van de nieuwe
-    // gebruiker veranderen (LST-0058).
-    if (boundUser !== userId) return NOT_FLUSHED;
+    // gebruiker veranderen. Heeft een ander tabblad de opslag gewist, dan ook
+    // niets meer voor deze gebruiker schrijven: geen meta, geen pull
+    // (LST-0058).
+    if (boundUser !== userId || lists.cleared) return NOT_FLUSHED;
     const tasks =
       loadTaskQueue(userId, browserStorage).length > 0
         ? await flushOutbox(userId, supabase, browserStorage, {
@@ -413,7 +415,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
             queue: "tasks",
           })
         : EMPTY_TASK_FLUSH;
-    if (boundUser !== userId) return NOT_FLUSHED;
+    if (boundUser !== userId || tasks.cleared) return NOT_FLUSHED;
 
     queueLength.value = lists.queue.length + tasks.queue.length;
     lastError.value = lists.error ?? tasks.error ?? pullError;

@@ -93,6 +93,12 @@ export interface FlushResult {
   missingTable: boolean;
   /** Outbox na de run (voor statusopbouw). */
   queue: OutboxEntry[];
+  /**
+   * De opslag van de gebruiker is tijdens de run gewist (uitloggen, ook in
+   * een ander tabblad): niets opgeslagen, en de aanroeper schrijft ook niets
+   * meer voor deze gebruiker (LST-0058).
+   */
+  cleared?: boolean;
 }
 
 interface FlushOptions {
@@ -239,6 +245,7 @@ export async function flushOutbox(
         parkedCount: 0,
         missingTable,
         queue: [],
+        cleared: true,
       };
     }
     const nextQueue = settle();

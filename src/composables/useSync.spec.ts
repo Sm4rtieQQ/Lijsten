@@ -449,7 +449,12 @@ describe("useSync — onverwachte fout tijdens het versturen (vangnet)", () => {
 });
 
 describe("useSync — wisselt de gebruiker tijdens een flush (LST-0058)", () => {
-  type Outcome = { ok: boolean; queue: unknown[]; error: string | null };
+  type Outcome = {
+    ok: boolean;
+    queue: unknown[];
+    error: string | null;
+    cleared?: boolean;
+  };
   let answer: (value: Outcome) => void = () => {};
   let fail: (reason: unknown) => void = () => {};
 
@@ -502,6 +507,27 @@ describe("useSync — wisselt de gebruiker tijdens een flush (LST-0058)", () => 
       expect(useSync().queueLength.value).toBe(0);
     },
   );
+
+  it("een ander tabblad wist de opslag tijdens de flush: geen meta en geen pull", async () => {
+    const puller = vi
+      .fn<() => Promise<string | null>>()
+      .mockResolvedValue(null);
+    registerPuller(puller);
+    try {
+      const run = syncWithServer();
+      await vi.waitFor(() => expect(mockFlushOutbox).toHaveBeenCalledOnce());
+      mockLoadQueue.mockReturnValue([]);
+
+      answer({ ok: true, queue: [], error: null, cleared: true });
+
+      await run;
+      expect(mockSaveSyncMeta).not.toHaveBeenCalled();
+      expect(puller).not.toHaveBeenCalled();
+      expect(lastSyncedAt.value).toBeNull();
+    } finally {
+      registerPuller(null);
+    }
+  });
 
   it("ook een onverwachte fout van user-1 laat user-2 met rust", async () => {
     const { run } = await switchDuringFlush();

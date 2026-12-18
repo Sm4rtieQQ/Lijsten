@@ -80,8 +80,11 @@ describe("flushOutbox — opslag gewist tijdens de flush (LST-0058)", () => {
         },
       });
 
-      await flushOutbox(USER, server.client, mem, { queue: kind });
+      const result = await flushOutbox(USER, server.client, mem, {
+        queue: kind,
+      });
 
+      expect(result.cleared).toBe(true);
       expect(server.requests).toHaveLength(1);
       for (const key of keys) expect(mem.keys()).not.toContain(key);
       expect(mem.keys()).toEqual([]);
