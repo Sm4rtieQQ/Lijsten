@@ -49,6 +49,7 @@ const {
   overId,
   side,
   ghost,
+  ghostStyle,
   onHandlePointerDown,
   cancel: cancelDrag,
   dispose: disposeDrag,
@@ -62,15 +63,6 @@ const {
 
 const draggedItem = computed(() =>
   list.value?.items.find((item) => item.id === draggingId.value),
-);
-const ghostStyle = computed(() =>
-  ghost.value
-    ? {
-        left: `${ghost.value.left}px`,
-        top: `${ghost.value.top}px`,
-        width: `${ghost.value.width}px`,
-      }
-    : {},
 );
 
 const itemCount = computed(() => list.value?.items.length ?? 0);

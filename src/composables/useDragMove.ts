@@ -82,6 +82,16 @@ export function useDragMove(options: DragMoveOptions) {
   const target = ref<DropTarget | null>(null);
   const overId = computed(() => target.value?.overId ?? null);
   const ghost = ref<DragGhost | null>(null);
+  /** De `style` van de zwevende kopie (§9: inline alleen voor runtime-waarden). */
+  const ghostStyle = computed(() =>
+    ghost.value
+      ? {
+          left: `${ghost.value.left}px`,
+          top: `${ghost.value.top}px`,
+          width: `${ghost.value.width}px`,
+        }
+      : {},
+  );
 
   let pending: Pending | null = null;
   let lastX = 0;
@@ -222,6 +232,7 @@ export function useDragMove(options: DragMoveOptions) {
     target,
     overId,
     ghost,
+    ghostStyle,
     onHandlePointerDown,
     cancel,
     dispose: cancel,

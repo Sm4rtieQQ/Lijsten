@@ -238,6 +238,7 @@ const {
   draggingId,
   target: dropTarget,
   ghost,
+  ghostStyle,
   onHandlePointerDown,
   cancel: cancelDrag,
   dispose: disposeDrag,
@@ -301,16 +302,6 @@ function rowDropSide(task: Task, ids: readonly string[]): DropSide | null {
 /** Boven een pijl wordt de kopie doorzichtig, zodat de gevulde pijl zichtbaar blijft (onder een vinger). */
 const overArrow = computed(
   () => dropTarget.value?.zone === "prev" || dropTarget.value?.zone === "next",
-);
-
-const ghostStyle = computed(() =>
-  ghost.value
-    ? {
-        left: `${ghost.value.left}px`,
-        top: `${ghost.value.top}px`,
-        width: `${ghost.value.width}px`,
-      }
-    : {},
 );
 
 /**

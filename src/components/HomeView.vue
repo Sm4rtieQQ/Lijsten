@@ -213,6 +213,7 @@ const {
   overId,
   side,
   ghost,
+  ghostStyle,
   onHandlePointerDown,
   dispose: disposeDrag,
 } = useDragReorder({
@@ -223,15 +224,6 @@ onBeforeUnmount(disposeDrag);
 
 const draggedList = computed(() =>
   lists.value.find((list) => list.id === draggingId.value),
-);
-const ghostStyle = computed(() =>
-  ghost.value
-    ? {
-        left: `${ghost.value.left}px`,
-        top: `${ghost.value.top}px`,
-        width: `${ghost.value.width}px`,
-      }
-    : {},
 );
 </script>
 
