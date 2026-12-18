@@ -529,6 +529,17 @@ describe("useSync — wisselt de gebruiker tijdens een flush (LST-0058)", () => 
     }
   });
 
+  it("een ander tabblad wist de opslag tijdens een losse flush: de status blijft niet op syncing", async () => {
+    const run = flushNow();
+    await vi.waitFor(() => expect(mockFlushOutbox).toHaveBeenCalledOnce());
+    mockLoadQueue.mockReturnValue([]);
+
+    answer({ ok: true, queue: [], error: null, cleared: true });
+
+    await expect(run).resolves.toBe(false);
+    expect(status.value).toBe("synced");
+  });
+
   it("ook een onverwachte fout van user-1 laat user-2 met rust", async () => {
     const { run } = await switchDuringFlush();
 

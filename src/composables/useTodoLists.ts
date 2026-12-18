@@ -154,8 +154,10 @@ function deleteTodoList(id: string): void {
     },
     queue,
   );
-  tasks.removeTasksOfList(id);
+  // Eerst het geheugen: faalt daarna een cache-write, dan klopt wat de
+  // gebruiker ziet met de wachtrij.
   todoLists.value = todoLists.value.filter((l) => l.id !== id);
+  tasks.removeTasksOfList(id);
   persist();
 }
 

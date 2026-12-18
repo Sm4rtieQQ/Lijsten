@@ -391,6 +391,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
   const userId = boundUser;
   flushing = true;
   status.value = "syncing";
+  let cleared = false;
 
   // `flushOutbox` mag nooit rejecten, maar dit is het vangnet (D3): mocht er
   // tóch een onverwerkte fout doorheen komen, dan krijgen we een leesbare
@@ -405,9 +406,11 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     // Uitgelogd of gewisseld tijdens het versturen: dit resultaat hoort bij
     // een andere gebruiker. Niets aan de status, meta of retry van de nieuwe
     // gebruiker veranderen. Heeft een ander tabblad de opslag gewist, dan ook
-    // niets meer voor deze gebruiker schrijven: geen meta, geen pull
-    // (LST-0058).
-    if (boundUser !== userId || lists.cleared) return NOT_FLUSHED;
+    // niets meer voor deze gebruiker schrijven: geen meta, geen pull; de
+    // status volgt in `finally` (LST-0058).
+    if (boundUser !== userId) return NOT_FLUSHED;
+    cleared = Boolean(lists.cleared);
+    if (cleared) return NOT_FLUSHED;
     const tasks =
       loadTaskQueue(userId, browserStorage).length > 0
         ? await flushOutbox(userId, supabase, browserStorage, {
@@ -415,7 +418,9 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
             queue: "tasks",
           })
         : EMPTY_TASK_FLUSH;
-    if (boundUser !== userId || tasks.cleared) return NOT_FLUSHED;
+    if (boundUser !== userId) return NOT_FLUSHED;
+    cleared = Boolean(tasks.cleared);
+    if (cleared) return NOT_FLUSHED;
 
     queueLength.value = lists.queue.length + tasks.queue.length;
     lastError.value = lists.error ?? tasks.error ?? pullError;
@@ -458,6 +463,9 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     return NOT_FLUSHED;
   } finally {
     flushing = false;
+    // Gewiste opslag, zelfde gebruiker: de status opnieuw afleiden, anders
+    // blijft hij op `syncing` staan (LST-0058).
+    if (cleared && boundUser === userId) refreshStatus();
   }
 }
 

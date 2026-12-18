@@ -370,6 +370,26 @@ describe("useTodoLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
     expect(snapshot()).toBe(before);
   });
 
+  it("deleteTodoList: faalt de taken-cache na de wachtrij, dan klopt het geheugen wel", () => {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:tasks:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+
+    expect(() => L.deleteTodoList("A")).toThrow();
+
+    expect(opTypes()).toEqual(["todo_list.delete"]);
+    expect(L.todoLists.value.map((l) => l.id)).toEqual(["B"]);
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["t2"]);
+  });
+
   it("deleteTodoList schoont en zet de delete in één schrijfactie", () => {
     saveTaskQueue(USER, [
       createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
