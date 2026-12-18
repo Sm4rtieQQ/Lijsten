@@ -21,7 +21,7 @@ name: "§5 Taak slepen"
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "Mijn taken"
+    visible: "Takenlijst ${TASK_LIST} openen|Drie"
     timeout: 30000
 - runFlow:
     when:
@@ -29,9 +29,9 @@ name: "§5 Taak slepen"
     commands:
       - tapOn: "Takenlijst ${TASK_LIST} openen"
 - extendedWaitUntil:
-    visible: "Mijn taken"
+    notVisible: "Takenlijst .* openen"
     timeout: 10000
-- assertNotVisible: "Takenlijst .* openen"
+- assertVisible: "Mijn taken"
 - assertVisible:
     text: "Drie"
     above:
