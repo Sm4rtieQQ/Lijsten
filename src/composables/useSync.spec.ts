@@ -206,6 +206,20 @@ describe("useSync — volledige sync: pushen en dan binnenhalen (AGENTS.md §7.4
     expect(lastError.value).toBe(NETWORK_ERROR);
   });
 
+  it("een volle opslag laat de volledige sync niet rejecten (§7.5, LST-0058)", async () => {
+    mockSaveSyncMeta.mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    try {
+      await expect(syncWithServer()).resolves.toBeUndefined();
+      expect(puller).toHaveBeenCalledOnce();
+      expect(status.value).toBe("synced");
+      expect(lastError.value).toBeNull();
+    } finally {
+      mockSaveSyncMeta.mockReset();
+    }
+  });
+
   it("de pill (syncNow) doet de volledige sync", async () => {
     await syncNow();
     expect(mockFlushOutbox).toHaveBeenCalledOnce();

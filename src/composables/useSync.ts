@@ -419,21 +419,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
       tasks.ok &&
       !tasks.parkedCount &&
       !tasks.missingTable;
-    if (clean) {
-      lastSyncedAt.value = new Date().toISOString();
-      // Bewaren, zodat andere tabbladen het tijdstip via `storage` volgen.
-      // Best effort: een volle of geblokkeerde opslag maakt een geslaagde
-      // flush niet alsnog tot een fout (en start geen retry-lus).
-      try {
-        saveSyncMeta(
-          userId,
-          { lastSyncedAt: lastSyncedAt.value, lastError: null },
-          browserStorage,
-        );
-      } catch {
-        // Alleen het tijdstip in andere tabbladen loopt dan achter.
-      }
-    }
+    if (clean) markSynced(userId);
     // refreshStatus() leidt de status af uit de outbox; de fout zit erin
     // gemarkeerd, dus bij niet-ok wordt dit "error".
     refreshStatus();
@@ -461,6 +447,25 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     return NOT_FLUSHED;
   } finally {
     flushing = false;
+  }
+}
+
+/**
+ * Een schone sync: nieuw tijdstip, ook in de sync-meta, zodat andere
+ * tabbladen het via `storage` volgen. Best effort: een volle of geblokkeerde
+ * opslag maakt een geslaagde sync niet alsnog tot een fout, start geen
+ * retry-lus en laat `syncWithServer` nooit rejecten (§7.5).
+ */
+function markSynced(userId: string): void {
+  lastSyncedAt.value = new Date().toISOString();
+  try {
+    saveSyncMeta(
+      userId,
+      { lastSyncedAt: lastSyncedAt.value, lastError: null },
+      browserStorage,
+    );
+  } catch {
+    // Alleen het tijdstip in andere tabbladen loopt dan achter.
   }
 }
 
@@ -518,14 +523,7 @@ async function doSync(): Promise<void> {
 
   // Een fout uit de flush (bv. van de andere wachtrij) blijft staan.
   lastError.value = pullError ?? lastError.value;
-  if (!pullError && flushed.clean) {
-    lastSyncedAt.value = new Date().toISOString();
-    saveSyncMeta(
-      userId,
-      { lastSyncedAt: lastSyncedAt.value, lastError: null },
-      browserStorage,
-    );
-  }
+  if (!pullError && flushed.clean) markSynced(userId);
   refreshStatus();
 }
 
