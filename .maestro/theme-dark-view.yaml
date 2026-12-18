@@ -9,12 +9,13 @@ name: "§6 Weergave donker bekijken"
 - takeScreenshot: weergave-01-overzicht-donker
 - tapOn: "Takenlijst ${TASK_LIST} openen"
 - extendedWaitUntil:
-    visible: "Alle taken"
-    timeout: 10000
-- takeScreenshot: weergave-02-takenlijst-donker
-- tapOn: "Alle taken"
-- extendedWaitUntil:
     visible: "Mijn taken"
+    timeout: 10000
+- assertNotVisible: "Takenlijst .* openen"
+- takeScreenshot: weergave-02-takenlijst-donker
+- tapOn: "Mijn taken"
+- extendedWaitUntil:
+    visible: "Takenlijst ${TASK_LIST} openen"
     timeout: 10000
 - launchApp:
     stopApp: true

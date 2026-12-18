@@ -9,5 +9,6 @@ appId: com.lijstjes.app.debug
 - runFlow: close-keyboard.yaml
 - tapOn: "Maak takenlijst.*"
 - extendedWaitUntil:
-    visible: "Alle taken"
+    visible: "Mijn taken"
     timeout: 10000
+- assertNotVisible: "Takenlijst .* openen"
