@@ -84,6 +84,20 @@ const task = (id: string, todoListId: string): Task => ({
   updatedAt: "2026-12-01T09:00:00.000Z",
 });
 
+/** Parkeert de hele opgeslagen taakwachtrij (de server weigerde hem blijvend). */
+const parkTaskQueue = (): void =>
+  saveTaskQueue(
+    USER,
+    loadTaskQueue(USER).map((entry) => ({
+      ...entry,
+      attempts: 3,
+      rejections: 3,
+      lastError: "Geen toegang tot deze gegevens.",
+      lastCode: "23503",
+      parkedAt: "2026-12-18T10:00:00.000Z",
+    })),
+  );
+
 const NOW = new Date(2026, 11, 7, 12, 0);
 
 beforeEach(() => {
@@ -319,6 +333,41 @@ describe("useTodoLists — pull", () => {
       missingTable: false,
     });
     await expect(todoListPull()()).resolves.toBe("Synchronisatie mislukt.");
+  });
+
+  it("een geparkeerde taak bevriest de takenlijsten niet meer (gedeelde wachtrij, LST-0059)", async () => {
+    saveTodoLists(USER, [list("A")]);
+    bind(USER);
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
+    ]);
+    parkTaskQueue();
+    mocks.pullTodoListsFromServer.mockResolvedValue({
+      data: [list("A"), list("S")],
+      error: null,
+      missingTable: false,
+    });
+
+    await todoListPull()();
+
+    expect(L.todoLists.value.map((l) => l.id)).toEqual(["A", "S"]);
+  });
+
+  it("een geparkeerde hernoeming houdt de lokale titel (LST-0059)", async () => {
+    saveTodoLists(USER, [list("A")]);
+    bind(USER);
+    L.renameTodoList("A", "Lokaal");
+    parkTaskQueue();
+    mocks.pullTodoListsFromServer.mockResolvedValue({
+      data: [list("A", { title: "Server" }), list("S")],
+      error: null,
+      missingTable: false,
+    });
+
+    await todoListPull()();
+
+    expect(L.todoLists.value.map((l) => l.title)).toEqual(["Lokaal", "S"]);
+    expect(loadTodoLists(USER)).toEqual(L.todoLists.value);
   });
 });
 

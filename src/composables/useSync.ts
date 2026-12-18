@@ -1,6 +1,6 @@
 import { ref, type Ref } from "vue";
 
-import { nextRetryAttempt } from "../lib/outbox";
+import { nextRetryAttempt, pinnedKeys } from "../lib/outbox";
 import { flushOutbox, backoffMs, type FlushResult } from "../lib/sync";
 import { withFlushLock } from "../lib/flushLock";
 import { ID_MIGRATION_FAILED, migrateLocalIds } from "../lib/idMigration";
@@ -29,7 +29,8 @@ export type SyncStatus = "synced" | "pending" | "syncing" | "error";
 type Puller = () => Promise<string | null>;
 
 /**
- * Per wachtrij: is hij na de flush leeg en zonder fout, zodat zijn pull mag?
+ * Per wachtrij: mag zijn pull na de flush (niets meer te versturen, alleen
+ * nog geparkeerde operaties of wat erachter wacht; LST-0059)?
  * `clean`: niets gefaald of geparkeerd (taken die op de `tasks`-tabel wachten,
  * LST-0039, tellen niet als fout).
  */
@@ -446,11 +447,12 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
       // zijn ook `ok`: geen retry-lus, de volgende flush probeert het weer.
       scheduleRetry(nextRetryAttempt([...lists.queue, ...tasks.queue]));
     }
-    // Niet leeg (ook door geparkeerde operaties) → geen pull van díe
-    // wachtrij: de lokale state blijft leidend (§7.4).
+    // Nog iets te versturen → geen pull van díe wachtrij: de lokale state
+    // blijft leidend (§7.4). Alleen geparkeerde operaties (en wat erachter
+    // wacht) over: wel pullen, rond hun sleutels (LST-0059).
     return {
-      lists: lists.ok && lists.queue.length === 0,
-      tasks: tasks.ok && tasks.queue.length === 0,
+      lists: lists.ok && pinnedKeys(lists.queue) !== null,
+      tasks: tasks.ok && pinnedKeys(tasks.queue) !== null,
       clean,
     };
   } catch (err) {
@@ -495,7 +497,8 @@ function scheduleRetry(attempts: number): void {
 
 /**
  * Volledige sync: outbox pushen en daarna de server binnenhalen (alleen als
- * de outbox leeg is — anders blijft de lokale state leidend). Eén tegelijk:
+ * de outbox niets meer kan versturen; geparkeerde operaties houden hun eigen
+ * sleutels lokaal, LST-0059). Eén tegelijk:
  * een tweede aanroep wacht op de lopende. De pill staat de hele tijd op
  * `syncing` en eindigt op `synced` of `error`. Reject nooit (§7.5).
  */

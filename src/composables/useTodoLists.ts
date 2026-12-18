@@ -1,4 +1,9 @@
-import { createOutboxEntry, pruneQueueForTodoList } from "../lib/outbox";
+import {
+  createOutboxEntry,
+  pinnedKeys,
+  pruneQueueForTodoList,
+} from "../lib/outbox";
+import { mergeTodoLists } from "../lib/pullMerge";
 import {
   browserStorage,
   loadTaskQueue,
@@ -173,14 +178,15 @@ function reorderTodoLists(ids: string[]): void {
 
 /**
  * De pull-stap voor takenlijsten (bij `useSync`, in de taakwachtrij ná die
- * van `useTasks`). Net als bij lijsten (§7.4) alleen bij een lege
- * taakwachtrij, vóór én na het request, en als er intussen lokaal niets
- * veranderde. Bestaat de `todo_lists`-tabel nog niet, dan stil overslaan.
+ * van `useTasks`). Net als bij lijsten (§7.4) alleen als de taakwachtrij
+ * niets meer kan versturen, vóór én na het request, en als er intussen lokaal
+ * niets veranderde; geparkeerde operaties houden alleen hun eigen sleutels
+ * lokaal (`pinnedKeys`, LST-0059). Bestaat de `todo_lists`-tabel nog niet, dan stil overslaan.
  */
 async function pullFromServer(): Promise<string | null> {
   const user = boundUser;
   if (!user || !supabase) return null;
-  if (loadTaskQueue(user, browserStorage).length > 0) return null;
+  if (pinnedKeys(loadTaskQueue(user, browserStorage)) === null) return null;
   const token = bindToken;
   const mutationsBefore = mutationCount;
 
@@ -191,14 +197,13 @@ async function pullFromServer(): Promise<string | null> {
     return null;
   }
   if (result.error) return result.error;
-  if (
-    mutationCount !== mutationsBefore ||
-    loadTaskQueue(user, browserStorage).length > 0
-  ) {
+  const pinned = pinnedKeys(loadTaskQueue(user, browserStorage));
+  if (mutationCount !== mutationsBefore || pinned === null) {
     return null; // lokale state blijft leidend; de volgende sync haalt in
   }
-  todoLists.value = result.data;
-  saveTodoLists(user, result.data, browserStorage);
+  const merged = mergeTodoLists(result.data, todoLists.value, pinned);
+  todoLists.value = merged;
+  saveTodoLists(user, merged, browserStorage);
   todoListsKnown.value = true;
   return null;
 }
