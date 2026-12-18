@@ -225,11 +225,12 @@ function isBatchable(entry: OutboxEntry): boolean {
  * - opeenvolgende `item.create` → één insert met alle rijen;
  * - opeenvolgende `item.delete` van dezelfde lijst → één delete;
  * - opeenvolgende `task.create` / `task.delete` net zo (LST-0039).
- * Al het andere gaat alleen. Een operatie die de **server** al eens weigerde
- * (duplicaat, geen toegang, onbekende fout) gaat ook alleen, zodat één
- * probleemgeval niet een hele bundel laat mislukken. Na een netwerkfout of
- * timeout mag een operatie wél weer mee in een bundel — anders zou na een
- * offline periode alles los worden verstuurd.
+ * Al het andere gaat alleen. Een operatie die de **server** blijvend weigerde
+ * (`isPermanentError` op `lastCode`, bv. duplicaat of geen toegang) gaat ook
+ * alleen, zodat één probleemgeval niet een hele bundel laat mislukken. Na een
+ * netwerkfout, timeout of andere tijdelijke fout (ook zonder code) mag een
+ * operatie wél weer mee in een bundel — anders zou na een offline periode
+ * alles los worden verstuurd.
  */
 export function nextBatch(pending: readonly OutboxEntry[]): OutboxEntry[] {
   const first = pending[0];
