@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
 import { useTodoLists } from "../composables/useTodoLists";
-import { MAX_TITLE_LENGTH, titleSize } from "../lib/titleSize";
+import EditableTitle from "./EditableTitle.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import TasksSection from "./TasksSection.vue";
-import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiButton from "./ui/UiButton.vue";
-import UiInput from "./ui/UiInput.vue";
 
 /**
  * De pagina van één takenlijst (LST-0051), zoals de pagina van een lijst
@@ -24,24 +22,12 @@ const todoList = computed(() =>
   todoLists.value.find((list) => list.id === activeTodoListId.value),
 );
 
-/** Titel in het veld; volgt de lijst, wordt bij `change` opgeslagen. */
-const titleDraft = ref("");
-watch(
-  () => todoList.value?.title,
-  (title) => {
-    titleDraft.value = title ?? "";
-  },
-  { immediate: true },
-);
-/** Volgt het veld tijdens het typen, zodat de letter meteen meekrimpt (#47). */
-const titleDraftSize = computed(() => titleSize(titleDraft.value));
-
-function onTitleChange(): void {
+/** Leeg of ongeldig: `EditableTitle` zet de oude titel terug. */
+function saveTitle(draft: string): boolean {
   const list = todoList.value;
-  if (!list) return;
-  const title = titleDraft.value.trim();
-  const result = title ? renameTodoList(list.id, title) : null;
-  if (!result?.ok) titleDraft.value = list.title;
+  if (!list) return true;
+  const title = draft.trim();
+  return title ? renameTodoList(list.id, title).ok : false;
 }
 
 function goBack(): void {
@@ -74,23 +60,12 @@ onBeforeUnmount(() => {
 <template>
   <section class="animate-fade">
     <template v-if="activeTodoListId">
-      <!-- De titel krijgt de hele rij; de pill staat in de rij eronder (§7.4). -->
-      <header v-if="todoList" class="mb-[18px]" data-testid="title-row">
-        <div class="relative min-w-0">
-          <!-- De oranje lijn groeit mee zolang de titel focus heeft. -->
-          <UiInput
-            v-model="titleDraft"
-            variant="bare"
-            class="peer w-full pb-[9px] font-display text-4xl font-semibold tracking-[-0.045em] text-ellipsis data-[title-size=md]:text-3xl data-[title-size=sm]:text-2xl max-sm:text-3xl max-sm:data-[title-size=md]:text-2xl max-sm:data-[title-size=sm]:text-xl"
-            type="text"
-            :maxlength="MAX_TITLE_LENGTH"
-            :data-title-size="titleDraftSize"
-            aria-label="Naam van de takenlijst"
-            @change="onTitleChange"
-          />
-          <UiAccentLine grow class="absolute bottom-0 left-0" />
-        </div>
-      </header>
+      <EditableTitle
+        v-if="todoList"
+        :title="todoList.title"
+        label="Naam van de takenlijst"
+        :save="saveTitle"
+      />
 
       <header
         class="mb-[25px] flex items-center justify-between gap-4"
