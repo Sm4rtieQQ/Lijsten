@@ -6,6 +6,8 @@ vi.mock("../lib/supabase", () => ({
 }));
 
 import { bindSyncUser, useSync } from "./useSync";
+import { AUTH_LOG_KEY, readAuthLog } from "../lib/authLog";
+import { ID_MIGRATION_FAILED } from "../lib/idMigration";
 import { createOutboxEntry } from "../lib/outbox";
 import {
   loadQueue,
@@ -95,6 +97,36 @@ describe("useSync — bindSyncUser repareert lokale ids (LST-0054)", () => {
     expect(JSON.stringify({ ...localStorage })).toBe(before);
     expect(loadTasks(USER)![0]!.id).toBe(BAD_TASK);
     expect(useSync().queueLength.value).toBe(1);
+  });
+
+  it("een mislukte reparatie komt in de diagnoselog (LST-0058)", () => {
+    seed();
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key !== AUTH_LOG_KEY) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+
+    bindSyncUser(USER);
+
+    vi.restoreAllMocks();
+    expect(readAuthLog().map((entry) => entry.event)).toEqual([
+      ID_MIGRATION_FAILED,
+    ]);
+  });
+
+  it("een geslaagde reparatie logt niets", () => {
+    seed();
+
+    bindSyncUser(USER);
+
+    expect(readAuthLog()).toEqual([]);
   });
 
   it("zonder gebruiker (uitloggen) wordt niets gerepareerd", () => {

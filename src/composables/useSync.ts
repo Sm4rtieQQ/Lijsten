@@ -3,7 +3,8 @@ import { ref, type Ref } from "vue";
 import { nextRetryAttempt } from "../lib/outbox";
 import { flushOutbox, backoffMs, type FlushResult } from "../lib/sync";
 import { withFlushLock } from "../lib/flushLock";
-import { migrateLocalIds } from "../lib/idMigration";
+import { ID_MIGRATION_FAILED, migrateLocalIds } from "../lib/idMigration";
+import { appendAuthLog } from "../lib/authLog";
 import { toUserFacingError, NETWORK_ERROR } from "../lib/errorMessages";
 import {
   loadSyncMeta,
@@ -203,7 +204,9 @@ export function bindSyncUser(userId: string | null): void {
     try {
       migrateLocalIds(userId, browserStorage);
     } catch {
-      // Volgende start opnieuw (idempotent).
+      // Volgende start opnieuw (idempotent). Wel zichtbaar maken in de
+      // diagnoselog (`lijstjesAuthLog()`), anders blijft dit stil (LST-0058).
+      appendAuthLog(ID_MIGRATION_FAILED, false);
     }
   }
   boundUser = userId;
