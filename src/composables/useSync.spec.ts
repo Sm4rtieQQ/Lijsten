@@ -447,3 +447,69 @@ describe("useSync — onverwachte fout tijdens het versturen (vangnet)", () => {
     await vi.waitFor(() => expect(mockFlushOutbox).toHaveBeenCalledTimes(2));
   });
 });
+
+describe("useSync — wisselt de gebruiker tijdens een flush (LST-0058)", () => {
+  type Outcome = { ok: boolean; queue: unknown[]; error: string | null };
+  let answer: (value: Outcome) => void = () => {};
+  let fail: (reason: unknown) => void = () => {};
+
+  beforeEach(() => {
+    setOnline(true);
+    mockFlushOutbox.mockReset();
+    mockLoadQueue.mockReset();
+    mockLoadSyncMeta.mockReset();
+    mockSaveSyncMeta.mockReset();
+    mockLoadSyncMeta.mockReturnValue({ lastSyncedAt: null });
+    mockLoadQueue.mockReturnValue([
+      { opId: "op-1", attempts: 0, lastError: null },
+    ]);
+    mockFlushOutbox.mockImplementation(
+      () =>
+        new Promise<Outcome>((resolve, reject) => {
+          answer = resolve;
+          fail = reject;
+        }),
+    );
+    bindSyncUser("user-1");
+  });
+  afterEach(() => bindSyncUser(null));
+
+  /** Een flush voor user-1 loopt; daarna logt die uit en user-2 in. */
+  async function switchDuringFlush(): Promise<{ run: Promise<boolean> }> {
+    const run = flushNow();
+    await vi.waitFor(() => expect(mockFlushOutbox).toHaveBeenCalledOnce());
+    bindSyncUser(null);
+    mockLoadQueue.mockReturnValue([]);
+    bindSyncUser("user-2");
+    return { run };
+  }
+
+  it.each([
+    ["gelukt", { ok: true, queue: [], error: null }],
+    ["mislukt", { ok: false, queue: [{ opId: "op-1" }], error: "Kapot" }],
+  ])(
+    "een %s resultaat van user-1 raakt de status van user-2 niet",
+    async (_label, outcome) => {
+      const { run } = await switchDuringFlush();
+
+      answer(outcome);
+
+      await expect(run).resolves.toBe(false);
+      expect(mockSaveSyncMeta).not.toHaveBeenCalled();
+      expect(status.value).toBe("synced");
+      expect(lastError.value).toBeNull();
+      expect(lastSyncedAt.value).toBeNull();
+      expect(useSync().queueLength.value).toBe(0);
+    },
+  );
+
+  it("ook een onverwachte fout van user-1 laat user-2 met rust", async () => {
+    const { run } = await switchDuringFlush();
+
+    fail(new Error("onverwacht"));
+
+    await expect(run).resolves.toBe(false);
+    expect(status.value).toBe("synced");
+    expect(lastError.value).toBeNull();
+  });
+});

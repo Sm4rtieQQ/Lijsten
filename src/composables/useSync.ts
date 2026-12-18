@@ -402,6 +402,10 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     const lists = await flushOutbox(userId, supabase, browserStorage, {
       retryParked,
     });
+    // Uitgelogd of gewisseld tijdens het versturen: dit resultaat hoort bij
+    // een andere gebruiker. Niets aan de status, meta of retry van de nieuwe
+    // gebruiker veranderen (LST-0058).
+    if (boundUser !== userId) return NOT_FLUSHED;
     const tasks =
       loadTaskQueue(userId, browserStorage).length > 0
         ? await flushOutbox(userId, supabase, browserStorage, {
@@ -409,6 +413,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
             queue: "tasks",
           })
         : EMPTY_TASK_FLUSH;
+    if (boundUser !== userId) return NOT_FLUSHED;
 
     queueLength.value = lists.queue.length + tasks.queue.length;
     lastError.value = lists.error ?? tasks.error ?? pullError;
@@ -442,10 +447,11 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
       clean,
     };
   } catch (err) {
+    if (boundUser !== userId) return NOT_FLUSHED;
     // Onverwerkte fout (vangnet): status op error, leesbare tekst, retry.
     lastError.value = toUserFacingError(err);
     status.value = "error";
-    const queue = boundUser ? loadAllQueues(boundUser) : [];
+    const queue = loadAllQueues(userId);
     scheduleRetry(nextRetryAttempt(queue));
     return NOT_FLUSHED;
   } finally {
