@@ -173,16 +173,20 @@ async function pullFromServer(): Promise<string | null> {
     return null;
   }
   const token = hydrateToken.value;
-  if (pinnedKeys(loadQueue(user, browserStorage)) === null) return null;
+  const pinnedBefore = pinnedKeys(loadQueue(user, browserStorage));
+  if (pinnedBefore === null) return null;
   const mutationsBefore = mutationCount;
 
   const { data, error } = await pullListsFromServer(user, supabase);
   if (token !== hydrateToken.value) return null; // gebruiker gewisseld
   if (error) return error;
-  const pinned = pinnedKeys(loadQueue(user, browserStorage));
-  if (mutationCount !== mutationsBefore || pinned === null) {
+  const pinnedAfter = pinnedKeys(loadQueue(user, browserStorage));
+  if (mutationCount !== mutationsBefore || pinnedAfter === null) {
     return null; // lokale state blijft leidend; de volgende sync haalt in
   }
+  // Vóór én na: een ander tabblad kan een geparkeerde operatie intussen
+  // verstuurd hebben, terwijl het antwoord nog van daarvoor is.
+  const pinned = new Set([...pinnedBefore, ...pinnedAfter]);
   const merged = mergeLists(data, lists.value, pinned);
   lists.value = merged;
   listsKnown.value = true;

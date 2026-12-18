@@ -646,6 +646,25 @@ describe("useLists — pull rond geparkeerde operaties (LST-0059)", () => {
     expect(L.lists.value.map((l) => l.id)).toEqual([other.id]);
   });
 
+  it("verstuurt een ander tabblad de geparkeerde tijdens de pull, dan blijft hij lokaal", async () => {
+    const list = L.lists.value[0]!;
+    L.addItem(list.id, "melk");
+    parkQueue();
+    let respond!: (result: { data: List[]; error: null }) => void;
+    mocks.pullListsFromServer.mockReturnValueOnce(
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+    );
+    const pending = pull();
+
+    saveQueue(USER, []); // het andere tabblad kreeg hem alsnog verstuurd
+    respond({ data: [{ ...list, items: [] }], error: null }); // van daarvoor
+
+    await expect(pending).resolves.toBeNull();
+    expect(L.lists.value[0]!.items.map((i) => i.text)).toEqual(["melk"]);
+  });
+
   it("staat er naast de geparkeerde nog iets te versturen, dan geen pull", async () => {
     const list = L.lists.value[0]!;
     L.addItem(list.id, "melk");

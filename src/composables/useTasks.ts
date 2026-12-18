@@ -525,7 +525,8 @@ const isInt4 = (value: number): boolean =>
 async function pullFromServer(): Promise<string | null> {
   const user = boundUser;
   if (!user || !supabase) return null;
-  if (pinnedKeys(loadTaskQueue(user, browserStorage)) === null) return null;
+  const pinnedBefore = pinnedKeys(loadTaskQueue(user, browserStorage));
+  if (pinnedBefore === null) return null;
   const token = bindToken;
   const mutationsBefore = mutationCount;
 
@@ -533,10 +534,11 @@ async function pullFromServer(): Promise<string | null> {
   if (token !== bindToken) return null; // gebruiker gewisseld
   if (result.missingTable) return null;
   if (result.error) return result.error;
-  const pinned = pinnedKeys(loadTaskQueue(user, browserStorage));
-  if (mutationCount !== mutationsBefore || pinned === null) {
+  const pinnedAfter = pinnedKeys(loadTaskQueue(user, browserStorage));
+  if (mutationCount !== mutationsBefore || pinnedAfter === null) {
     return null; // lokale state blijft leidend; de volgende sync haalt in
   }
+  const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
   const merged = mergeTasks(
     result.data,
     tasks.value,
