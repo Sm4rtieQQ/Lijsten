@@ -4,11 +4,13 @@ import {
   CONNECTION_DROPPED,
   DUPLICATE_ERROR,
   NETWORK_ERROR,
+  SYNC_GENERIC_ERROR,
 } from "./errorMessages";
 import { createListItem } from "../types/app";
 import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
 import {
   MAX_BATCH_SIZE,
+  UNKNOWN_OPERATION_CODE,
   compactOutbox,
   createOutboxEntry,
   nextBatch,
@@ -196,10 +198,15 @@ describe("nextBatch — gebundelde requests (AGENTS.md §7.3)", () => {
       itemId: createListItem({ listId, text: "x" }).id,
       listId,
     });
-  const withError = (e: OutboxEntry, lastError: string): OutboxEntry => ({
+  const withError = (
+    e: OutboxEntry,
+    lastError: string,
+    lastCode: string | null,
+  ): OutboxEntry => ({
     ...e,
     attempts: 1,
     lastError,
+    lastCode,
   });
 
   it("opeenvolgende creates samen; stopt bij een ander type", () => {
@@ -228,13 +235,26 @@ describe("nextBatch — gebundelde requests (AGENTS.md §7.3)", () => {
   });
 
   it("door de server geweigerd → alleen; na een netwerkfout → weer bundelbaar", () => {
-    const rejected = withError(create("dubbel"), DUPLICATE_ERROR);
+    const rejected = withError(create("dubbel"), DUPLICATE_ERROR, "23505");
     expect(nextBatch([rejected, create("b")])).toEqual([rejected]);
     expect(nextBatch([create("a"), rejected])).toHaveLength(1);
 
-    const offline = withError(create("a"), NETWORK_ERROR);
-    const timedOut = withError(create("b"), CONNECTION_DROPPED);
+    const offline = withError(create("a"), NETWORK_ERROR, null);
+    const timedOut = withError(create("b"), CONNECTION_DROPPED, null);
     expect(nextBatch([offline, timedOut, create("c")])).toHaveLength(3);
+  });
+
+  // S3: de code beslist, niet de opgeslagen tekst. Een verlopen JWT
+  // (PGRST3xx) is tijdelijk, en een andere tekst verandert niets.
+  it("bundelbaar volgt de foutcode, niet de tekst (LST-0058)", () => {
+    const jwt = withError(create("a"), SYNC_GENERIC_ERROR, "PGRST301");
+    expect(nextBatch([jwt, create("b")])).toHaveLength(2);
+
+    const reworded = withError(create("a"), "Een andere tekst.", "42501");
+    expect(nextBatch([reworded, create("b")])).toEqual([reworded]);
+
+    const unknownOp = withError(create("a"), "x", UNKNOWN_OPERATION_CODE);
+    expect(nextBatch([unknownOp, create("b")])).toEqual([unknownOp]);
   });
 
   it(`hooguit ${MAX_BATCH_SIZE} per bundel`, () => {

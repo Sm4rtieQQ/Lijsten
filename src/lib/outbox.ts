@@ -4,7 +4,6 @@ import {
   type OutboxEntry,
   type OutboxOpPayload,
 } from "../types/sync";
-import { CONNECTION_DROPPED, NETWORK_ERROR } from "./errorMessages";
 import { createId } from "./utils";
 
 /**
@@ -209,22 +208,15 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
 /** Maximaal zoveel operaties in één gebundeld request. */
 export const MAX_BATCH_SIZE = 100;
 
-/** Fouten die aan de verbinding lagen, niet aan de operatie zelf. */
-const TRANSIENT_ERRORS: ReadonlySet<string> = new Set([
-  NETWORK_ERROR,
-  CONNECTION_DROPPED,
-]);
-
 /**
- * Nog nooit geprobeerd, of alleen mislukt door de verbinding. Een geparkeerde
- * operatie (#10) gaat altijd alleen.
+ * Nog nooit geprobeerd, of alleen tijdelijk mislukt (verbinding, verlopen
+ * JWT). De foutcode beslist, net als bij parkeren (`isPermanentError`), nooit
+ * de opgeslagen tekst: een andere formulering verandert niets (LST-0058). Een
+ * geparkeerde operatie (#10) gaat altijd alleen.
  */
 function isBatchable(entry: OutboxEntry): boolean {
   if (isParked(entry)) return false;
-  return (
-    !hasFailed(entry) ||
-    (entry.lastError !== null && TRANSIENT_ERRORS.has(entry.lastError))
-  );
+  return !hasFailed(entry) || !isPermanentError(entry.lastCode);
 }
 
 /**
