@@ -17,7 +17,7 @@ import UiInput from "./ui/UiInput.vue";
 
 /**
  * Het takenoverzicht (LST-0051): de takenlijsten als kaarten, precies zoals
- * het lijstenoverzicht in `HomeView`: dezelfde kaart, lege staat, dialoog
+ * het lijstenoverzicht (`ListsOverview`): dezelfde kaart, lege staat, dialoog
  * voor een nieuwe lijst, slepen (§8.15) en verwijderen na het intypen van de
  * naam (§8.3, met het aantal open taken dat meegaat). Een kaart openen gaat
  * naar de eigen pagina van de takenlijst (`TodoListDetailView`).
