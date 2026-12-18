@@ -798,3 +798,50 @@ describe("useTasks + selectors — de afgeleide rollover (LST-0040)", () => {
     });
   });
 });
+
+describe("useTasks — eerst de wachtrij, dan de cache (LST-0058)", () => {
+  beforeEach(() => {
+    saveTasks(USER, [
+      stored("A", { position: 0 }),
+      stored("B", { position: 1 }),
+      stored("U", { position: 0, plannedDate: "2026-12-09" }),
+    ]);
+    bind(USER);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Een volle opslag voor de taakwachtrij: elke schrijfpoging daarop faalt. */
+  function failQueueWrites(): void {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:task-queue:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+  }
+
+  it.each<[string, () => unknown]>([
+    ["addTask", () => T.addTask({ todoListId: "L1", name: "Nieuw" })],
+    ["updateTask", () => T.updateTask("A", { name: "Anders" })],
+    ["toggleTask", () => T.toggleTask("A")],
+    ["deleteTask", () => T.deleteTask("A")],
+    ["reorderTasks", () => T.reorderTasks(["B", "A"])],
+    ["moveTask", () => T.moveTask("U", null, ["U", "A", "B"])],
+    ["moveTaskToDate", () => T.moveTaskToDate("A", "2026-12-09")],
+  ])(
+    "%s: lukt de wachtrij niet, dan blijft de cache zoals hij was",
+    (_, act) => {
+      const cached = JSON.stringify(loadTasks(USER));
+      failQueueWrites();
+
+      expect(act).toThrow();
+
+      expect(JSON.stringify(loadTasks(USER))).toBe(cached);
+    },
+  );
+});

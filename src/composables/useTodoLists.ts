@@ -54,6 +54,11 @@ onSyncUserChange(bind);
 // Laadt deze module pas na het binden (lazy import), dan meteen meedoen.
 if (getSyncUser()) bind(getSyncUser());
 
+/**
+ * Zet een operatie in de taakwachtrij. Roep dit aan vóór het opslaan van de
+ * cache: lukt de wachtrij niet (volle opslag), dan blijft de cache zoals hij
+ * was, in plaats van een wijziging die nooit verstuurd wordt (LST-0058).
+ */
 function enqueue(op: TaskOpPayload): void {
   const user = boundUser;
   if (!user) return;
@@ -85,8 +90,8 @@ function createTodoList(title: string): TaskResult {
     updatedAt: now,
   };
   todoLists.value = [todoList, ...todoLists.value];
-  persist();
   enqueue({ type: "todo_list.create", todoList });
+  persist();
   return { ok: true, id: todoList.id };
 }
 
@@ -103,8 +108,8 @@ function renameTodoList(id: string, title: string): TaskResult {
     updatedAt: new Date().toISOString(),
   };
   todoLists.value = todoLists.value.map((l) => (l.id === id ? todoList : l));
-  persist();
   enqueue({ type: "todo_list.update", todoList });
+  persist();
   return { ok: true, id };
 }
 
@@ -116,15 +121,13 @@ function renameTodoList(id: string, title: string): TaskResult {
 function deleteTodoList(id: string): void {
   const user = boundUser;
   if (!user || !todoLists.value.some((l) => l.id === id)) return;
-  const taskIds = tasks.removeTasksOfList(id);
+  // Eerst de wachtrij, dan de caches (LST-0058).
   const queue = pruneQueueForTodoList(
     loadTaskQueue(user, browserStorage),
     id,
-    taskIds,
+    tasks.taskIdsOfList(id),
   );
   saveTaskQueue(user, queue, browserStorage);
-  todoLists.value = todoLists.value.filter((l) => l.id !== id);
-  persist();
   // Een wachtende verhuizing uit deze lijst moet eerst aankomen; is hij
   // geparkeerd, dan wacht de delete (anders neemt de cascade de taak mee).
   const waitForTaskIds = [
@@ -141,6 +144,9 @@ function deleteTodoList(id: string): void {
     todoListId: id,
     ...(waitForTaskIds.length > 0 ? { waitForTaskIds } : {}),
   });
+  tasks.removeTasksOfList(id);
+  todoLists.value = todoLists.value.filter((l) => l.id !== id);
+  persist();
 }
 
 /** Nieuwe volgorde van alle takenlijsten (alleen een echte herschikking). */
@@ -149,8 +155,8 @@ function reorderTodoLists(ids: string[]): void {
   const reordered = reorderedBy(todoLists.value, ids);
   if (!reordered) return;
   todoLists.value = reordered;
-  persist();
   enqueue({ type: "todo_list.reorder", todoListIds: ids });
+  persist();
 }
 
 /**

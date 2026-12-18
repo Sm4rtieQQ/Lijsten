@@ -321,3 +321,46 @@ describe("useTodoLists — pull", () => {
     await expect(todoListPull()()).resolves.toBe("Synchronisatie mislukt.");
   });
 });
+
+describe("useTodoLists — eerst de wachtrij, dan de cache (LST-0058)", () => {
+  beforeEach(() => {
+    saveTodoLists(USER, [list("A"), list("B")]);
+    saveTasks(USER, [task("t1", "A"), task("t2", "B")]);
+    bind(USER);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Een volle opslag voor de taakwachtrij: elke schrijfpoging daarop faalt. */
+  function failQueueWrites(): void {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:task-queue:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+  }
+
+  it.each<[string, () => unknown]>([
+    ["createTodoList", () => L.createTodoList("Nieuw")],
+    ["renameTodoList", () => L.renameTodoList("A", "Anders")],
+    ["deleteTodoList", () => L.deleteTodoList("A")],
+    ["reorderTodoLists", () => L.reorderTodoLists(["B", "A"])],
+  ])(
+    "%s: lukt de wachtrij niet, dan blijven beide caches zoals ze waren",
+    (_, act) => {
+      const cached = JSON.stringify([loadTodoLists(USER), loadTasks(USER)]);
+      failQueueWrites();
+
+      expect(act).toThrow();
+
+      expect(JSON.stringify([loadTodoLists(USER), loadTasks(USER)])).toBe(
+        cached,
+      );
+    },
+  );
+});

@@ -99,6 +99,11 @@ onSyncUserChange(bind);
 // Laadt deze module pas na het binden (lazy import), dan meteen meedoen.
 if (getSyncUser()) bind(getSyncUser());
 
+/**
+ * Zet een operatie in de taakwachtrij. Roep dit aan vóór het opslaan van de
+ * cache: lukt de wachtrij niet (volle opslag), dan blijft de cache zoals hij
+ * was, in plaats van een wijziging die nooit verstuurd wordt (LST-0058).
+ */
 function enqueue(op: TaskOpPayload): void {
   const user = boundUser;
   if (!user) return;
@@ -237,8 +242,8 @@ function addTask(input: NewTask): TaskResult {
     updatedAt: now,
   };
   tasks.value = [...tasks.value, task];
-  persist();
   enqueue({ type: "task.create", task });
+  persist();
   return { ok: true, id: task.id };
 }
 
@@ -304,16 +309,16 @@ function toggleTask(id: string): TaskResult {
 /** Bewaart een gewijzigde taak met `updatedAt` = nu en stuurt `task.update`. */
 function commit(next: Task): TaskResult {
   const task = { ...next, updatedAt: new Date().toISOString() };
-  place(task);
   enqueue({ type: "task.update", task });
+  place(task);
   return { ok: true, id: task.id };
 }
 
 function deleteTask(id: string): void {
   if (!boundUser || !findTask(id)) return;
   removeEverywhere(id);
-  persist();
   enqueue({ type: "task.delete", taskId: id });
+  persist();
 }
 
 /**
@@ -335,8 +340,8 @@ function reorderTasks(taskIds: string[]): void {
   tasks.value = tasks.value.map((t) =>
     position.has(t.id) ? { ...t, position: position.get(t.id)! } : t,
   );
-  persist();
   enqueue({ type: "task.reorder", todoListId, taskIds });
+  persist();
 }
 
 /**
@@ -389,7 +394,6 @@ function moveTask(
         ? { ...t, position: position.get(t.id)! }
         : t,
   );
-  persist();
   enqueue({ type: "task.update", task: moved });
   if (othersShift) {
     enqueue({
@@ -398,6 +402,7 @@ function moveTask(
       taskIds: orderIds,
     });
   }
+  persist();
   return { ok: true, id };
 }
 
@@ -420,21 +425,27 @@ function moveTaskToDate(id: string, date: string): TaskResult {
   });
 }
 
-/**
- * Haalt alle taken van takenlijst `todoListId` lokaal weg (cache en oudere
- * dagen), zonder operaties: de server verwijdert ze met de lijst mee
- * (cascade). Geeft hun ids, zodat `useTodoLists` hun wachtende operaties kan
- * schrappen.
- */
-function removeTasksOfList(todoListId: string): string[] {
+/** De ids van alle lokale taken van takenlijst `todoListId` (ook oudere dagen). */
+function taskIdsOfList(todoListId: string): string[] {
   const ids = [...tasks.value, ...Object.values(olderDays.value).flat()]
     .filter((t) => t.todoListId === todoListId)
     .map((t) => t.id);
+  return [...new Set(ids)];
+}
+
+/**
+ * Haalt alle taken van takenlijst `todoListId` lokaal weg (cache en oudere
+ * dagen), zonder operaties: de server verwijdert ze met de lijst mee
+ * (cascade). Geeft hun ids. `useTodoLists` schrapt hun wachtende operaties
+ * eerst (met `taskIdsOfList`) en roept dit pas daarna aan (LST-0058).
+ */
+function removeTasksOfList(todoListId: string): string[] {
+  const ids = taskIdsOfList(todoListId);
   if (ids.length === 0) return [];
   mutationCount += 1;
-  for (const id of new Set(ids)) removeEverywhere(id);
+  for (const id of ids) removeEverywhere(id);
   persist();
-  return [...new Set(ids)];
+  return ids;
 }
 
 /**
@@ -534,6 +545,7 @@ export function useTasks() {
     moveTask,
     moveTaskToDate,
     loadTasksForDay,
+    taskIdsOfList,
     removeTasksOfList,
   };
 }

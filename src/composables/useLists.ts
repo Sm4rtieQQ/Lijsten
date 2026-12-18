@@ -61,6 +61,11 @@ let boundUser: string | null = null;
  */
 let mutationCount = 0;
 
+/**
+ * Zet een operatie in de wachtrij. Roep dit aan vóór het opslaan van de cache:
+ * lukt de wachtrij niet (volle opslag), dan blijft de cache zoals hij was,
+ * in plaats van een wijziging te tonen die nooit verstuurd wordt (LST-0058).
+ */
 function enqueue(op: OutboxOpPayload): void {
   const user = boundUser;
   if (!user) return;
@@ -213,8 +218,8 @@ function createNewList(title: string): TaskResult {
   if (!clean.ok) return clean;
   const list = createList(clean.value);
   lists.value = [list, ...lists.value];
-  persistLists();
   enqueue({ type: "list.create", listId: list.id, title: list.title });
+  persistLists();
   return { ok: true, id: list.id };
 }
 
@@ -228,8 +233,8 @@ function renameList(listId: string, title: string): TaskResult {
   lists.value = lists.value.map((list) =>
     list.id === listId ? { ...list, title: clean.value } : list,
   );
-  persistLists();
   enqueue({ type: "list.update", listId, title: clean.value });
+  persistLists();
   return { ok: true, id: listId };
 }
 
@@ -262,8 +267,8 @@ function addItem(listId: string, text: string): void {
   const item: ListItem = createListItem({ listId, text: clean, position });
 
   setItems(listId, [item, ...list.items]);
-  persistLists();
   enqueue({ type: "item.create", item });
+  persistLists();
 }
 
 function updateItem(
@@ -278,8 +283,8 @@ function updateItem(
     owner.id,
     owner.items.map((i) => (i.id === itemId ? updated : i)),
   );
-  persistLists();
   enqueue({ type: "item.update", item: updated });
+  persistLists();
 }
 
 function toggleItem(itemId: string): void {
@@ -299,8 +304,8 @@ function deleteItem(itemId: string): void {
     owner.id,
     owner.items.filter((i) => i.id !== itemId),
   );
-  persistLists();
   enqueue({ type: "item.delete", itemId, listId: owner.id });
+  persistLists();
 }
 
 function clearCompleted(listId: string): void {
@@ -327,8 +332,8 @@ function reorderItems(listId: string, itemIds: string[]): void {
     listId,
     reordered.map((it, index) => ({ ...it, position: index })),
   );
-  persistLists();
   enqueue({ type: "item.reorder", listId, itemIds });
+  persistLists();
 }
 
 /** Past de lijst-volgorde aan (drag & drop) en enqueued een reorder-operatie. */
@@ -338,8 +343,8 @@ function reorderLists(listIds: string[]): void {
   if (!reordered) return;
 
   lists.value = reordered;
-  persistLists();
   enqueue({ type: "list.reorder", listIds });
+  persistLists();
 }
 
 /**
