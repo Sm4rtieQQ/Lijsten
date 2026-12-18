@@ -799,7 +799,7 @@ describe("useTasks + selectors — de afgeleide rollover (LST-0040)", () => {
   });
 });
 
-describe("useTasks — eerst de wachtrij, dan de cache (LST-0058)", () => {
+describe("useTasks — eerst de wachtrij, dan de rest (LST-0058)", () => {
   beforeEach(() => {
     saveTasks(USER, [
       stored("A", { position: 0 }),
@@ -833,15 +833,26 @@ describe("useTasks — eerst de wachtrij, dan de cache (LST-0058)", () => {
     ["reorderTasks", () => T.reorderTasks(["B", "A"])],
     ["moveTask", () => T.moveTask("U", null, ["U", "A", "B"])],
     ["moveTaskToDate", () => T.moveTaskToDate("A", "2026-12-09")],
-  ])(
-    "%s: lukt de wachtrij niet, dan blijft de cache zoals hij was",
-    (_, act) => {
-      const cached = JSON.stringify(loadTasks(USER));
-      failQueueWrites();
+  ])("%s: lukt de wachtrij niet, dan verandert er niets", (_, act) => {
+    const snapshot = () =>
+      JSON.stringify([T.tasks.value, loadTasks(USER), loadTaskQueue(USER)]);
+    const before = snapshot();
+    failQueueWrites();
 
-      expect(act).toThrow();
+    expect(act).toThrow();
 
-      expect(JSON.stringify(loadTasks(USER))).toBe(cached);
-    },
-  );
+    expect(snapshot()).toBe(before);
+  });
+
+  it("moveTask met verschuiving schrijft de wachtrij in één keer", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+    T.moveTask("U", null, ["U", "A", "B"]);
+
+    const queueWrites = setItem.mock.calls.filter(
+      ([key]) => key === `lijstjes:task-queue:${USER}`,
+    );
+    expect(queueWrites).toHaveLength(1);
+    expect(opTypes()).toEqual(["task.update", "task.reorder"]);
+  });
 });

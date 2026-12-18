@@ -100,17 +100,24 @@ onSyncUserChange(bind);
 if (getSyncUser()) bind(getSyncUser());
 
 /**
- * Zet een operatie in de taakwachtrij. Roep dit aan vóór het opslaan van de
- * cache: lukt de wachtrij niet (volle opslag), dan blijft de cache zoals hij
- * was, in plaats van een wijziging die nooit verstuurd wordt (LST-0058).
+ * Zet operaties in de taakwachtrij, in één schrijfactie. Roep dit aan vóór elke
+ * lokale wijziging (state en cache): lukt de wachtrij niet (volle opslag),
+ * dan gooit dit en verandert er niets, in plaats van een wijziging te tonen
+ * die nooit verstuurd wordt (LST-0058). `base`: de wachtrij waaraan de
+ * operaties worden toegevoegd (bv. eerst geschoond), anders de opgeslagen.
  */
-function enqueue(op: TaskOpPayload): void {
+function enqueue(
+  ops: TaskOpPayload | TaskOpPayload[],
+  base?: OutboxEntry[],
+): void {
   const user = boundUser;
   if (!user) return;
-  mutationCount += 1;
-  const queue = loadTaskQueue(user, browserStorage);
-  queue.push(createOutboxEntry(op));
+  const queue = base ?? loadTaskQueue(user, browserStorage);
+  for (const op of Array.isArray(ops) ? ops : [ops]) {
+    queue.push(createOutboxEntry(op));
+  }
   saveTaskQueue(user, queue, browserStorage);
+  mutationCount += 1;
   markDirty();
 }
 
@@ -241,8 +248,8 @@ function addTask(input: NewTask): TaskResult {
     createdAt: now,
     updatedAt: now,
   };
-  tasks.value = [...tasks.value, task];
   enqueue({ type: "task.create", task });
+  tasks.value = [...tasks.value, task];
   persist();
   return { ok: true, id: task.id };
 }
@@ -316,8 +323,8 @@ function commit(next: Task): TaskResult {
 
 function deleteTask(id: string): void {
   if (!boundUser || !findTask(id)) return;
-  removeEverywhere(id);
   enqueue({ type: "task.delete", taskId: id });
+  removeEverywhere(id);
   persist();
 }
 
@@ -337,10 +344,10 @@ function reorderTasks(taskIds: string[]): void {
   if (taskIds.every((id, index) => byId.get(id)!.position === index)) return;
 
   const position = new Map(taskIds.map((id, index) => [id, index]));
+  enqueue({ type: "task.reorder", todoListId, taskIds });
   tasks.value = tasks.value.map((t) =>
     position.has(t.id) ? { ...t, position: position.get(t.id)! } : t,
   );
-  enqueue({ type: "task.reorder", todoListId, taskIds });
   persist();
 }
 
@@ -387,6 +394,18 @@ function moveTask(
     position: position.get(id)!,
     updatedAt: new Date().toISOString(),
   };
+  enqueue([
+    { type: "task.update", task: moved },
+    ...(othersShift
+      ? [
+          {
+            type: "task.reorder" as const,
+            todoListId: current.todoListId,
+            taskIds: orderIds,
+          },
+        ]
+      : []),
+  ]);
   tasks.value = tasks.value.map((t) =>
     t.id === id
       ? moved
@@ -394,14 +413,6 @@ function moveTask(
         ? { ...t, position: position.get(t.id)! }
         : t,
   );
-  enqueue({ type: "task.update", task: moved });
-  if (othersShift) {
-    enqueue({
-      type: "task.reorder",
-      todoListId: current.todoListId,
-      taskIds: orderIds,
-    });
-  }
   persist();
   return { ok: true, id };
 }

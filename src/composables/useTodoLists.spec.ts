@@ -322,7 +322,7 @@ describe("useTodoLists — pull", () => {
   });
 });
 
-describe("useTodoLists — eerst de wachtrij, dan de cache (LST-0058)", () => {
+describe("useTodoLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
   beforeEach(() => {
     saveTodoLists(USER, [list("A"), list("B")]);
     saveTasks(USER, [task("t1", "A"), task("t2", "B")]);
@@ -350,17 +350,39 @@ describe("useTodoLists — eerst de wachtrij, dan de cache (LST-0058)", () => {
     ["renameTodoList", () => L.renameTodoList("A", "Anders")],
     ["deleteTodoList", () => L.deleteTodoList("A")],
     ["reorderTodoLists", () => L.reorderTodoLists(["B", "A"])],
-  ])(
-    "%s: lukt de wachtrij niet, dan blijven beide caches zoals ze waren",
-    (_, act) => {
-      const cached = JSON.stringify([loadTodoLists(USER), loadTasks(USER)]);
-      failQueueWrites();
+  ])("%s: lukt de wachtrij niet, dan verandert er niets", (_, act) => {
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
+    ]);
+    const snapshot = () =>
+      JSON.stringify([
+        L.todoLists.value,
+        T.tasks.value,
+        loadTodoLists(USER),
+        loadTasks(USER),
+        loadTaskQueue(USER),
+      ]);
+    const before = snapshot();
+    failQueueWrites();
 
-      expect(act).toThrow();
+    expect(act).toThrow();
 
-      expect(JSON.stringify([loadTodoLists(USER), loadTasks(USER)])).toBe(
-        cached,
-      );
-    },
-  );
+    expect(snapshot()).toBe(before);
+  });
+
+  it("deleteTodoList schoont en zet de delete in één schrijfactie", () => {
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
+      createOutboxEntry({ type: "task.create", task: task("t2", "B") }),
+    ]);
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+    L.deleteTodoList("A");
+
+    const queueWrites = setItem.mock.calls.filter(
+      ([key]) => key === `lijstjes:task-queue:${USER}`,
+    );
+    expect(queueWrites).toHaveLength(1);
+    expect(opTypes()).toEqual(["task.create", "todo_list.delete"]);
+  });
 });

@@ -560,7 +560,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
   });
 });
 
-describe("useLists — eerst de wachtrij, dan de cache (LST-0058)", () => {
+describe("useLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
   /** Een volle opslag voor de wachtrij: elke schrijfpoging op die key faalt. */
   function failQueueWrites(): void {
     const setItem = Storage.prototype.setItem;
@@ -589,22 +589,41 @@ describe("useLists — eerst de wachtrij, dan de cache (LST-0058)", () => {
     ["clearCompleted", ({ list }) => L.clearCompleted(list)],
     ["reorderItems", ({ list, a, b }) => L.reorderItems(list, [a, b])],
     ["reorderLists", ({ list, other }) => L.reorderLists([list, other])],
-  ])(
-    "%s: lukt de wachtrij niet, dan blijft de cache zoals hij was",
-    (_, act) => {
-      const list = mk("Boodschappen");
-      const other = mk("Tweede");
-      L.addItem(list, "Melk");
-      L.addItem(list, "Brood");
-      const owner = L.lists.value.find((l) => l.id === list)!;
-      const [b, a] = owner.items.map((item) => item.id) as [string, string];
-      L.toggleItem(b);
-      const cached = JSON.stringify(loadLists(USER));
-      failQueueWrites();
+  ])("%s: lukt de wachtrij niet, dan verandert er niets", (_, act) => {
+    const list = mk("Boodschappen");
+    const other = mk("Tweede");
+    L.addItem(list, "Melk");
+    L.addItem(list, "Brood");
+    const owner = L.lists.value.find((l) => l.id === list)!;
+    const [b, a] = owner.items.map((item) => item.id) as [string, string];
+    L.toggleItem(b);
+    const snapshot = () =>
+      JSON.stringify([L.lists.value, loadLists(USER), loadQueue(USER)]);
+    const before = snapshot();
+    failQueueWrites();
 
-      expect(() => act({ list, other, a, b })).toThrow();
+    expect(() => act({ list, other, a, b })).toThrow();
 
-      expect(JSON.stringify(loadLists(USER))).toBe(cached);
-    },
-  );
+    expect(snapshot()).toBe(before);
+  });
+
+  it("deleteList en clearCompleted schrijven de wachtrij in één keer", () => {
+    const list = mk("Boodschappen");
+    const other = mk("Tweede");
+    L.addItem(other, "Melk");
+    L.addItem(other, "Brood");
+    for (const item of L.lists.value.find((l) => l.id === other)!.items) {
+      L.toggleItem(item.id);
+    }
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const queueWrites = () =>
+      setItem.mock.calls.filter(([key]) => key === `lijstjes:queue:${USER}`)
+        .length;
+
+    L.deleteList(list);
+    expect(queueWrites()).toBe(1);
+    L.clearCompleted(other);
+    expect(queueWrites()).toBe(2);
+    expect(opTypes().slice(-2)).toEqual(["item.delete", "item.delete"]);
+  });
 });
