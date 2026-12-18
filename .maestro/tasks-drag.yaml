@@ -5,7 +5,8 @@
 appId: com.lijstjes.app.debug
 name: "§5 Taak slepen"
 ---
-- assertVisible: "Alle taken"
+- assertVisible: "Mijn taken"
+- assertNotVisible: "Takenlijst .* openen"
 - assertVisible:
     text: "Drie"
     above:
@@ -20,22 +21,23 @@ name: "§5 Taak slepen"
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "Alle taken|Mijn taken"
+    visible: "Takenlijst ${TASK_LIST} openen|Drie"
     timeout: 30000
 - runFlow:
     when:
-      visible: "Mijn taken"
+      visible: "Takenlijst ${TASK_LIST} openen"
     commands:
       - tapOn: "Takenlijst ${TASK_LIST} openen"
 - extendedWaitUntil:
-    visible: "Alle taken"
+    notVisible: "Takenlijst .* openen"
     timeout: 10000
+- assertVisible: "Mijn taken"
 - assertVisible:
     text: "Drie"
     above:
       text: "Een"
 - takeScreenshot: taken-09-volgorde-na-koude-start
-- tapOn: "Alle taken"
+- tapOn: "Mijn taken"
 - extendedWaitUntil:
-    visible: "Mijn taken"
+    visible: "Takenlijst ${TASK_LIST} openen"
     timeout: 10000
