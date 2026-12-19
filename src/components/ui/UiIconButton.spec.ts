@@ -31,7 +31,7 @@ describe("UiIconButton", () => {
     });
     const classes = wrapper.classes();
     expect(classes).toContain("aria-pressed:bg-accent");
-    expect(classes).toContain("aria-pressed:text-white");
+    expect(classes).toContain("aria-pressed:text-on-accent");
     // Een verborgen (reveal) knop wordt zichtbaar zodra hij gewapend is.
     const revealed = mount(UiIconButton, {
       props: { label: "x", variant: "ghost", armed: true, reveal: true },
@@ -47,6 +47,16 @@ describe("UiIconButton", () => {
     expect(wrapper.attributes("aria-expanded")).toBe("true");
     expect(wrapper.attributes("aria-controls")).toBe("account-panel");
     expect(wrapper.classes()).toContain("aria-expanded:bg-accent");
+  });
+
+  it("kan de focus krijgen via focus()", () => {
+    const wrapper = mount(UiIconButton, {
+      props: { label: "Account" },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { focus: () => void }).focus();
+    expect(document.activeElement).toBe(wrapper.element);
+    wrapper.unmount();
   });
 
   it("reveal: verborgen tot hover of focus, maar altijd zichtbaar op smal en touch", () => {
@@ -66,15 +76,5 @@ describe("UiIconButton", () => {
       props: { label: "x", variant: "ghost" },
     }).classes();
     expect(shown).not.toContain("opacity-0");
-  });
-
-  it("kan de focus krijgen via focus()", () => {
-    const wrapper = mount(UiIconButton, {
-      props: { label: "Account" },
-      attachTo: document.body,
-    });
-    (wrapper.vm as unknown as { focus: () => void }).focus();
-    expect(document.activeElement).toBe(wrapper.element);
-    wrapper.unmount();
   });
 });

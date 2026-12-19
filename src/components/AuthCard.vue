@@ -8,7 +8,7 @@ defineProps<{ eyebrow: string }>();
 <template>
   <section class="animate-fade">
     <div
-      class="mx-auto mt-[8vh] max-w-[430px] rounded-panel border border-line bg-surface px-[30px] py-[34px] shadow-panel"
+      class="mx-auto mt-[8vh] max-w-[430px] rounded-xl border border-line bg-surface px-[30px] py-[34px] shadow-md"
     >
       <div class="mb-[18px] flex items-center justify-between">
         <div>
@@ -16,7 +16,7 @@ defineProps<{ eyebrow: string }>();
           <h1 class="mb-[13px]">Lijstjes</h1>
         </div>
         <div
-          class="grid size-12 place-items-center rounded-form bg-accent text-[27px] font-bold text-white"
+          class="grid size-12 place-items-center rounded-lg bg-accent text-2xl font-bold text-on-accent"
           aria-hidden="true"
         >
           &#10003;

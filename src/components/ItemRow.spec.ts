@@ -57,4 +57,12 @@ describe("ItemRow", () => {
     const ghost = mount(ItemRow, { props: { item: item(), ghost: true } });
     expect(ghost.attributes("data-drag-id")).toBeUndefined();
   });
+
+  it("de verwijderknop noemt het item, zoals bij een taak", () => {
+    const wrapper = mount(ItemRow, { props: { item: item() } });
+    const text = item().text;
+    expect(
+      wrapper.find(`button[aria-label="Item verwijderen: ${text}"]`).exists(),
+    ).toBe(true);
+  });
 });

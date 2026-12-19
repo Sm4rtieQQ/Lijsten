@@ -1,0 +1,44 @@
+name: CI
+
+# PR's naar development en main, en elke push naar development (zo wordt ook
+# het mergeresultaat op de integratiebranch gecontroleerd).
+on:
+  pull_request:
+    branches: [development, main]
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+# Alleen lezen; deze workflow gebruikt bewust geen secrets (PR's vanaf forks krijgen ze niet).
+permissions:
+  contents: read
+
+# Een nieuwe push naar dezelfde PR of branch annuleert de lopende run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # De job-id `checks` is de verplichte statuscheck in de branch protection van
+  # `main`. Hernoem hem niet zonder die regel mee aan te passen.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run format:check
+      # Zonder VITE_SUPABASE_*: de build slaagt en de app toont dan de "niet geconfigureerd"-melding.
+      - run: npm run build
+      - run: npm run verify:data

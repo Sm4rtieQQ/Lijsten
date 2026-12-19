@@ -4,8 +4,14 @@ import {
   type OutboxEntry,
   type OutboxOpPayload,
 } from "../types/sync";
-import { CONNECTION_DROPPED, NETWORK_ERROR } from "./errorMessages";
 import { createId } from "./utils";
+
+/**
+ * Foutcode voor een operatie die deze app-versie niet kent (bv. uit een
+ * nieuwere versie in een gedeelde wachtrij). Nooit als verstuurd tellen: hij
+ * blijft staan en wordt na `PARK_AFTER_ATTEMPTS` keer geparkeerd (§7.3).
+ */
+export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
 
 /**
  * Voegt wachtende operaties samen vlak vóór het versturen (§7.3), zodat er
@@ -17,7 +23,15 @@ import { createId } from "./utils";
  * - lijst aangemaakt en hernoemd → één `list.create` met de laatste titel;
  *   meerdere `list.update` → alleen de laatste;
  * - meerdere `item.reorder` van één lijst / meerdere `list.reorder` → alleen
- *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt).
+ *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt);
+ * - taken (LST-0039) net als items, behalve een update naar een andere
+ *   takenlijst: die schuift de create naar de plek van de update (LST-0056),
+ *   zodat hij ná de create van zijn nieuwe lijst komt; een `task.reorder` vervangt alleen een
+ *   eerdere `task.reorder` van dezelfde takenlijst waarvan hij alle ids noemt
+ *   (een reorder zet een deel van de taken, bv. één dag);
+ * - takenlijsten (LST-0050) net als lijsten: aangemaakt en hernoemd → één
+ *   `todo_list.create`, aangemaakt en weer verwijderd → beide weg, meerdere
+ *   `todo_list.reorder` → alleen de laatste.
  *
  * Alleen operaties die **nog nooit geprobeerd** zijn worden samengevoegd of
  * geschrapt. Een gefaalde operatie kan na een timeout tóch op de server zijn
@@ -39,6 +53,8 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
     const index = last.get(key);
     return index !== undefined && fresh(out[index]) ? index : undefined;
   };
+  /** Indexen in `out` van de `task.reorder`-operaties tot nu toe. */
+  const taskReorders: number[] = [];
   const drop = (key: string): void => {
     const index = lookup(key);
     if (index !== undefined) out[index] = null;
@@ -96,6 +112,91 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         drop("list.reorder");
         remember("list.reorder", entry);
         break;
+      case "task.create":
+        remember(`task.create:${entry.task.id}`, entry);
+        break;
+      case "task.update": {
+        const created = lookup(`task.create:${entry.task.id}`);
+        const target = created !== undefined ? out[created] : null;
+        if (target?.type === "task.create") {
+          const merged = { ...target, task: entry.task };
+          if (target.task.todoListId === entry.task.todoListId) {
+            out[created!] = merged;
+          } else {
+            // Naar een andere takenlijst (LST-0056): die kan ná de taak zijn
+            // aangemaakt, of de oude lijst kan nog wegvallen. De create gaat
+            // daarom mee naar de plek van de update, ná alles waar hij nu
+            // van afhangt. Een `task.reorder` die hij overslaat, slaat een
+            // nog onbekend id gewoon over; de create draagt de eindpositie.
+            out[created!] = null;
+            remember(`task.create:${entry.task.id}`, merged);
+          }
+          break;
+        }
+        drop(`task.update:${entry.task.id}`);
+        remember(`task.update:${entry.task.id}`, entry);
+        break;
+      }
+      case "task.delete": {
+        drop(`task.update:${entry.taskId}`);
+        if (lookup(`task.create:${entry.taskId}`) !== undefined) {
+          drop(`task.create:${entry.taskId}`);
+          break; // nooit op de server geweest: niets te verwijderen
+        }
+        out.push(entry);
+        break;
+      }
+      case "task.reorder": {
+        // Een reorder zet alleen de taken die hij noemt (één dag, of Niet
+        // ingepland, van één lijst). Alleen een eerdere van dezelfde lijst die
+        // hij helemaal dekt, is overbodig.
+        const ids = new Set(entry.taskIds);
+        for (const index of taskReorders) {
+          const earlier = out[index];
+          if (
+            fresh(earlier) &&
+            earlier?.type === "task.reorder" &&
+            earlier.todoListId === entry.todoListId &&
+            earlier.taskIds.every((id) => ids.has(id))
+          ) {
+            out[index] = null;
+          }
+        }
+        taskReorders.push(out.length);
+        out.push(entry);
+        break;
+      }
+      case "todo_list.create":
+        remember(`todo_list.create:${entry.todoList.id}`, entry);
+        break;
+      case "todo_list.update": {
+        const created = lookup(`todo_list.create:${entry.todoList.id}`);
+        const target = created !== undefined ? out[created] : null;
+        if (target?.type === "todo_list.create") {
+          out[created!] = { ...target, todoList: entry.todoList };
+          break;
+        }
+        drop(`todo_list.update:${entry.todoList.id}`);
+        remember(`todo_list.update:${entry.todoList.id}`, entry);
+        break;
+      }
+      case "todo_list.delete": {
+        drop(`todo_list.update:${entry.todoListId}`);
+        // Vangnet: `deleteTodoList` haalt de wachtende create zelf al uit de
+        // wachtrij (`pruneQueueForTodoList`), dus deze tak draait nu niet. Hij
+        // blijft staan zodat compactie ook klopt voor een queue die dat niet
+        // deed; `outbox.todoLists.spec.ts` dekt hem.
+        if (lookup(`todo_list.create:${entry.todoListId}`) !== undefined) {
+          drop(`todo_list.create:${entry.todoListId}`);
+          break; // nooit op de server geweest: niets te verwijderen
+        }
+        out.push(entry);
+        break;
+      }
+      case "todo_list.reorder":
+        drop("todo_list.reorder");
+        remember("todo_list.reorder", entry);
+        break;
       default:
         out.push(entry);
     }
@@ -107,34 +208,29 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
 /** Maximaal zoveel operaties in één gebundeld request. */
 export const MAX_BATCH_SIZE = 100;
 
-/** Fouten die aan de verbinding lagen, niet aan de operatie zelf. */
-const TRANSIENT_ERRORS: ReadonlySet<string> = new Set([
-  NETWORK_ERROR,
-  CONNECTION_DROPPED,
-]);
-
 /**
- * Nog nooit geprobeerd, of alleen mislukt door de verbinding. Een geparkeerde
- * operatie (#10) gaat altijd alleen.
+ * Nog nooit geprobeerd, of alleen tijdelijk mislukt (verbinding, verlopen
+ * JWT). De foutcode beslist, net als bij parkeren (`isPermanentError`), nooit
+ * de opgeslagen tekst: een andere formulering verandert niets (LST-0058). Een
+ * geparkeerde operatie (#10) gaat altijd alleen.
  */
 function isBatchable(entry: OutboxEntry): boolean {
   if (isParked(entry)) return false;
-  return (
-    !hasFailed(entry) ||
-    (entry.lastError !== null && TRANSIENT_ERRORS.has(entry.lastError))
-  );
+  return !hasFailed(entry) || !isPermanentError(entry.lastCode);
 }
 
 /**
  * De volgende groep operaties die samen in één request kan (§7.3), vanaf de
  * kop van `pending` (FIFO blijft dus gelden):
  * - opeenvolgende `item.create` → één insert met alle rijen;
- * - opeenvolgende `item.delete` van dezelfde lijst → één delete.
- * Al het andere gaat alleen. Een operatie die de **server** al eens weigerde
- * (duplicaat, geen toegang, onbekende fout) gaat ook alleen, zodat één
- * probleemgeval niet een hele bundel laat mislukken. Na een netwerkfout of
- * timeout mag een operatie wél weer mee in een bundel — anders zou na een
- * offline periode alles los worden verstuurd.
+ * - opeenvolgende `item.delete` van dezelfde lijst → één delete;
+ * - opeenvolgende `task.create` / `task.delete` net zo (LST-0039).
+ * Al het andere gaat alleen. Een operatie die de **server** blijvend weigerde
+ * (`isPermanentError` op `lastCode`, bv. duplicaat of geen toegang) gaat ook
+ * alleen, zodat één probleemgeval niet een hele bundel laat mislukken. Na een
+ * netwerkfout, timeout of andere tijdelijke fout (ook zonder code) mag een
+ * operatie wél weer mee in een bundel — anders zou na een offline periode
+ * alles los worden verstuurd.
  */
 export function nextBatch(pending: readonly OutboxEntry[]): OutboxEntry[] {
   const first = pending[0];
@@ -148,6 +244,8 @@ export function nextBatch(pending: readonly OutboxEntry[]): OutboxEntry[] {
     if (first.type === "item.delete") {
       return entry.type === "item.delete" && entry.listId === first.listId;
     }
+    if (first.type === "task.create") return entry.type === "task.create";
+    if (first.type === "task.delete") return entry.type === "task.delete";
     return false;
   };
 
@@ -175,13 +273,22 @@ export function createOutboxEntry(
 }
 
 /** Hoort deze operatie bij lijst `listId` (de lijst zelf of een van haar items)? */
-export function touchesList(entry: OutboxEntry, listId: string): boolean {
+function touchesList(entry: OutboxEntry, listId: string): boolean {
   switch (entry.type) {
     case "item.create":
     case "item.update":
       return entry.item.listId === listId;
     case "list.reorder":
       return entry.listIds.includes(listId);
+    case "task.create":
+    case "task.update":
+    case "task.delete":
+    case "task.reorder":
+    case "todo_list.create":
+    case "todo_list.update":
+    case "todo_list.delete":
+    case "todo_list.reorder":
+      return false;
     default:
       return entry.listId === listId;
   }
@@ -196,6 +303,42 @@ export function pruneQueueForList(
   listId: string,
 ): OutboxEntry[] {
   return queue.filter((entry) => !touchesList(entry, listId));
+}
+
+/**
+ * Taakwachtrij zonder de operaties van een te verwijderen takenlijst
+ * (LST-0050): die van de lijst zelf, de reorders van zijn taken, en alle
+ * operaties op `taskIds` (de taken die **nu** in die lijst staan), ook
+ * geparkeerde. De verwijdering door de gebruiker vervangt ze; de server
+ * verwijdert de taken mee (cascade). Een taak die eerder naar een andere lijst
+ * verhuisde, houdt zijn operaties: die gaan vóór de delete de deur uit (FIFO),
+ * en is zo'n verhuizing geparkeerd, dan wacht de delete erachter
+ * (`waitForTaskIds`, zie `dependsOn`).
+ */
+export function pruneQueueForTodoList(
+  queue: readonly OutboxEntry[],
+  todoListId: string,
+  taskIds: readonly string[],
+): OutboxEntry[] {
+  const tasks = new Set(taskIds);
+  return queue.filter((entry) => {
+    switch (entry.type) {
+      case "todo_list.create":
+      case "todo_list.update":
+        return entry.todoList.id !== todoListId;
+      case "todo_list.delete":
+        return entry.todoListId !== todoListId;
+      case "task.create":
+      case "task.update":
+        return !tasks.has(entry.task.id);
+      case "task.delete":
+        return !tasks.has(entry.taskId);
+      case "task.reorder":
+        return entry.todoListId !== todoListId;
+      default:
+        return true;
+    }
+  });
 }
 
 /**
@@ -230,6 +373,8 @@ export const PARK_AFTER_ATTEMPTS = 3;
  */
 export function isPermanentError(code: string | null | undefined): boolean {
   if (!code) return false;
+  // Een operatietype dat deze versie niet kent (`applyToClient`, LST-0039).
+  if (code === UNKNOWN_OPERATION_CODE) return true;
   if (code.startsWith("PGRST")) {
     const group = code.charAt(5);
     return group === "1" || group === "2";
@@ -253,6 +398,20 @@ export function blockKeys(entry: OutboxEntry): string[] {
       return [`order:${entry.listId}`];
     case "list.reorder":
       return ["order:lists"];
+    case "task.create":
+    case "task.update":
+      return [`task:${entry.task.id}`];
+    case "task.delete":
+      return [`task:${entry.taskId}`];
+    case "task.reorder":
+      return [`order:tasks:${entry.todoListId}`];
+    case "todo_list.create":
+    case "todo_list.update":
+      return [`todo:${entry.todoList.id}`];
+    case "todo_list.delete":
+      return [`todo:${entry.todoListId}`];
+    case "todo_list.reorder":
+      return ["order:todo_lists"];
     default:
       return [`list:${entry.listId}`];
   }
@@ -274,6 +433,31 @@ function dependsOn(entry: OutboxEntry): string[] {
       ];
     case "list.reorder":
       return ["order:lists", ...entry.listIds.map((id) => `list:${id}`)];
+    case "task.create":
+    case "task.update":
+      return [`task:${entry.task.id}`, `todo:${entry.task.todoListId}`];
+    case "task.delete":
+      return [`task:${entry.taskId}`];
+    case "task.reorder":
+      return [
+        `order:tasks:${entry.todoListId}`,
+        `todo:${entry.todoListId}`,
+        ...entry.taskIds.map((id) => `task:${id}`),
+      ];
+    case "todo_list.create":
+    case "todo_list.update":
+      return [`todo:${entry.todoList.id}`];
+    case "todo_list.delete":
+      // Ook achter een geparkeerde verhuizing van een taak uit deze lijst.
+      return [
+        `todo:${entry.todoListId}`,
+        ...(entry.waitForTaskIds ?? []).map((id) => `task:${id}`),
+      ];
+    case "todo_list.reorder":
+      return [
+        "order:todo_lists",
+        ...entry.todoListIds.map((id) => `todo:${id}`),
+      ];
     default:
       return [`list:${entry.listId}`];
   }
@@ -301,4 +485,22 @@ export function readyEntries(
     }
   }
   return ready;
+}
+
+/**
+ * De sleutels die een pull moet laten staan (LST-0059): die van de
+ * geparkeerde operaties en van alles wat erachter wacht. Voor die sleutels
+ * blijft de lokale versie staan tot de operatie lukt; de rest van de server
+ * komt gewoon binnen. `null` als er nog een operatie is die verstuurd kan
+ * worden (de pull wacht dan op de flush). Een lege wachtrij: geen sleutels.
+ */
+export function pinnedKeys(queue: readonly OutboxEntry[]): Set<string> | null {
+  const parked = queue.filter(isParked);
+  const waiting = queue.filter((entry) => !isParked(entry));
+  const pinned = new Set(parked.flatMap(blockKeys));
+  if (readyEntries(waiting, pinned).length > 0) return null;
+  for (const entry of waiting) {
+    for (const key of blockKeys(entry)) pinned.add(key);
+  }
+  return pinned;
 }

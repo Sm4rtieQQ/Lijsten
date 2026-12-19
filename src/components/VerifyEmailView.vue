@@ -69,7 +69,7 @@ onBeforeUnmount(stopCooldown);
   <AuthCard eyebrow="BEVESTIG JE E-MAIL">
     <p class="mb-6 leading-[1.5] text-muted">{{ notice }}</p>
 
-    <p class="mt-[19px] text-[12px] leading-[1.5] text-muted">
+    <p class="mt-[19px] text-xs leading-[1.5] text-muted">
       De mail kan even op zich laten wachten of in de spam belanden. Komt er
       niets aan? Vraag hieronder een nieuwe link aan.
     </p>
@@ -92,7 +92,7 @@ onBeforeUnmount(stopCooldown);
       data-testid="auth-message"
       role="status"
       aria-live="polite"
-      class="min-h-[18px] text-[13px] text-accent"
+      class="min-h-[18px] text-sm text-accent"
     >
       {{ message }}
     </p>

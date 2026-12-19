@@ -1,0 +1,13 @@
+# Zet het overzicht op Lijstjes als de app op Taken staat: sinds LST-0041
+# bewaart de app de laatste sectie per gebruiker (`lijstjes:view`). De
+# sectieknop heeft dan het label "Naar Mijn lijstjes".
+appId: com.lijstjes.app.debug
+---
+- runFlow:
+    when:
+      visible: "Naar Mijn lijstjes"
+    commands:
+      - tapOn: "Naar Mijn lijstjes"
+      - extendedWaitUntil:
+          visible: "Mijn lijstjes"
+          timeout: 10000

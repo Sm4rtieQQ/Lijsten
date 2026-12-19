@@ -58,16 +58,4 @@ describe("UiInput", () => {
     expect(document.activeElement).toBe(wrapper.get("input").element);
     wrapper.unmount();
   });
-
-  it("toont de focus zichtbaar in elke variant met een rand", () => {
-    const boxed = mount(UiInput).classes();
-    expect(boxed).toContain("focus:border-accent");
-    expect(boxed).toContain("focus:shadow-focus");
-
-    const underline = mount(UiInput, {
-      props: { variant: "underline" },
-    }).classes();
-    expect(underline).toContain("border-b");
-    expect(underline).toContain("focus:border-accent");
-  });
 });

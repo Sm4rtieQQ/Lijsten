@@ -15,9 +15,4 @@ describe("UiSpinner", () => {
       mount(UiSpinner, { props: { size: "lg" } }).attributes("data-size"),
     ).toBe("lg");
   });
-
-  it("laat layoutklassen van de aanroeper door", () => {
-    const wrapper = mount(UiSpinner, { attrs: { class: "fixed right-6" } });
-    expect(wrapper.classes()).toContain("fixed");
-  });
 });

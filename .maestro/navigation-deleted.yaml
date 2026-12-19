@@ -1,0 +1,15 @@
+# device-tests.md §3: de open lijst is "op een ander apparaat" verwijderd
+# (run.sh verwijdert hem via de API). Na een koude start valt de app terug op
+# het overzicht, geen lege lijst (AGENTS.md §8.13).
+appId: com.lijstjes.app.debug
+name: "§3 Lijst elders verwijderd"
+---
+- stopApp
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Mijn lijstjes"
+    timeout: 30000
+- assertNotVisible: "Lijstje ${LIST} openen"
+- assertNotVisible: "Alle lijstjes"
+- takeScreenshot: verwijderd-elders-01-terug-op-overzicht

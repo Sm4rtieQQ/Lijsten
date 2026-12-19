@@ -4,7 +4,7 @@ import { nextTick } from "vue";
 
 import UiDialog from "./UiDialog.vue";
 import { handleBack } from "../../composables/useBackNavigation";
-import { stubDialog } from "./dialogStub";
+import { stubDialog } from "../../lib/testing/dialogStub";
 
 function mountDialog(props: Record<string, unknown> = {}): VueWrapper {
   return mount(UiDialog, {

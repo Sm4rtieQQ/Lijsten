@@ -1,0 +1,64 @@
+# device-tests.md §3 "Synchroniseren en slepen", deel 1 (AGENTS.md §8.14):
+# twee lijsten aanmaken, swipe omlaag voorbij en onder de drempel, de
+# ingeklapte pill aantikken. Het slepen staat in drag-lists en drag-items.
+# Maestro's swipe is één gebaar: de beelden zijn van vóór en na het loslaten,
+# niet halverwege.
+appId: com.lijstjes.app.debug
+name: "§3 Swipe en pill"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Mijn lijstjes"
+    timeout: 30000
+
+# Twee nieuwe lijsten; een nieuw lijstje komt bovenaan, dus B staat boven A.
+- runFlow:
+    file: common/new-list.yaml
+    env:
+      TITLE: ${LIST_A}
+- tapOn: "Alle lijstjes"
+- runFlow:
+    file: common/new-list.yaml
+    env:
+      TITLE: ${LIST_B}
+- tapOn: "Alle lijstjes"
+- extendedWaitUntil:
+    visible: "Mijn lijstjes"
+    timeout: 10000
+- assertVisible:
+    text: "Lijstje ${LIST_B} openen"
+    above:
+      text: "Lijstje ${LIST_A} openen"
+- takeScreenshot: sync-01-overzicht
+
+# Swipe omlaag voorbij de drempel → sync, de pill eindigt groen.
+- swipe:
+    start: "50%, 30%"
+    end: "50%, 75%"
+    duration: 1500
+- takeScreenshot: sync-02-overzicht-net-losgelaten
+- extendedWaitUntil:
+    visible: "Gesynchroniseerd\\..*"
+    timeout: 30000
+- takeScreenshot: sync-03-overzicht-gesynchroniseerd
+
+# Onder de drempel loslaten → terugveren, geen sync.
+- swipe:
+    start: "50%, 30%"
+    end: "50%, 33%"
+    duration: 600
+- takeScreenshot: sync-04-korte-swipe-geen-sync
+
+# Pill ingeklapt (na 1,5 s) aantikken; Martin beoordeelt het beeld.
+- runFlow:
+    file: common/wait.yaml
+    env:
+      MS: 3000
+- takeScreenshot: sync-05-pill-ingeklapt
+- tapOn: "Gesynchroniseerd\\..*"
+- takeScreenshot: sync-06-pill-aangetikt
+- extendedWaitUntil:
+    visible: "Gesynchroniseerd\\..*"
+    timeout: 30000
+- takeScreenshot: sync-07-pill-na-tik

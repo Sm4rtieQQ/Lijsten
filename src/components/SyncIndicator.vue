@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useSync, type SyncStatus } from "../composables/useSync";
+import { formatDateTime, formatTime } from "../lib/taskFormat";
 import UiSpinner from "./ui/UiSpinner.vue";
 
 const { status, lastSyncedAt, queueLength, syncNow } = useSync();
@@ -49,18 +50,48 @@ const actionLabel = computed(() =>
   status.value === "error" ? "Probeer opnieuw" : "Synchroniseer nu",
 );
 
-function fullTimestamp(iso: string | null): string {
-  if (!iso) return "nog niet gesynchroniseerd";
-  return new Date(iso).toLocaleString("nl-NL");
+/**
+ * Het tijdstip van de laatste sync in de vorm van de taken (`08/12/2026,
+ * 14:05`, zonder seconden), of alleen `14:05` als dat vandaag was.
+ */
+function isToday(iso: string): boolean {
+  const date = new Date(iso);
+  const now = new Date();
+  return (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  );
 }
 
-/** Korte tijd voor naast de pill (datum staat in de tooltip). */
+function syncTime(iso: string): string {
+  if (Number.isNaN(new Date(iso).getTime())) return "—";
+  return isToday(iso) ? formatTime(iso) : formatDateTime(iso);
+}
+
+/**
+ * Een gesynchroniseerde pill met een datum (een sync van een andere dag)
+ * laat het woord weg: dot en datum passen dan op één rij naast
+ * `Mijn taken >` op 360px (LST-0068). Het woord blijft in `aria-label` en
+ * tooltip. Fout en wachtrij houden hun tekst altijd.
+ */
+const hidesLabel = computed(
+  () =>
+    status.value === "synced" &&
+    !!lastSyncedAt.value &&
+    !Number.isNaN(new Date(lastSyncedAt.value).getTime()) &&
+    !isToday(lastSyncedAt.value),
+);
+
+function fullTimestamp(iso: string | null): string {
+  if (!iso) return "nog niet gesynchroniseerd";
+  // Tooltip en schermlezer houden de datum, ook voor vandaag.
+  return formatDateTime(iso) || "—";
+}
+
+/** Tijd voor naast de pill. */
 function shortTime(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString("nl-NL", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return iso ? syncTime(iso) : "—";
 }
 
 const tooltip = computed(
@@ -77,7 +108,7 @@ const tooltip = computed(
  * rand. Maten = zichtbare maat + 2 × de rand.
  */
 const pill = [
-  "-mx-[14px] -my-[13px] inline-flex min-h-11 max-w-[328px] min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-[8px] font-semibold text-muted",
+  "-mx-[14px] -my-[13px] inline-flex min-h-11 max-w-[328px] min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
   "[transition:min-width_0.3s_ease,min-height_0.3s_ease,max-width_0.3s_ease,padding_0.3s_ease,background-color_0.18s_ease,color_0.18s_ease]",
   "disabled:cursor-default disabled:px-1 focus-visible:outline-offset-[-13px]",
   "group-data-[status=synced]:bg-positive-soft group-data-[status=synced]:text-positive",
@@ -88,13 +119,13 @@ const pill = [
 ];
 
 const dot =
-  "size-1 flex-none rounded-full bg-positive group-data-[status=error]:bg-negative group-data-[status=pending]:bg-warning-dot";
+  "size-1 flex-none rounded-pill bg-positive group-data-[status=error]:bg-negative group-data-[status=pending]:bg-warning-dot";
 
 const fades =
   "ml-[5px] flex-none whitespace-nowrap transition-[max-width,margin-left,opacity] duration-300 ease-[ease] group-data-[collapsed=true]:ml-0 group-data-[collapsed=true]:max-w-0 group-data-[collapsed=true]:opacity-0";
 
 const label = `${fades} max-w-[260px]`;
-const time = `${fades} max-w-[120px] overflow-hidden text-[7px] text-muted tabular-nums`;
+const time = `${fades} max-w-[120px] overflow-hidden text-xs text-muted tabular-nums`;
 
 const ariaLabel = computed(
   () =>
@@ -123,7 +154,9 @@ const ariaLabel = computed(
       <!-- Niet bezig: gekleurde dot + status. -->
       <template v-else>
         <span :class="dot" data-testid="sync-dot" aria-hidden="true" />
-        <span :class="label" data-testid="sync-label">{{ statusLabel }}</span>
+        <span v-if="!hidesLabel" :class="label" data-testid="sync-label">{{
+          statusLabel
+        }}</span>
         <span :class="time">{{ shortTime(lastSyncedAt) }}</span>
       </template>
     </button>

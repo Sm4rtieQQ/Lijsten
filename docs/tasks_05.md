@@ -155,7 +155,7 @@ Gedrag van de terugknop, in volgorde van prioriteit:
 
 - [ ] Versie 1.4 (`package.json`, `versionName`/`versionCode`), `CACHE_VERSION`
       in `public/sw.js` verhogen, build + `android:sync`, APK volgens §10.2.
-- [ ] Op het toestel: terugknop (alle vijf gevallen), terugkeer na app-wissel
+- [ ] Op het toestel (zie `docs/device-tests.md`): terugknop (alle vijf gevallen), terugkeer na app-wissel
       = zelfde pagina, koude start = zelfde pagina, swipe omlaag, pill-klik
       ingeklapt, slepen met de vinger.
 

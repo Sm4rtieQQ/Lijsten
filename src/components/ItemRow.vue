@@ -50,10 +50,10 @@ const emit = defineEmits<{
  * De zwevende kopie (`ghost`) heeft een eigen rand, achtergrond en schaduw.
  */
 const rowBase =
-  "group flex min-h-[62px] items-center gap-[11px] rounded-row border py-2 pr-[10px] pl-[5px] max-sm:pl-[7px]";
+  "group flex min-h-[62px] items-center gap-[11px] rounded-md border py-2 pr-[10px] pl-[5px] max-sm:pl-[7px]";
 const rowInList =
   "mb-[10px] border-row-line bg-row transition-all duration-180 ease-[ease] hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
-const rowGhost = "m-0 border-line bg-surface shadow-ghost";
+const rowGhost = "m-0 border-line bg-surface shadow-md";
 
 /** Sleephandvat; alleen hier neemt een vinger het gebaar over (§8.15). */
 const handleClasses =
@@ -61,7 +61,7 @@ const handleClasses =
 
 /** Tekst en bewerkveld: zelfde maat; afgevinkt grijs en doorgestreept (§8.5). */
 const textClasses =
-  "flex-1 px-[2px] py-[7px] text-[16px] leading-[1.35] group-data-done:text-done group-data-done:line-through";
+  "flex-1 px-[2px] py-[7px] text-base leading-[1.35] group-data-done:text-done group-data-done:line-through";
 
 const rowEl = ref<HTMLElement | null>(null);
 const inputEl = ref<InstanceType<typeof UiInput> | null>(null);
@@ -137,7 +137,11 @@ watch(
       variant="ghost"
       reveal
       :armed="armed"
-      :label="armed ? 'Bevestigen: item verwijderen' : 'Item verwijderen'"
+      :label="
+        armed
+          ? `Bevestigen: item verwijderen: ${item.text}`
+          : `Item verwijderen: ${item.text}`
+      "
       @click.stop="emit('delete')"
     >
       <IconTrash class="stroke-[1.7]" />

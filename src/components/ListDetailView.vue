@@ -5,7 +5,7 @@ import { useArmedConfirm } from "../composables/useArmedConfirm";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
-import { MAX_TITLE_LENGTH, titleSize } from "../lib/titleSize";
+import EditableTitle from "./EditableTitle.vue";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiButton from "./ui/UiButton.vue";
@@ -28,17 +28,6 @@ const {
 
 const list = computed(() => currentList());
 const newItemText = ref("");
-/** Titel in het veld; volgt de lijst, wordt bij `change` opgeslagen. */
-const titleDraft = ref("");
-watch(
-  () => list.value?.title,
-  (title) => {
-    titleDraft.value = title ?? "";
-  },
-  { immediate: true },
-);
-/** Volgt het veld tijdens het typen, zodat de letter meteen meekrimpt (#47). */
-const titleDraftSize = computed(() => titleSize(titleDraft.value));
 const editingItemId = ref<string | null>(null);
 const editingText = ref("");
 
@@ -48,6 +37,7 @@ const {
   overId,
   side,
   ghost,
+  ghostStyle,
   onHandlePointerDown,
   cancel: cancelDrag,
   dispose: disposeDrag,
@@ -61,15 +51,6 @@ const {
 
 const draggedItem = computed(() =>
   list.value?.items.find((item) => item.id === draggingId.value),
-);
-const ghostStyle = computed(() =>
-  ghost.value
-    ? {
-        left: `${ghost.value.left}px`,
-        top: `${ghost.value.top}px`,
-        width: `${ghost.value.width}px`,
-      }
-    : {},
 );
 
 const itemCount = computed(() => list.value?.items.length ?? 0);
@@ -109,6 +90,7 @@ function clearCompletedItems(): void {
 function onBack(): boolean {
   if (!activeListId.value) return false;
   if (editingItemId.value) cancelEdit();
+  else if (armedId.value) disarm();
   else goBack();
   return true;
 }
@@ -150,15 +132,11 @@ function goBack(): void {
   setActiveList(null);
 }
 
-function onTitleChange(): void {
-  const title = titleDraft.value.trim();
+/** Leeg of ongeldig: `EditableTitle` zet de oude titel terug (zoals een takenlijst). */
+function saveTitle(title: string): boolean {
   const id = activeListId.value;
-  if (!id) return;
-  if (title) {
-    renameList(id, title);
-  } else {
-    titleDraft.value = list.value?.title ?? "";
-  }
+  if (!id) return true;
+  return renameList(id, title).ok;
 }
 
 function onAddItem(): void {
@@ -185,9 +163,10 @@ function startEdit(item: ListItem): void {
 function commitEdit(itemId: string): void {
   if (editingItemId.value !== itemId) return;
   editingItemId.value = null;
+  // Leeg gemaakt: de oude tekst blijft staan. Verwijderen doet alleen de
+  // prullenbak (twee-staps knop, §8.6).
   const text = editingText.value.trim();
   if (text) renameItem(itemId, text);
-  else deleteItem(itemId);
 }
 
 function cancelEdit(): void {
@@ -204,25 +183,11 @@ function onClearCompleted(): void {
 <template>
   <section class="animate-fade">
     <template v-if="activeListId && list">
-      <!-- De titel krijgt de hele rij; de pill staat in de rij eronder (§7.4). -->
-      <header class="mb-[18px]" data-testid="title-row">
-        <div class="relative min-w-0">
-          <!-- De oranje lijn groeit mee zolang de titel focus heeft. -->
-          <UiInput
-            v-model="titleDraft"
-            variant="bare"
-            class="peer w-full pb-[9px] font-display text-[39px] font-semibold tracking-[-0.045em] text-ellipsis data-[title-size=md]:text-[34px] data-[title-size=sm]:text-[29px] max-sm:text-[34px] max-sm:data-[title-size=md]:text-[29px] max-sm:data-[title-size=sm]:text-[24px]"
-            type="text"
-            :maxlength="MAX_TITLE_LENGTH"
-            :data-title-size="titleDraftSize"
-            aria-label="Naam van het lijstje"
-            @change="onTitleChange"
-          />
-          <span
-            class="absolute bottom-0 left-0 h-[3px] w-[46px] rounded-[4px] bg-accent transition-all duration-200 ease-[ease] peer-focus:w-full"
-          ></span>
-        </div>
-      </header>
+      <EditableTitle
+        :title="list.title"
+        label="Naam van het lijstje"
+        :save="saveTitle"
+      />
 
       <header
         class="mb-[25px] flex items-center justify-between gap-4"
@@ -244,7 +209,7 @@ function onClearCompleted(): void {
       </header>
 
       <form
-        class="flex h-[58px] gap-[5px] rounded-form border border-form-line bg-surface p-[6px] shadow-form focus-within:border-focus focus-within:shadow-focus"
+        class="flex h-[58px] gap-[5px] rounded-lg border border-form-line bg-surface p-[6px] shadow-sm focus-within:border-focus focus-within:shadow-focus"
         novalidate
         @submit.prevent="onAddItem"
       >
@@ -266,7 +231,7 @@ function onClearCompleted(): void {
       </form>
 
       <div
-        class="mx-[2px] mt-[18px] mb-[10px] flex justify-between text-[13px] text-muted"
+        class="mx-[2px] mt-[18px] mb-[10px] flex justify-between text-sm text-muted"
       >
         <span>{{ itemCount === 1 ? "1 item" : `${itemCount} items` }}</span>
         <UiButton
@@ -320,7 +285,7 @@ function onClearCompleted(): void {
         />
       </ul>
 
-      <div v-else class="mt-11 text-center text-[14px] text-empty">
+      <div v-else class="mt-11 text-center text-sm text-empty">
         Je lijstje is leeg. Voeg hierboven iets toe.
       </div>
       <!-- Zwevende kopie van het gesleepte item (§8.15); geen klikdoel. -->

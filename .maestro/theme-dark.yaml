@@ -1,0 +1,17 @@
+# device-tests.md §6 "Weergave" (LST-0053), deel 1: Donker kiezen in het
+# accountmenu (de emulator staat op licht). Het menu blijft open; run.sh
+# controleert daarna de achtergrondkleur van de pagina (de opties geven aria-checked
+# niet door aan de UI-boom, en een mislukte stap met het menu open zet het
+# e-mailadres in het rapport). Nooit een screenshot met het menu open
+# (AGENTS.md §10.4).
+appId: com.lijstjes.app.debug
+name: "§6 Weergave donker kiezen"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Mijn lijstjes|Mijn taken"
+    timeout: 30000
+- runFlow: common/to-tasks.yaml
+- tapOn: "Account en acties"
+- tapOn: "Donker"

@@ -112,4 +112,4 @@ Voortgang per taak. Zet een taak pas op `[x]` nadat deze aantoonbaar is afgerond
   - [x] #22 lijstdetail, item-rij, `UiCheck`
   - [x] #23 pull-to-refresh
   - [x] #24 `src/styles.css` en de laag `legacy` verwijderd; app-shell en schermwissel als utilities (`v-show` + `animate-fade`); stijlregels in `AGENTS.md` §9; `CACHE_VERSION` naar `lijstjes-v3`; alle schermen pixelgelijk aan `master` (desktop, 360px en met gesimuleerde safe-area)
-  - [ ] #24 op een apparaat: notch en home-indicator in de PWA (iOS) en de Android-app
+  - [ ] #24 op een apparaat: notch en home-indicator in de PWA (iOS) en de Android-app (zie [device-tests.md](device-tests.md))

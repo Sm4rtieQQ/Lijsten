@@ -1,0 +1,43 @@
+# device-tests.md §3 "Synchroniseren en slepen", deel 3 (AGENTS.md §8.14):
+# in lijst A drie items toevoegen (nieuw bovenaan: Drie, Twee, Een) en swipe
+# omlaag in de lijst. Het slepen van een item doet run.sh hierna.
+appId: com.lijstjes.app.debug
+name: "§3 Swipe in een lijst"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Lijstje ${LIST_A} openen"
+    timeout: 30000
+- tapOn: "Lijstje ${LIST_A} openen"
+- extendedWaitUntil:
+    visible: "Alle lijstjes"
+    timeout: 10000
+- runFlow:
+    file: common/add-item.yaml
+    env:
+      ITEM: Een
+- runFlow:
+    file: common/add-item.yaml
+    env:
+      ITEM: Twee
+- runFlow:
+    file: common/add-item.yaml
+    env:
+      ITEM: Drie
+- takeScreenshot: sync-08-lijst
+
+# Swipe omlaag in de lijst (vanaf de items, niet vanaf het invoerveld).
+- swipe:
+    start: "50%, 45%"
+    end: "50%, 85%"
+    duration: 1500
+- takeScreenshot: sync-09-lijst-net-losgelaten
+- extendedWaitUntil:
+    visible: "Gesynchroniseerd\\..*"
+    timeout: 30000
+- takeScreenshot: sync-10-lijst-gesynchroniseerd
+- assertVisible:
+    text: "Drie"
+    above:
+      text: "Een"

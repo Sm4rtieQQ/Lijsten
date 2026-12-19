@@ -1,14 +1,48 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 import { isExactTitleMatch } from "../lib/utils";
-import type { List } from "../types/app";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiInput from "./ui/UiInput.vue";
 
-const props = defineProps<{ list: List }>();
+/**
+ * Verwijderen na het intypen van de titel (§8.3). `kind="todoList"` is de
+ * takenlijst-variant (LST-0051): eigen woorden, en `openTasks` zegt hoeveel
+ * open taken meegaan (alleen als dat er meer dan nul zijn).
+ */
+const props = withDefaults(
+  defineProps<{
+    list: { title: string };
+    kind?: "list" | "todoList";
+    openTasks?: number;
+  }>(),
+  { kind: "list", openTasks: 0 },
+);
 const emit = defineEmits<{ close: []; confirm: [] }>();
+
+const TEXTS = {
+  list: {
+    eyebrow: "LIJST VERWIJDEREN",
+    title: "Voer lijsttitel in om de lijst te verwijderen",
+    label: "Lijsttitel",
+    mismatch: "Titel komt niet overeen",
+  },
+  todoList: {
+    eyebrow: "TAKENLIJST VERWIJDEREN",
+    title: "Voer de naam in om de takenlijst te verwijderen",
+    label: "Naam van de takenlijst",
+    mismatch: "Naam komt niet overeen",
+  },
+} as const;
+const texts = computed(() => TEXTS[props.kind]);
+
+const openTasksText = computed(() => {
+  if (props.kind !== "todoList" || props.openTasks <= 0) return null;
+  return props.openTasks === 1
+    ? "Verwijdert ook 1 open taak."
+    : `Verwijdert ook ${props.openTasks} open taken.`;
+});
 
 // Altijd open zolang de ouder hem toont (`v-if`); sluiten loopt via `close`.
 const open = ref(true);
@@ -30,7 +64,7 @@ function onSubmit(): void {
   if (isExactTitleMatch(input.value, props.list.title)) {
     emit("confirm");
   } else {
-    error.value = "Titel komt niet overeen";
+    error.value = texts.value.mismatch;
   }
 }
 </script>
@@ -43,13 +77,21 @@ function onSubmit(): void {
     @cancel="emit('close')"
     @submit="onSubmit"
   >
-    <template #eyebrow>LIJST VERWIJDEREN</template>
-    <template #title>Voer lijsttitel in om de lijst te verwijderen</template>
+    <template #eyebrow>{{ texts.eyebrow }}</template>
+    <template #title>{{ texts.title }}</template>
+    <p
+      v-if="openTasksText"
+      id="confirm-delete-open-tasks"
+      class="mb-[14px] text-sm font-medium text-accent-dark"
+      data-testid="delete-open-tasks"
+    >
+      {{ openTasksText }}
+    </p>
     <label
-      class="mb-[6px] block text-[13px] font-semibold text-muted"
+      class="mb-[6px] block text-sm font-semibold text-muted"
       for="confirm-list-input"
     >
-      Lijsttitel
+      {{ texts.label }}
     </label>
     <UiInput
       id="confirm-list-input"
@@ -61,10 +103,13 @@ function onSubmit(): void {
       autocomplete="off"
       autofocus
       :aria-invalid="error ? 'true' : 'false'"
+      :aria-describedby="
+        openTasksText ? 'confirm-delete-open-tasks' : undefined
+      "
     />
     <p
       v-if="error"
-      class="mt-[10px] text-[14px] font-medium text-negative"
+      class="mt-[10px] text-sm font-medium text-negative"
       role="alert"
     >
       {{ error }}

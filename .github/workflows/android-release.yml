@@ -1,0 +1,196 @@
+name: Android release
+
+# Bouwt een ondertekende release-APK en publiceert die als GitHub Release
+# (AGENTS.md §10.2). Draait ALLEEN op een pushed tag `vX.Y.Z`; bewust geen
+# pull_request-trigger, zodat de signing-secrets nooit in een PR-run komen.
+# De tag moet op `main` staan en gelijk zijn aan `version` in package.json.
+# De job draait in de environment `android-release`: de signing-secrets zijn
+# environment-secrets en een run wacht op goedkeuring van de eigenaar, zodat een
+# tag op een andere commit of een aangepaste workflow ze niet zonder akkoord ziet.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Eén run per tag; een lopende release wordt nooit halverwege afgebroken.
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Alleen deze job mag de release aanmaken.
+    permissions:
+      contents: write
+    environment: android-release
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      # Volledige historie: nodig voor de controle of de tag op `main` staat.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Controleer dat de tag op main staat
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::De getagde commit $GITHUB_SHA staat niet op main; tag alleen een commit op main."
+            exit 1
+          fi
+
+      - name: Controleer dat tag, package.json en versionName gelijk zijn
+        id: version
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$TAG' heeft niet de vorm vX.Y.Z."
+            exit 1
+          fi
+          version="${TAG#v}"
+          package_version="$(node -p "require('./package.json').version")"
+          version_name="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*/\1/p' android/app/build.gradle)"
+          version_code="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' android/app/build.gradle)"
+          if [ "$package_version" != "$version" ]; then
+            echo "::error::Tag $TAG komt niet overeen met package.json version $package_version."
+            exit 1
+          fi
+          if [ "$version_name" != "$version" ]; then
+            echo "::error::Tag $TAG komt niet overeen met versionName '$version_name' in android/app/build.gradle."
+            exit 1
+          fi
+          if [ -z "$version_code" ]; then
+            echo "::error::versionCode ontbreekt in android/app/build.gradle."
+            exit 1
+          fi
+          # Android installeert een APK alleen als update als versionCode hoger is
+          # dan die van de vorige release: vergelijk met de laatste andere v*-tag.
+          previous_tag="$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -vxF "$TAG" | head -n 1 || true)"
+          if [ -n "$previous_tag" ]; then
+            previous_code="$(git show "$previous_tag:android/app/build.gradle" | sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p')"
+            if [ -n "$previous_code" ] && [ "$version_code" -le "$previous_code" ]; then
+              echo "::error::versionCode $version_code is niet hoger dan $previous_code van $previous_tag; verhoog hem."
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      # Capacitor 9 (Gradle 9.8, AGP 9.4) bouwt met Java 21.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Geen Gradle-cache: een release-build schrijft geen cache die latere
+      # (PR-)builds kunnen vergiftigen.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+
+      # Tot en met `cap sync` bestaat er nog geen keystore op de runner en
+      # zien de npm-scripts geen signing-secrets.
+      - run: npm ci
+
+      - run: npm run test
+
+      # Zonder deze secrets bouwt de app wel, maar toont hij "niet geconfigureerd":
+      # een gepubliceerde release is niet terug te halen, dus faal hier hard.
+      - name: Controleer de Supabase-secrets
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          for name in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name ontbreekt of is leeg (AGENTS.md §10.3)."
+              exit 1
+            fi
+          done
+
+      - run: npm run build
+        env:
+          # De build bakt de Supabase-config in (zie AGENTS.md §10.3).
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+      - run: npx cap sync android
+
+      # De secrets staan alleen in de omgeving van deze ene stap. De stap print
+      # ze nooit; `set +x` houdt ook een eventuele debug-trace schoon.
+      - name: Zet de release-keystore klaar
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set +x
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name ontbreekt of is leeg (AGENTS.md §10.2)."
+              exit 1
+            fi
+          done
+          # Gradle leest keystore.properties als ISO-8859-1 en trimt voorloopspaties:
+          # alleen printbaar ASCII, zonder voorloopspatie, wordt betrouwbaar doorgegeven.
+          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if printf '%s' "${!name}" | LC_ALL=C grep -q '[^ -~]' || [[ "${!name}" == " "* ]]; then
+              echo "::error::Secret $name bevat niet-ASCII tekens of begint met een spatie (AGENTS.md §10.2)."
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/lijstjes-release.jks"
+          # In een .properties-bestand is `\` een escape-teken.
+          esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
+          {
+            printf 'storeFile=%s\n' "$RUNNER_TEMP/lijstjes-release.jks"
+            printf 'storePassword=%s\n' "$(esc "$ANDROID_KEYSTORE_PASSWORD")"
+            printf 'keyAlias=%s\n' "$(esc "$ANDROID_KEY_ALIAS")"
+            printf 'keyPassword=%s\n' "$(esc "$ANDROID_KEY_PASSWORD")"
+            printf 'storeType=PKCS12\n'
+          } > android/keystore.properties
+
+      - name: Bouw de ondertekende release-APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Controleer de handtekening en hernoem de APK
+        id: apk
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          out=android/app/build/outputs/apk/release
+          # Zonder signingConfig levert Gradle `app-release-unsigned.apk`.
+          if [ ! -f "$out/app-release.apk" ]; then
+            echo "::error::$out/app-release.apk ontbreekt; is de APK ongetekend?"
+            ls "$out"
+            exit 1
+          fi
+          apksigner="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -n 1)"
+          "$apksigner" verify --print-certs "$out/app-release.apk"
+          mv "$out/app-release.apk" "$out/lijstjes-$VERSION.apk"
+          echo "path=$out/lijstjes-$VERSION.apk" >> "$GITHUB_OUTPUT"
+
+      # De APK blijft in android/app/build/outputs; nooit onder public/ of dist/.
+      - name: Publiceer de GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK_PATH: ${{ steps.apk.outputs.path }}
+        run: gh release create "$TAG" "$APK_PATH" --verify-tag --generate-notes --title "$TAG"
+
+      # Ook bij een mislukte build: de keystore en keystore.properties mogen
+      # niet op de runner achterblijven.
+      - name: Ruim de keystore op
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lijstjes-release.jks" android/keystore.properties

@@ -19,7 +19,7 @@ import { ref, type Ref } from "vue";
  */
 export const ARM_TIMEOUT_MS = 5000;
 
-export interface ArmedConfirm {
+interface ArmedConfirm {
   /** De id die momenteel armed is, of `null`. */
   armedId: Ref<string | null>;
   /** Activeert een id, of voert de bevestiging uit als die al armed is. */
