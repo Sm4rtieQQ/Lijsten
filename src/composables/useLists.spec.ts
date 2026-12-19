@@ -559,3 +559,71 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     expect(L.lists.value).toEqual(onServer);
   });
 });
+
+describe("useLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
+  /** Een volle opslag voor de wachtrij: elke schrijfpoging op die key faalt. */
+  function failQueueWrites(): void {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:queue:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  type Ids = { list: string; other: string; a: string; b: string };
+  it.each<[string, (ids: Ids) => unknown]>([
+    ["createNewList", () => L.createNewList("Nieuw")],
+    ["renameList", ({ list }) => L.renameList(list, "Anders")],
+    ["deleteList", ({ list }) => L.deleteList(list)],
+    ["addItem", ({ list }) => L.addItem(list, "Kaas")],
+    ["toggleItem", ({ a }) => L.toggleItem(a)],
+    ["renameItem", ({ a }) => L.renameItem(a, "Boter")],
+    ["deleteItem", ({ a }) => L.deleteItem(a)],
+    ["clearCompleted", ({ list }) => L.clearCompleted(list)],
+    ["reorderItems", ({ list, a, b }) => L.reorderItems(list, [a, b])],
+    ["reorderLists", ({ list, other }) => L.reorderLists([list, other])],
+  ])("%s: lukt de wachtrij niet, dan verandert er niets", (_, act) => {
+    const list = mk("Boodschappen");
+    const other = mk("Tweede");
+    L.addItem(list, "Melk");
+    L.addItem(list, "Brood");
+    const owner = L.lists.value.find((l) => l.id === list)!;
+    const [b, a] = owner.items.map((item) => item.id) as [string, string];
+    L.toggleItem(b);
+    const snapshot = () =>
+      JSON.stringify([L.lists.value, loadLists(USER), loadQueue(USER)]);
+    const before = snapshot();
+    failQueueWrites();
+
+    expect(() => act({ list, other, a, b })).toThrow();
+
+    expect(snapshot()).toBe(before);
+  });
+
+  it("deleteList en clearCompleted schrijven de wachtrij in één keer", () => {
+    const list = mk("Boodschappen");
+    const other = mk("Tweede");
+    L.addItem(other, "Melk");
+    L.addItem(other, "Brood");
+    for (const item of L.lists.value.find((l) => l.id === other)!.items) {
+      L.toggleItem(item.id);
+    }
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const queueWrites = () =>
+      setItem.mock.calls.filter(([key]) => key === `lijstjes:queue:${USER}`)
+        .length;
+
+    L.deleteList(list);
+    expect(queueWrites()).toBe(1);
+    L.clearCompleted(other);
+    expect(queueWrites()).toBe(2);
+    expect(opTypes().slice(-2)).toEqual(["item.delete", "item.delete"]);
+  });
+});

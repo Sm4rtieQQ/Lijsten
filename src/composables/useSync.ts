@@ -3,7 +3,8 @@ import { ref, type Ref } from "vue";
 import { nextRetryAttempt } from "../lib/outbox";
 import { flushOutbox, backoffMs, type FlushResult } from "../lib/sync";
 import { withFlushLock } from "../lib/flushLock";
-import { migrateLocalIds } from "../lib/idMigration";
+import { ID_MIGRATION_FAILED, migrateLocalIds } from "../lib/idMigration";
+import { appendAuthLog } from "../lib/authLog";
 import { toUserFacingError, NETWORK_ERROR } from "../lib/errorMessages";
 import {
   loadSyncMeta,
@@ -203,7 +204,9 @@ export function bindSyncUser(userId: string | null): void {
     try {
       migrateLocalIds(userId, browserStorage);
     } catch {
-      // Volgende start opnieuw (idempotent).
+      // Volgende start opnieuw (idempotent). Wel zichtbaar maken in de
+      // diagnoselog (`lijstjesAuthLog()`), anders blijft dit stil (LST-0058).
+      appendAuthLog(ID_MIGRATION_FAILED, false);
     }
   }
   boundUser = userId;
@@ -388,6 +391,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
   const userId = boundUser;
   flushing = true;
   status.value = "syncing";
+  let cleared = false;
 
   // `flushOutbox` mag nooit rejecten, maar dit is het vangnet (D3): mocht er
   // tóch een onverwerkte fout doorheen komen, dan krijgen we een leesbare
@@ -399,6 +403,14 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     const lists = await flushOutbox(userId, supabase, browserStorage, {
       retryParked,
     });
+    // Uitgelogd of gewisseld tijdens het versturen: dit resultaat hoort bij
+    // een andere gebruiker. Niets aan de status, meta of retry van de nieuwe
+    // gebruiker veranderen. Heeft een ander tabblad de opslag gewist, dan ook
+    // niets meer voor deze gebruiker schrijven: geen meta, geen pull; de
+    // status volgt in `finally` (LST-0058).
+    if (boundUser !== userId) return NOT_FLUSHED;
+    cleared = Boolean(lists.cleared);
+    if (cleared) return NOT_FLUSHED;
     const tasks =
       loadTaskQueue(userId, browserStorage).length > 0
         ? await flushOutbox(userId, supabase, browserStorage, {
@@ -406,6 +418,9 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
             queue: "tasks",
           })
         : EMPTY_TASK_FLUSH;
+    if (boundUser !== userId) return NOT_FLUSHED;
+    cleared = Boolean(tasks.cleared);
+    if (cleared) return NOT_FLUSHED;
 
     queueLength.value = lists.queue.length + tasks.queue.length;
     lastError.value = lists.error ?? tasks.error ?? pullError;
@@ -419,21 +434,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
       tasks.ok &&
       !tasks.parkedCount &&
       !tasks.missingTable;
-    if (clean) {
-      lastSyncedAt.value = new Date().toISOString();
-      // Bewaren, zodat andere tabbladen het tijdstip via `storage` volgen.
-      // Best effort: een volle of geblokkeerde opslag maakt een geslaagde
-      // flush niet alsnog tot een fout (en start geen retry-lus).
-      try {
-        saveSyncMeta(
-          userId,
-          { lastSyncedAt: lastSyncedAt.value, lastError: null },
-          browserStorage,
-        );
-      } catch {
-        // Alleen het tijdstip in andere tabbladen loopt dan achter.
-      }
-    }
+    if (clean) markSynced(userId);
     // refreshStatus() leidt de status af uit de outbox; de fout zit erin
     // gemarkeerd, dus bij niet-ok wordt dit "error".
     refreshStatus();
@@ -453,14 +454,37 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
       clean,
     };
   } catch (err) {
+    if (boundUser !== userId) return NOT_FLUSHED;
     // Onverwerkte fout (vangnet): status op error, leesbare tekst, retry.
     lastError.value = toUserFacingError(err);
     status.value = "error";
-    const queue = boundUser ? loadAllQueues(boundUser) : [];
+    const queue = loadAllQueues(userId);
     scheduleRetry(nextRetryAttempt(queue));
     return NOT_FLUSHED;
   } finally {
     flushing = false;
+    // Gewiste opslag, zelfde gebruiker: de status opnieuw afleiden, anders
+    // blijft hij op `syncing` staan (LST-0058).
+    if (cleared && boundUser === userId) refreshStatus();
+  }
+}
+
+/**
+ * Een schone sync: nieuw tijdstip, ook in de sync-meta, zodat andere
+ * tabbladen het via `storage` volgen. Best effort: een volle of geblokkeerde
+ * opslag maakt een geslaagde sync niet alsnog tot een fout, start geen
+ * retry-lus en laat `syncWithServer` nooit rejecten (§7.5).
+ */
+function markSynced(userId: string): void {
+  lastSyncedAt.value = new Date().toISOString();
+  try {
+    saveSyncMeta(
+      userId,
+      { lastSyncedAt: lastSyncedAt.value, lastError: null },
+      browserStorage,
+    );
+  } catch {
+    // Alleen het tijdstip in andere tabbladen loopt dan achter.
   }
 }
 
@@ -518,14 +542,7 @@ async function doSync(): Promise<void> {
 
   // Een fout uit de flush (bv. van de andere wachtrij) blijft staan.
   lastError.value = pullError ?? lastError.value;
-  if (!pullError && flushed.clean) {
-    lastSyncedAt.value = new Date().toISOString();
-    saveSyncMeta(
-      userId,
-      { lastSyncedAt: lastSyncedAt.value, lastError: null },
-      browserStorage,
-    );
-  }
+  if (!pullError && flushed.clean) markSynced(userId);
   refreshStatus();
 }
 

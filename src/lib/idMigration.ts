@@ -27,6 +27,12 @@ import { createId, isUuid } from "./utils";
  * geschreven (alles of niets), en alleen de keys die echt veranderen.
  */
 
+/**
+ * Eventnaam in de diagnoselog (`lib/authLog.ts`) als de reparatie mislukt
+ * (bv. een volle opslag). Geen ids of gegevens: alleen dat het gebeurde.
+ */
+export const ID_MIGRATION_FAILED = "ID_MIGRATION_FAILED";
+
 /** Velden met één entiteit-id (`opId` hoort er bewust niet bij: alleen lokaal). */
 const ID_FIELDS = new Set(["id", "listId", "itemId", "taskId", "todoListId"]);
 /** Velden met een lijst van entiteit-ids. */
