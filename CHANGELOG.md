@@ -41,6 +41,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - `+ Nieuw lijstje` en `+ Nieuwe takenlijst` staan niet meer in het menu, maar onder het
   overzicht, onder de laatste kaart.
 - De tekst in de sync-pill is groter en beter leesbaar.
+- Een andere pagina of sectie opent bovenaan, ook als je de vorige pagina had weggescrold.
 - Afrondingen, lettergroottes en schaduwen zijn gelijkgetrokken; sommige elementen zien er
   daardoor iets anders uit.
 
@@ -51,6 +52,14 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - De Android-terugknop heft eerst een gewapende verwijderknop op, daarna ga je terug naar het overzicht.
 - Een nieuw lijstje zonder naam krijgt geen `Nieuw lijstje` meer: de dialoog blijft open met `Geef het lijstje een naam.`, zoals bij een nieuwe takenlijst.
 - Hernoemen volgt voor lijstjes en takenlijsten dezelfde regels (1 tot 24 tekens). Een naam die niet verandert, wordt niet opnieuw verstuurd.
+
+### Synchroniseren
+
+- Een wijziging die de server niet wil aannemen (en daarom is geparkeerd) houdt het binnenhalen van wijzigingen van je andere apparaten niet meer tegen. De geparkeerde wijziging zelf blijft staan zoals ze was, ook als je lijstje of taak op een ander apparaat verandert.
+- Wissel je van account of log je uit terwijl er nog wordt gesynchroniseerd, dan komt er niets van het vorige account meer terecht bij het nieuwe.
+- Is de opslag van je toestel vol, dan blijft je scherm gelijk aan wat er is opgeslagen: een wijziging die niet kan worden bewaard, verschijnt ook niet half op het scherm.
+- Nieuwe meldingen bij een geweigerde wijziging: `Geen toegang tot deze gegevens.` en `De server kon deze wijziging niet verwerken.`
+- Een mislukte wijziging zonder serverfout (bijvoorbeeld door een slechte verbinding) wordt weer samen met andere wijzigingen verstuurd, zodat je wachtrij sneller leegloopt.
 
 ### Taal en vorm
 
@@ -70,6 +79,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - De Android-app draait op Capacitor 9 en vraagt nu minimaal Android 8.0. Op Android 7.x kun
   je deze versie niet meer installeren; een eerder geïnstalleerde versie blijft werken.
 - Een testversie van de Android-app installeert naast de echte app, als `Lijstjes (debug)`.
+- Grote schermonderdelen zijn opgesplitst in kleinere (zonder dat er iets verandert voor jou), en een paar onbetrouwbare Android-testflows zijn hersteld.
 - Nieuwe controles bij elke wijziging (lint, tests, de SQL-scripts, en de Android-app op een
   emulator) en automatische updates van afhankelijkheden.
 
