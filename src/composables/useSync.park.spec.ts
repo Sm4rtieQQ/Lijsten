@@ -5,7 +5,8 @@ import type { OutboxEntry } from "../types/sync";
 /**
  * Geparkeerde operaties in de scheduler (#10): de pill blijft rood, de
  * automatische flush laat ze liggen (geen backoff-lus), een volledige sync en
- * het uitloggen proberen ze opnieuw, en de pull blijft uit zolang ze er zijn.
+ * het uitloggen proberen ze opnieuw, en de pull loopt rond hun sleutels
+ * (LST-0059).
  */
 
 const { mockFlushOutbox, mockLoadQueue, mockSaveSyncMeta } = vi.hoisted(() => ({
@@ -135,13 +136,37 @@ describe("useSync — geparkeerde operaties (#10)", () => {
     expect(mockSaveSyncMeta).not.toHaveBeenCalled();
   });
 
-  it("de pull blijft uit zolang er geparkeerde operaties zijn (lokale state blijft leidend)", async () => {
+  it("alleen geparkeerde operaties over: de pull loopt wel (rond hun sleutels), de pill blijft rood (LST-0059)", async () => {
     bindSyncUser("user-1");
 
     await syncWithServer();
 
-    expect(puller).not.toHaveBeenCalled();
+    expect(puller).toHaveBeenCalledTimes(1);
     expect(status.value).toBe("error");
+  });
+
+  it("staat er naast de geparkeerde nog iets te versturen, dan blijft de pull uit", async () => {
+    bindSyncUser("user-1");
+    const waiting: OutboxEntry = {
+      opId: "op-waiting",
+      createdAt: "2026-11-17T10:01:00.000Z",
+      attempts: 1,
+      lastError: "Geen verbinding.",
+      type: "list.update",
+      listId: "L2",
+      title: "Elders",
+    };
+    mockLoadQueue.mockReturnValue([parkedEntry, waiting]);
+    mockFlushOutbox.mockResolvedValue({
+      // Bv. tijdens de flush toegevoegd: de run zelf was ok.
+      ...parkedResult,
+      queuedCount: 2,
+      queue: [parkedEntry, waiting],
+    });
+
+    await syncWithServer();
+
+    expect(puller).not.toHaveBeenCalled();
   });
 
   it("lukt de geparkeerde operatie bij de retry, dan volgt de pull en wordt de pill groen", async () => {

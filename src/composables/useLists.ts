@@ -1,6 +1,11 @@
 import { ref, watch, type Ref } from "vue";
 
-import { createOutboxEntry, pruneQueueForList } from "../lib/outbox";
+import {
+  createOutboxEntry,
+  pinnedKeys,
+  pruneQueueForList,
+} from "../lib/outbox";
+import { mergeLists } from "../lib/pullMerge";
 import {
   loadLists,
   saveLists,
@@ -150,11 +155,13 @@ function refreshData(): Promise<void> {
 
 /**
  * De pull-stap van een volledige sync (geregistreerd bij `useSync`).
- * Alleen bij een lege outbox: anders heeft de lokale cache nog
- * ongeverifieerde wijzigingen en blijft de lokale state leidend.
+ * Alleen als de outbox niets meer kan versturen: anders heeft de lokale cache
+ * nog ongeverifieerde wijzigingen en blijft de lokale state leidend. Staan er
+ * alleen geparkeerde operaties (en wat erachter wacht), dan komt de server
+ * binnen behalve voor hun sleutels (`pinnedKeys`, LST-0059).
  *
- * Dat geldt ook ná het request (AGENTS.md §7.3): staat er dan iets in de
- * outbox (bv. uit een ander tabblad), of is er tijdens de pull lokaal iets
+ * Dat geldt ook ná het request (AGENTS.md §7.3): staat er dan iets nieuws in
+ * de outbox (bv. uit een ander tabblad), of is er tijdens de pull lokaal iets
  * gewijzigd, dan wordt het antwoord weggegooid. Het antwoord kan van vóór die
  * wijziging zijn, dus het zou haar van het scherm halen tot de volgende sync.
  */
@@ -166,21 +173,24 @@ async function pullFromServer(): Promise<string | null> {
     return null;
   }
   const token = hydrateToken.value;
-  if (loadQueue(user, browserStorage).length > 0) return null;
+  const pinnedBefore = pinnedKeys(loadQueue(user, browserStorage));
+  if (pinnedBefore === null) return null;
   const mutationsBefore = mutationCount;
 
   const { data, error } = await pullListsFromServer(user, supabase);
   if (token !== hydrateToken.value) return null; // gebruiker gewisseld
   if (error) return error;
-  if (
-    mutationCount !== mutationsBefore ||
-    loadQueue(user, browserStorage).length > 0
-  ) {
+  const pinnedAfter = pinnedKeys(loadQueue(user, browserStorage));
+  if (mutationCount !== mutationsBefore || pinnedAfter === null) {
     return null; // lokale state blijft leidend; de volgende sync haalt in
   }
-  lists.value = data;
+  // Vóór én na: een ander tabblad kan een geparkeerde operatie intussen
+  // verstuurd hebben, terwijl het antwoord nog van daarvoor is.
+  const pinned = new Set([...pinnedBefore, ...pinnedAfter]);
+  const merged = mergeLists(data, lists.value, pinned);
+  lists.value = merged;
   listsKnown.value = true;
-  saveLists(user, data, browserStorage);
+  saveLists(user, merged, browserStorage);
   // Op een ander apparaat verwijderd → terug naar het overzicht.
   ensureActiveListExists();
   return null;

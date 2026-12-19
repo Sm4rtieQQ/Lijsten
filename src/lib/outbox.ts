@@ -486,3 +486,21 @@ export function readyEntries(
   }
   return ready;
 }
+
+/**
+ * De sleutels die een pull moet laten staan (LST-0059): die van de
+ * geparkeerde operaties en van alles wat erachter wacht. Voor die sleutels
+ * blijft de lokale versie staan tot de operatie lukt; de rest van de server
+ * komt gewoon binnen. `null` als er nog een operatie is die verstuurd kan
+ * worden (de pull wacht dan op de flush). Een lege wachtrij: geen sleutels.
+ */
+export function pinnedKeys(queue: readonly OutboxEntry[]): Set<string> | null {
+  const parked = queue.filter(isParked);
+  const waiting = queue.filter((entry) => !isParked(entry));
+  const pinned = new Set(parked.flatMap(blockKeys));
+  if (readyEntries(waiting, pinned).length > 0) return null;
+  for (const entry of waiting) {
+    for (const key of blockKeys(entry)) pinned.add(key);
+  }
+  return pinned;
+}
