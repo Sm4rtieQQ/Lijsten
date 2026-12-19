@@ -6,6 +6,7 @@ import {
   CONNECTION_DROPPED,
   DUPLICATE_ERROR,
   EMAIL_NOT_CONFIRMED,
+  INVALID_DATA,
   isEmailNotConfirmed,
   NETWORK_ERROR,
   SYNC_GENERIC_ERROR,
@@ -199,22 +200,22 @@ describe("foutteksten — randgevallen (LST-0062)", () => {
         code: "22P02",
         message: 'invalid input syntax for type uuid: "x"',
       },
+      INVALID_DATA,
+    ],
+    ["22P02 alleen als code", { code: "22P02" }, INVALID_DATA],
+    ["42501 alleen als code", { code: "42501" }, ACCESS_DENIED],
+    ["RLS als los woord", { message: "blocked by RLS policy" }, ACCESS_DENIED],
+    [
+      "'urls' in een melding is geen RLS-fout",
+      { message: "Invalid redirect urls" },
+      SYNC_GENERIC_ERROR,
+    ],
+    [
+      "een verlopen JWT (PGRST301, tijdelijk)",
+      { code: "PGRST301", message: "JWT expired" },
       SYNC_GENERIC_ERROR,
     ],
   ])("sync-laag: %s", (_name, err, expected) => {
     expect(toUserFacingError(err)).toBe(expected);
-  });
-
-  // S5 (docs/research/06-repo-review.md): zodra de regels op code en
-  // woordgrens matchen, moeten deze twee rijen slagen; `it.fails` schakelt dan
-  // om en meldt dat de markering weg kan.
-  it.fails("sync-laag: 42501 alleen als code geeft de toegangstekst", () => {
-    expect(toUserFacingError({ code: "42501" })).toBe(ACCESS_DENIED);
-  });
-
-  it.fails("sync-laag: 'urls' in een melding is geen RLS-fout", () => {
-    expect(toUserFacingError({ message: "Invalid redirect urls" })).toBe(
-      SYNC_GENERIC_ERROR,
-    );
   });
 });

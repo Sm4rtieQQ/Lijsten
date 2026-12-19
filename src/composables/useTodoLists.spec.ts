@@ -321,3 +321,88 @@ describe("useTodoLists — pull", () => {
     await expect(todoListPull()()).resolves.toBe("Synchronisatie mislukt.");
   });
 });
+
+describe("useTodoLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
+  beforeEach(() => {
+    saveTodoLists(USER, [list("A"), list("B")]);
+    saveTasks(USER, [task("t1", "A"), task("t2", "B")]);
+    bind(USER);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Een volle opslag voor de taakwachtrij: elke schrijfpoging daarop faalt. */
+  function failQueueWrites(): void {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:task-queue:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+  }
+
+  it.each<[string, () => unknown]>([
+    ["createTodoList", () => L.createTodoList("Nieuw")],
+    ["renameTodoList", () => L.renameTodoList("A", "Anders")],
+    ["deleteTodoList", () => L.deleteTodoList("A")],
+    ["reorderTodoLists", () => L.reorderTodoLists(["B", "A"])],
+  ])("%s: lukt de wachtrij niet, dan verandert er niets", (_, act) => {
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
+    ]);
+    const snapshot = () =>
+      JSON.stringify([
+        L.todoLists.value,
+        T.tasks.value,
+        loadTodoLists(USER),
+        loadTasks(USER),
+        loadTaskQueue(USER),
+      ]);
+    const before = snapshot();
+    failQueueWrites();
+
+    expect(act).toThrow();
+
+    expect(snapshot()).toBe(before);
+  });
+
+  it("deleteTodoList: faalt de taken-cache na de wachtrij, dan klopt het geheugen wel", () => {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:tasks:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+
+    expect(() => L.deleteTodoList("A")).toThrow();
+
+    expect(opTypes()).toEqual(["todo_list.delete"]);
+    expect(L.todoLists.value.map((l) => l.id)).toEqual(["B"]);
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["t2"]);
+  });
+
+  it("deleteTodoList schoont en zet de delete in één schrijfactie", () => {
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
+      createOutboxEntry({ type: "task.create", task: task("t2", "B") }),
+    ]);
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+    L.deleteTodoList("A");
+
+    const queueWrites = setItem.mock.calls.filter(
+      ([key]) => key === `lijstjes:task-queue:${USER}`,
+    );
+    expect(queueWrites).toHaveLength(1);
+    expect(opTypes()).toEqual(["task.create", "todo_list.delete"]);
+  });
+});

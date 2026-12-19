@@ -11,7 +11,7 @@ import { pullTodoListsFromServer } from "../lib/sync";
 import { normalizeListTitle } from "../lib/taskValidation";
 import { createId, reorderedBy } from "../lib/utils";
 import type { TodoList } from "../types/app";
-import type { TaskOpPayload } from "../types/sync";
+import type { OutboxEntry, TaskOpPayload } from "../types/sync";
 import { todoLists, todoListsKnown } from "./todoListState";
 import { useTasks, type TaskResult } from "./useTasks";
 import {
@@ -54,13 +54,25 @@ onSyncUserChange(bind);
 // Laadt deze module pas na het binden (lazy import), dan meteen meedoen.
 if (getSyncUser()) bind(getSyncUser());
 
-function enqueue(op: TaskOpPayload): void {
+/**
+ * Zet operaties in de taakwachtrij, in één schrijfactie. Roep dit aan vóór elke
+ * lokale wijziging (state en cache): lukt de wachtrij niet (volle opslag),
+ * dan gooit dit en verandert er niets, in plaats van een wijziging te tonen
+ * die nooit verstuurd wordt (LST-0058). `base`: de wachtrij waaraan de
+ * operaties worden toegevoegd (bv. eerst geschoond), anders de opgeslagen.
+ */
+function enqueue(
+  ops: TaskOpPayload | TaskOpPayload[],
+  base?: OutboxEntry[],
+): void {
   const user = boundUser;
   if (!user) return;
-  mutationCount += 1;
-  const queue = loadTaskQueue(user, browserStorage);
-  queue.push(createOutboxEntry(op));
+  const queue = base ?? loadTaskQueue(user, browserStorage);
+  for (const op of Array.isArray(ops) ? ops : [ops]) {
+    queue.push(createOutboxEntry(op));
+  }
   saveTaskQueue(user, queue, browserStorage);
+  mutationCount += 1;
   markDirty();
 }
 
@@ -84,9 +96,9 @@ function createTodoList(title: string): TaskResult {
     createdAt: now,
     updatedAt: now,
   };
+  enqueue({ type: "todo_list.create", todoList });
   todoLists.value = [todoList, ...todoLists.value];
   persist();
-  enqueue({ type: "todo_list.create", todoList });
   return { ok: true, id: todoList.id };
 }
 
@@ -102,9 +114,9 @@ function renameTodoList(id: string, title: string): TaskResult {
     title: clean.value,
     updatedAt: new Date().toISOString(),
   };
+  enqueue({ type: "todo_list.update", todoList });
   todoLists.value = todoLists.value.map((l) => (l.id === id ? todoList : l));
   persist();
-  enqueue({ type: "todo_list.update", todoList });
   return { ok: true, id };
 }
 
@@ -116,15 +128,13 @@ function renameTodoList(id: string, title: string): TaskResult {
 function deleteTodoList(id: string): void {
   const user = boundUser;
   if (!user || !todoLists.value.some((l) => l.id === id)) return;
-  const taskIds = tasks.removeTasksOfList(id);
+  // Eerst de wachtrij (geschoond plus de delete, in één keer), dan de
+  // caches (LST-0058).
   const queue = pruneQueueForTodoList(
     loadTaskQueue(user, browserStorage),
     id,
-    taskIds,
+    tasks.taskIdsOfList(id),
   );
-  saveTaskQueue(user, queue, browserStorage);
-  todoLists.value = todoLists.value.filter((l) => l.id !== id);
-  persist();
   // Een wachtende verhuizing uit deze lijst moet eerst aankomen; is hij
   // geparkeerd, dan wacht de delete (anders neemt de cascade de taak mee).
   const waitForTaskIds = [
@@ -136,11 +146,19 @@ function deleteTodoList(id: string): void {
       ),
     ),
   ];
-  enqueue({
-    type: "todo_list.delete",
-    todoListId: id,
-    ...(waitForTaskIds.length > 0 ? { waitForTaskIds } : {}),
-  });
+  enqueue(
+    {
+      type: "todo_list.delete",
+      todoListId: id,
+      ...(waitForTaskIds.length > 0 ? { waitForTaskIds } : {}),
+    },
+    queue,
+  );
+  // Eerst het geheugen: faalt daarna een cache-write, dan klopt wat de
+  // gebruiker ziet met de wachtrij.
+  todoLists.value = todoLists.value.filter((l) => l.id !== id);
+  tasks.removeTasksOfList(id);
+  persist();
 }
 
 /** Nieuwe volgorde van alle takenlijsten (alleen een echte herschikking). */
@@ -148,9 +166,9 @@ function reorderTodoLists(ids: string[]): void {
   if (!boundUser) return;
   const reordered = reorderedBy(todoLists.value, ids);
   if (!reordered) return;
+  enqueue({ type: "todo_list.reorder", todoListIds: ids });
   todoLists.value = reordered;
   persist();
-  enqueue({ type: "todo_list.reorder", todoListIds: ids });
 }
 
 /**
