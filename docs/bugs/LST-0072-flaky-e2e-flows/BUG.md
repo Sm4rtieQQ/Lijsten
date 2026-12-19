@@ -36,7 +36,41 @@ Approved by the commander (2026-12-19). §4: fix the root cause in the app, scro
 
 ## Verification
 
-_To fill._
+**Verified:** 2026-12-19 by bug-fix-verifier
+**Reviewed against commit:** 36a6868
+**Score:** 8 / 10
+**Verdict:** PASS (requires CI confirmation of the e2e flows)
+
+### Reproduction
+
+**Diagnosis evidence (3b/3c):**
+
+- §4 (app, locally verifiable): the evidence (overview inherits the list's scroll offset, no `scrollTo` anywhere in `src/`) matches the Fix location `src/App.vue:103-114`: a `watch([activeListId, activeTodoListId, activeSection])` with `flush: "post"` calls `window.scrollTo(0, 0)`. Grep confirms that is the only `scrollTo` in non-spec code. Ran `npx vitest run src/App.spec.ts src/App.signout.spec.ts`. Result: **PASS** (2 files, 19 tests). The new describe "een andere pagina begint bovenaan (LST-0073)" asserts `scrollTo(0, 0)` is called once on opening a list, again on closing it, on opening a takenlijst and on a section change, and not at all when the values stay the same. It exercises the fix site directly (without the watch there are zero calls, so the first two tests would fail). I did not run it against the unfixed code (shipping code must not be edited); that part is by reasoning.
+- §6 (test-side): the Fix (`.maestro/theme-dark-view.yaml:20-27`) adds a 7 s `common/wait.yaml` (an optional wait for text that never appears, which exists and takes `MS`) before `launchApp: stopApp: true`. It targets the step the evidence pointed at.
+
+**E2E flows: VERIFIED ONLY BY REASONING.** The Maestro flows cannot run locally; they run only in GitHub Actions (`android-e2e.yml`, workflow_dispatch). No CI run on this branch exists yet, so nothing proves that §4 landscape and the §6 flows are stable. The PR must list 3+ green full runs; until then these are unconfirmed.
+
+Reasoning for the e2e part:
+
+- §4: after the fix, tapping "Alle lijstjes" sets `activeListId` to null, which triggers `scrollTo(0, 0)` after the DOM update. The overview then starts at the top and the heading "Mijn lijstjes" is visible, in landscape too. Consistent with the diagnosed mechanism.
+- §6: the previous navigation write happened about 2 s before the force-stop and the Chromium flush takes about 5 s, so the 7 s wait leaves about 2 s of margin after the flush (about 9 s total). The margin is not large. The flush time is an assumption taken from the diagnosis, not measured.
+
+### Regression scan
+
+| File | Change | Note |
+|------|--------|------|
+| src/App.vue:103-114 | OK | Narrow watch on three refs, post flush; in-page updates do not change them. Side effect: restoring the last page on cold start/sign-in also scrolls to top (harmless, the document is at 0 then). |
+| src/App.spec.ts | OK | Adds `activeSection` to the mock, `scrollTo` stub, 3 new tests. No existing test weakened. |
+| src/App.signout.spec.ts | OK | `scrollTo` stub plus `vi.restoreAllMocks()` in afterEach. Does not weaken assertions. |
+| .maestro/theme-dark-view.yaml | MINOR | Fixed 7 s sleep is a timing assumption (about 2 s margin over the ~5 s flush); adds 7 s to the flow. Acceptable, documented in a comment. |
+| AGENTS.md:440 | OK | Documents the new rule in §8.13. |
+
+No exception swallowing, no deleted tests, no `[DEBUG-` instrumentation, no flow text/aria-label/testid change.
+
+### Required fixes before PR
+
+1. Run `android-e2e.yml` (workflow_dispatch) on this branch 3+ times, all green including §4 Notch ingelogd (landscape) and both §6 flows, and put the run ids in the PR. Until then the e2e part is unverified.
+2. Optional: if a §6 flow still fails in CI, raise the 7 s wait; the flush delay is an assumption.
 
 ## Notes / Follow-ups
 

@@ -223,14 +223,15 @@ describe("App — een andere pagina begint bovenaan (LST-0073)", () => {
     expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 
-  it("een gelijkblijvende pagina scrolt niet", async () => {
+  it("een update binnen de pagina scrolt niet", async () => {
     await mountLoggedIn();
-    const active = lists.activeListId as Ref<string | null>;
-    active.value = "L1";
+    (lists.activeListId as Ref<string | null>).value = "L1";
     await nextTick();
     scrollTo.mockClear();
-    active.value = "L1";
-    (lists.activeSection as Ref<string>).value = "lists";
+    // Een token-verversing geeft hetzelfde account een nieuw sessie-object: de
+    // open lijst blijft staan en de scrollstand ook.
+    user.value = { id: "a" };
+    await vi.runAllTimersAsync();
     await nextTick();
     expect(scrollTo).not.toHaveBeenCalled();
   });
