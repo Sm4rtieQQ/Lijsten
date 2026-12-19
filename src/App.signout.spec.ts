@@ -68,6 +68,8 @@ describe("App — sessie-einde en lokale gegevens (AGENTS.md §7.1/§7.3)", () =
   }
 
   beforeEach(async () => {
+    // jsdom kent scrollTo niet; App.vue scrolt naar boven bij een andere pagina (LST-0073).
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     localStorage.clear();
     mockOnAuthStateChange.mockReset();
     mockGetSession.mockReset();
@@ -87,6 +89,7 @@ describe("App — sessie-einde en lokale gegevens (AGENTS.md §7.1/§7.3)", () =
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     wrapper?.unmount();
     wrapper = undefined;
     AUTH.user.value = null;

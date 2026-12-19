@@ -17,6 +17,14 @@ name: "§6 Weergave donker bekijken"
 - extendedWaitUntil:
     visible: "Takenlijst ${TASK_LIST} openen"
     timeout: 10000
+# De app bewaart de laatst bezochte pagina in localStorage (AGENTS.md §8.13) en
+# de WebView schrijft dat pas na ~5 s naar schijf. Een force-stop direct na het
+# teruggaan zou die schrijfactie kwijtraken: de koude start opent dan de
+# takenlijst en daar bestaat "Account en acties" niet (LST-0072).
+- runFlow:
+    file: common/wait.yaml
+    env:
+      MS: 7000
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
