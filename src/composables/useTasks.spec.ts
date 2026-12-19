@@ -83,6 +83,20 @@ const stored = (id: string, patch: Partial<Task> = {}): Task => ({
   ...patch,
 });
 
+/** Parkeert de hele opgeslagen taakwachtrij (de server weigerde hem blijvend). */
+const parkTaskQueue = (): void =>
+  saveTaskQueue(
+    USER,
+    loadTaskQueue(USER).map((entry) => ({
+      ...entry,
+      attempts: 3,
+      rejections: 3,
+      lastError: "Geen toegang tot deze gegevens.",
+      lastCode: "23503",
+      parkedAt: "2026-12-18T10:00:00.000Z",
+    })),
+  );
+
 /** Lokaal 7 december 2026, 23:30 (in UTC soms al de 8e). */
 const LATE = new Date(2026, 11, 7, 23, 30);
 
@@ -578,6 +592,33 @@ describe("useTasks — pull (LST-0039, §7.4)", () => {
 
     await expect(taskPull()()).resolves.toBe(NETWORK_ERROR);
   });
+
+  it("alleen geparkeerd: de server komt binnen, de geparkeerde taak blijft lokaal (LST-0059)", async () => {
+    T.addTask({ todoListId: "L1", name: "lokaal" });
+    parkTaskQueue();
+    mocks.pullTasksFromServer.mockResolvedValue(server([stored("S")]));
+
+    await expect(taskPull()()).resolves.toBeNull();
+
+    expect(T.tasks.value.map((t) => t.name).sort()).toEqual(["S", "lokaal"]);
+    expect(loadTasks(USER)).toEqual(T.tasks.value);
+    expect(opTypes()).toEqual(["task.create"]); // blijft bewaard
+  });
+
+  it("taken van een lokaal verwijderde takenlijst (geparkeerd) komen niet terug (LST-0059)", async () => {
+    knownLists("L1", "L3");
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "todo_list.delete", todoListId: "L2" }),
+    ]);
+    parkTaskQueue();
+    mocks.pullTasksFromServer.mockResolvedValue(
+      server([stored("R", { todoListId: "L2" }), stored("S")]),
+    );
+
+    await taskPull()();
+
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["S"]);
+  });
 });
 
 describe("useTasks — oudere dagen laden (online, buiten het venster)", () => {
@@ -796,5 +837,63 @@ describe("useTasks + selectors — de afgeleide rollover (LST-0040)", () => {
       completedOn: null,
       plannedDate: "2026-12-03",
     });
+  });
+});
+
+describe("useTasks — eerst de wachtrij, dan de rest (LST-0058)", () => {
+  beforeEach(() => {
+    saveTasks(USER, [
+      stored("A", { position: 0 }),
+      stored("B", { position: 1 }),
+      stored("U", { position: 0, plannedDate: "2026-12-09" }),
+    ]);
+    bind(USER);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Een volle opslag voor de taakwachtrij: elke schrijfpoging daarop faalt. */
+  function failQueueWrites(): void {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:task-queue:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+  }
+
+  it.each<[string, () => unknown]>([
+    ["addTask", () => T.addTask({ todoListId: "L1", name: "Nieuw" })],
+    ["updateTask", () => T.updateTask("A", { name: "Anders" })],
+    ["toggleTask", () => T.toggleTask("A")],
+    ["deleteTask", () => T.deleteTask("A")],
+    ["reorderTasks", () => T.reorderTasks(["B", "A"])],
+    ["moveTask", () => T.moveTask("U", null, ["U", "A", "B"])],
+    ["moveTaskToDate", () => T.moveTaskToDate("A", "2026-12-09")],
+  ])("%s: lukt de wachtrij niet, dan verandert er niets", (_, act) => {
+    const snapshot = () =>
+      JSON.stringify([T.tasks.value, loadTasks(USER), loadTaskQueue(USER)]);
+    const before = snapshot();
+    failQueueWrites();
+
+    expect(act).toThrow();
+
+    expect(snapshot()).toBe(before);
+  });
+
+  it("moveTask met verschuiving schrijft de wachtrij in één keer", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+    T.moveTask("U", null, ["U", "A", "B"]);
+
+    const queueWrites = setItem.mock.calls.filter(
+      ([key]) => key === `lijstjes:task-queue:${USER}`,
+    );
+    expect(queueWrites).toHaveLength(1);
+    expect(opTypes()).toEqual(["task.update", "task.reorder"]);
   });
 });

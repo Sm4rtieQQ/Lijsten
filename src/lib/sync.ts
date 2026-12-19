@@ -23,12 +23,16 @@ import {
   saveTaskQueue,
   loadTaskSyncMeta,
   saveTaskSyncMeta,
+  queueKey,
+  taskQueueKey,
   type StorageBackend,
   type SyncMeta,
 } from "./storage";
 
 /** Waar een wachtrij en zijn sync-meta staan (§7.1). */
 interface QueueStore {
+  /** De key van de wachtrij (bestaat hij nog, of is hij gewist?). */
+  key(userId: string): string;
   load(userId: string, backend: StorageBackend): OutboxEntry[];
   save(userId: string, queue: OutboxEntry[], backend: StorageBackend): void;
   loadMeta(userId: string, backend: StorageBackend): SyncMeta;
@@ -37,12 +41,14 @@ interface QueueStore {
 
 const QUEUE_STORES: Record<QueueKind, QueueStore> = {
   lists: {
+    key: queueKey,
     load: loadQueue,
     save: saveQueue,
     loadMeta: loadSyncMeta,
     saveMeta: saveSyncMeta,
   },
   tasks: {
+    key: taskQueueKey,
     load: loadTaskQueue,
     save: saveTaskQueue,
     loadMeta: loadTaskSyncMeta,
@@ -87,6 +93,12 @@ export interface FlushResult {
   missingTable: boolean;
   /** Outbox na de run (voor statusopbouw). */
   queue: OutboxEntry[];
+  /**
+   * De opslag van de gebruiker is tijdens de run gewist (uitloggen, ook in
+   * een ander tabblad): niets opgeslagen, en de aanroeper schrijft ook niets
+   * meer voor deze gebruiker (LST-0058).
+   */
+  cleared?: boolean;
 }
 
 interface FlushOptions {
@@ -220,6 +232,22 @@ export async function flushOutbox(
     failure: string | null,
     missingTable = false,
   ): FlushResult => {
+    // De run begon met een niet-lege wachtrij. Is zijn key nu weg, dan is de
+    // opslag van deze gebruiker tijdens het versturen gewist (uitloggen, een
+    // ander tabblad): niets opnieuw aanmaken, geen wachtrij en geen meta
+    // (LST-0058).
+    if (backend.getItem(store.key(userId)) === null) {
+      return {
+        ok: failure === null,
+        error: failure,
+        syncedCount,
+        queuedCount: 0,
+        parkedCount: 0,
+        missingTable,
+        queue: [],
+        cleared: true,
+      };
+    }
     const nextQueue = settle();
     const parked = nextQueue.filter(isParked);
     const error =

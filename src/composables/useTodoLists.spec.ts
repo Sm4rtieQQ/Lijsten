@@ -84,6 +84,20 @@ const task = (id: string, todoListId: string): Task => ({
   updatedAt: "2026-12-01T09:00:00.000Z",
 });
 
+/** Parkeert de hele opgeslagen taakwachtrij (de server weigerde hem blijvend). */
+const parkTaskQueue = (): void =>
+  saveTaskQueue(
+    USER,
+    loadTaskQueue(USER).map((entry) => ({
+      ...entry,
+      attempts: 3,
+      rejections: 3,
+      lastError: "Geen toegang tot deze gegevens.",
+      lastCode: "23503",
+      parkedAt: "2026-12-18T10:00:00.000Z",
+    })),
+  );
+
 const NOW = new Date(2026, 11, 7, 12, 0);
 
 beforeEach(() => {
@@ -319,5 +333,125 @@ describe("useTodoLists — pull", () => {
       missingTable: false,
     });
     await expect(todoListPull()()).resolves.toBe("Synchronisatie mislukt.");
+  });
+
+  it("een geparkeerde taak bevriest de takenlijsten niet meer (gedeelde wachtrij, LST-0059)", async () => {
+    saveTodoLists(USER, [list("A")]);
+    bind(USER);
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
+    ]);
+    parkTaskQueue();
+    mocks.pullTodoListsFromServer.mockResolvedValue({
+      data: [list("A"), list("S")],
+      error: null,
+      missingTable: false,
+    });
+
+    await todoListPull()();
+
+    expect(L.todoLists.value.map((l) => l.id)).toEqual(["A", "S"]);
+  });
+
+  it("een geparkeerde hernoeming houdt de lokale titel (LST-0059)", async () => {
+    saveTodoLists(USER, [list("A")]);
+    bind(USER);
+    L.renameTodoList("A", "Lokaal");
+    parkTaskQueue();
+    mocks.pullTodoListsFromServer.mockResolvedValue({
+      data: [list("A", { title: "Server" }), list("S")],
+      error: null,
+      missingTable: false,
+    });
+
+    await todoListPull()();
+
+    expect(L.todoLists.value.map((l) => l.title)).toEqual(["Lokaal", "S"]);
+    expect(loadTodoLists(USER)).toEqual(L.todoLists.value);
+  });
+});
+
+describe("useTodoLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
+  beforeEach(() => {
+    saveTodoLists(USER, [list("A"), list("B")]);
+    saveTasks(USER, [task("t1", "A"), task("t2", "B")]);
+    bind(USER);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Een volle opslag voor de taakwachtrij: elke schrijfpoging daarop faalt. */
+  function failQueueWrites(): void {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:task-queue:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+  }
+
+  it.each<[string, () => unknown]>([
+    ["createTodoList", () => L.createTodoList("Nieuw")],
+    ["renameTodoList", () => L.renameTodoList("A", "Anders")],
+    ["deleteTodoList", () => L.deleteTodoList("A")],
+    ["reorderTodoLists", () => L.reorderTodoLists(["B", "A"])],
+  ])("%s: lukt de wachtrij niet, dan verandert er niets", (_, act) => {
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
+    ]);
+    const snapshot = () =>
+      JSON.stringify([
+        L.todoLists.value,
+        T.tasks.value,
+        loadTodoLists(USER),
+        loadTasks(USER),
+        loadTaskQueue(USER),
+      ]);
+    const before = snapshot();
+    failQueueWrites();
+
+    expect(act).toThrow();
+
+    expect(snapshot()).toBe(before);
+  });
+
+  it("deleteTodoList: faalt de taken-cache na de wachtrij, dan klopt het geheugen wel", () => {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === `lijstjes:tasks:${USER}`) {
+        throw new DOMException("vol", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+
+    expect(() => L.deleteTodoList("A")).toThrow();
+
+    expect(opTypes()).toEqual(["todo_list.delete"]);
+    expect(L.todoLists.value.map((l) => l.id)).toEqual(["B"]);
+    expect(T.tasks.value.map((t) => t.id)).toEqual(["t2"]);
+  });
+
+  it("deleteTodoList schoont en zet de delete in één schrijfactie", () => {
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task: task("t1", "A") }),
+      createOutboxEntry({ type: "task.create", task: task("t2", "B") }),
+    ]);
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+    L.deleteTodoList("A");
+
+    const queueWrites = setItem.mock.calls.filter(
+      ([key]) => key === `lijstjes:task-queue:${USER}`,
+    );
+    expect(queueWrites).toHaveLength(1);
+    expect(opTypes()).toEqual(["task.create", "todo_list.delete"]);
   });
 });

@@ -173,6 +173,33 @@ describe("useSync — lijsten en taken naast elkaar (LST-0039)", () => {
     expect(loadQueue(USER)[0]).toMatchObject({ attempts: 1 });
   });
 
+  it("alleen een geparkeerde taak in de wachtrij: beide pulls lopen, de pill blijft rood (LST-0059)", async () => {
+    useServer({
+      errorFor: (r) =>
+        r.table === "tasks"
+          ? { code: "42501", message: "permission denied" }
+          : null,
+    });
+    saveTaskQueue(USER, [
+      {
+        ...op({ type: "task.create", task: task(A) }),
+        attempts: 3,
+        rejections: 3,
+        lastError: "Geen toegang tot deze gegevens.",
+        lastCode: "42501",
+        parkedAt: "2026-12-18T10:00:00.000Z",
+      },
+    ]);
+    bindSyncUser(USER);
+
+    await syncWithServer();
+
+    expect(loadTaskQueue(USER)).toHaveLength(1); // blijft geparkeerd
+    expect(listPuller).toHaveBeenCalledTimes(1);
+    expect(taskPuller).toHaveBeenCalledTimes(1);
+    expect(status.value).toBe("error");
+  });
+
   it("de pull van de ene wachtrij fout → pill rood; de andere pull loopt wel", async () => {
     useServer();
     bindSyncUser(USER);

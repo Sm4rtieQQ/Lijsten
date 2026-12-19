@@ -1,6 +1,11 @@
 import { ref, watch, type Ref } from "vue";
 
-import { createOutboxEntry, pruneQueueForList } from "../lib/outbox";
+import {
+  createOutboxEntry,
+  pinnedKeys,
+  pruneQueueForList,
+} from "../lib/outbox";
+import { mergeLists } from "../lib/pullMerge";
 import {
   loadLists,
   saveLists,
@@ -14,7 +19,7 @@ import {
 } from "../lib/storage";
 import { pullListsFromServer } from "../lib/sync";
 import { supabase } from "../lib/supabase";
-import type { OutboxOpPayload } from "../types/sync";
+import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
 import {
   createList,
   createListItem,
@@ -61,13 +66,25 @@ let boundUser: string | null = null;
  */
 let mutationCount = 0;
 
-function enqueue(op: OutboxOpPayload): void {
+/**
+ * Zet operaties in de wachtrij, in één schrijfactie. Roep dit aan vóór elke
+ * lokale wijziging (state en cache): lukt de wachtrij niet (volle opslag),
+ * dan gooit dit en verandert er niets, in plaats van een wijziging te tonen
+ * die nooit verstuurd wordt (LST-0058). `base`: de wachtrij waaraan de
+ * operaties worden toegevoegd (bv. eerst geschoond), anders de opgeslagen.
+ */
+function enqueue(
+  ops: OutboxOpPayload | OutboxOpPayload[],
+  base?: OutboxEntry[],
+): void {
   const user = boundUser;
   if (!user) return;
-  mutationCount += 1;
-  const queue = loadQueue(user, browserStorage);
-  queue.push(createOutboxEntry(op));
+  const queue = base ?? loadQueue(user, browserStorage);
+  for (const op of Array.isArray(ops) ? ops : [ops]) {
+    queue.push(createOutboxEntry(op));
+  }
   saveQueue(user, queue, browserStorage);
+  mutationCount += 1;
   markDirty();
 }
 
@@ -138,11 +155,13 @@ function refreshData(): Promise<void> {
 
 /**
  * De pull-stap van een volledige sync (geregistreerd bij `useSync`).
- * Alleen bij een lege outbox: anders heeft de lokale cache nog
- * ongeverifieerde wijzigingen en blijft de lokale state leidend.
+ * Alleen als de outbox niets meer kan versturen: anders heeft de lokale cache
+ * nog ongeverifieerde wijzigingen en blijft de lokale state leidend. Staan er
+ * alleen geparkeerde operaties (en wat erachter wacht), dan komt de server
+ * binnen behalve voor hun sleutels (`pinnedKeys`, LST-0059).
  *
- * Dat geldt ook ná het request (AGENTS.md §7.3): staat er dan iets in de
- * outbox (bv. uit een ander tabblad), of is er tijdens de pull lokaal iets
+ * Dat geldt ook ná het request (AGENTS.md §7.3): staat er dan iets nieuws in
+ * de outbox (bv. uit een ander tabblad), of is er tijdens de pull lokaal iets
  * gewijzigd, dan wordt het antwoord weggegooid. Het antwoord kan van vóór die
  * wijziging zijn, dus het zou haar van het scherm halen tot de volgende sync.
  */
@@ -154,21 +173,24 @@ async function pullFromServer(): Promise<string | null> {
     return null;
   }
   const token = hydrateToken.value;
-  if (loadQueue(user, browserStorage).length > 0) return null;
+  const pinnedBefore = pinnedKeys(loadQueue(user, browserStorage));
+  if (pinnedBefore === null) return null;
   const mutationsBefore = mutationCount;
 
   const { data, error } = await pullListsFromServer(user, supabase);
   if (token !== hydrateToken.value) return null; // gebruiker gewisseld
   if (error) return error;
-  if (
-    mutationCount !== mutationsBefore ||
-    loadQueue(user, browserStorage).length > 0
-  ) {
+  const pinnedAfter = pinnedKeys(loadQueue(user, browserStorage));
+  if (mutationCount !== mutationsBefore || pinnedAfter === null) {
     return null; // lokale state blijft leidend; de volgende sync haalt in
   }
-  lists.value = data;
+  // Vóór én na: een ander tabblad kan een geparkeerde operatie intussen
+  // verstuurd hebben, terwijl het antwoord nog van daarvoor is.
+  const pinned = new Set([...pinnedBefore, ...pinnedAfter]);
+  const merged = mergeLists(data, lists.value, pinned);
+  lists.value = merged;
   listsKnown.value = true;
-  saveLists(user, data, browserStorage);
+  saveLists(user, merged, browserStorage);
   // Op een ander apparaat verwijderd → terug naar het overzicht.
   ensureActiveListExists();
   return null;
@@ -212,9 +234,9 @@ function createNewList(title: string): TaskResult {
   const clean = normalizeListTitle(title, "list");
   if (!clean.ok) return clean;
   const list = createList(clean.value);
+  enqueue({ type: "list.create", listId: list.id, title: list.title });
   lists.value = [list, ...lists.value];
   persistLists();
-  enqueue({ type: "list.create", listId: list.id, title: list.title });
   return { ok: true, id: list.id };
 }
 
@@ -225,23 +247,21 @@ function renameList(listId: string, title: string): TaskResult {
   const clean = normalizeListTitle(title, "list", current.title);
   if (!clean.ok) return clean;
   if (clean.value === current.title) return { ok: true, id: listId };
+  enqueue({ type: "list.update", listId, title: clean.value });
   lists.value = lists.value.map((list) =>
     list.id === listId ? { ...list, title: clean.value } : list,
   );
   persistLists();
-  enqueue({ type: "list.update", listId, title: clean.value });
   return { ok: true, id: listId };
 }
 
 function deleteList(listId: string): void {
   const user = boundUser;
   if (!user) return;
-  saveQueue(
-    user,
+  enqueue(
+    { type: "list.delete", listId },
     pruneQueueForList(loadQueue(user, browserStorage), listId),
-    browserStorage,
   );
-  enqueue({ type: "list.delete", listId });
 
   lists.value = lists.value.filter((list) => list.id !== listId);
   persistLists();
@@ -261,9 +281,9 @@ function addItem(listId: string, text: string): void {
   const position = top === undefined ? 0 : top - 1;
   const item: ListItem = createListItem({ listId, text: clean, position });
 
+  enqueue({ type: "item.create", item });
   setItems(listId, [item, ...list.items]);
   persistLists();
-  enqueue({ type: "item.create", item });
 }
 
 function updateItem(
@@ -274,12 +294,12 @@ function updateItem(
   const found = owner?.items.find((i) => i.id === itemId);
   if (!boundUser || !owner || !found) return;
   const updated = updater(found);
+  enqueue({ type: "item.update", item: updated });
   setItems(
     owner.id,
     owner.items.map((i) => (i.id === itemId ? updated : i)),
   );
   persistLists();
-  enqueue({ type: "item.update", item: updated });
 }
 
 function toggleItem(itemId: string): void {
@@ -295,19 +315,22 @@ function renameItem(itemId: string, text: string): void {
 function deleteItem(itemId: string): void {
   const owner = findOwner(itemId);
   if (!boundUser || !owner) return;
+  enqueue({ type: "item.delete", itemId, listId: owner.id });
   setItems(
     owner.id,
     owner.items.filter((i) => i.id !== itemId),
   );
   persistLists();
-  enqueue({ type: "item.delete", itemId, listId: owner.id });
 }
 
 function clearCompleted(listId: string): void {
   const list = findList(listId);
   if (!boundUser || !list) return;
-  for (const item of list.items) {
-    if (item.done) enqueue({ type: "item.delete", itemId: item.id, listId });
+  const done = list.items.filter((i) => i.done);
+  if (done.length > 0) {
+    enqueue(
+      done.map((item) => ({ type: "item.delete", itemId: item.id, listId })),
+    );
   }
   setItems(
     listId,
@@ -323,12 +346,12 @@ function reorderItems(listId: string, itemIds: string[]): void {
   const reordered = reorderedBy(list.items, itemIds);
   if (!reordered) return;
 
+  enqueue({ type: "item.reorder", listId, itemIds });
   setItems(
     listId,
     reordered.map((it, index) => ({ ...it, position: index })),
   );
   persistLists();
-  enqueue({ type: "item.reorder", listId, itemIds });
 }
 
 /** Past de lijst-volgorde aan (drag & drop) en enqueued een reorder-operatie. */
@@ -337,9 +360,9 @@ function reorderLists(listIds: string[]): void {
   const reordered = reorderedBy(lists.value, listIds);
   if (!reordered) return;
 
+  enqueue({ type: "list.reorder", listIds });
   lists.value = reordered;
   persistLists();
-  enqueue({ type: "list.reorder", listIds });
 }
 
 /**

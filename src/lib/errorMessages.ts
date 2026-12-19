@@ -8,8 +8,11 @@
 
 /** Vangwoorden waarmee we herkennen welke NL-tekst een fout verdient. */
 type Rule = {
-  /** Vergelijking is case-insensitive. */
-  test: readonly string[];
+  /**
+   * Vergelijking is case-insensitive (de tekst is lowercase). Een string
+   * matcht overal in de tekst; een RegExp voor een code of een los woord.
+   */
+  test: readonly (string | RegExp)[];
   message: string;
 };
 
@@ -27,6 +30,12 @@ export const CONNECTION_DROPPED =
 
 /** RLS of een andere permissie weigerde de query. */
 export const ACCESS_DENIED = "Geen toegang tot deze gegevens.";
+
+/**
+ * De server weigert de waarde zelf (Postgres `22P02`, bv. een id dat geen UUID
+ * is, LST-0054).
+ */
+export const INVALID_DATA = "De server kon deze wijziging niet verwerken.";
 
 /** Een entiteit bestaat al (unique-constraint). */
 export const DUPLICATE_ERROR = "Dit item bestaat al.";
@@ -75,7 +84,9 @@ const PERMISSION_RULES: readonly Rule[] = [
       "permission denied",
       "permission",
       "row-level security",
-      "rls",
+      // Code en los woord: "urls" in een melding is geen RLS-fout (S5).
+      /\b42501\b/,
+      /\brls\b/,
       "forbidden",
       "not permitted",
       "new row violates",
@@ -99,10 +110,16 @@ const DUPLICATE_RULES: readonly Rule[] = [
   },
 ];
 
+/** Ongeldige invoer volgens Postgres (de code, ook zonder tekst). */
+const INVALID_DATA_RULES: readonly Rule[] = [
+  { test: [/\b22p02\b/], message: INVALID_DATA },
+];
+
 const SYNC_RULES: readonly Rule[] = [
   ...NETWORK_RULES,
   ...PERMISSION_RULES,
   ...DUPLICATE_RULES,
+  ...INVALID_DATA_RULES,
 ];
 
 const AUTH_RULES: readonly Rule[] = [
@@ -189,7 +206,9 @@ export function toAuthErrorMessage(error: unknown): string {
 /** Eerste regel waarvan een vangwoord in `text` (lowercase) voorkomt. */
 function matchRules(text: string, rules: readonly Rule[]): string | null {
   const rule = rules.find((r) =>
-    r.test.some((needle) => text.includes(needle)),
+    r.test.some((needle) =>
+      typeof needle === "string" ? text.includes(needle) : needle.test(text),
+    ),
   );
   return rule?.message ?? null;
 }
