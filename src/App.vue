@@ -34,7 +34,8 @@ const {
   init,
   setJustVerified,
 } = useAuth();
-const { activeListId, activeTodoListId, hydrate, reset } = useLists();
+const { activeListId, activeSection, activeTodoListId, hydrate, reset } =
+  useLists();
 
 // Registratie is een eigen scherm naast het inlogscherm (AGENTS.md §8.9).
 const registerOpen = ref(false);
@@ -97,6 +98,19 @@ watch(
     document.body.classList.toggle("overflow-hidden", show);
   },
   { immediate: true },
+);
+
+// Een andere pagina of sectie begint bovenaan (LST-0073). De pagina's staan met
+// `v-show` in hetzelfde document, dus de scrollstand van de vorige pagina bleef
+// staan: in liggend stond het overzicht dan voorbij zijn kop en deed de swipe
+// omlaag (§8.14, alleen bij `scrollY === 0`) niets. Alleen deze drie keuzes
+// tellen, een update binnen de pagina (sync, item toevoegen) scrolt niet.
+watch(
+  [activeListId, activeTodoListId, activeSection],
+  () => {
+    window.scrollTo(0, 0);
+  },
+  { flush: "post" },
 );
 
 // Bij wisselen van gebruiker: volledig opnieuw hydrateren (of legen).
