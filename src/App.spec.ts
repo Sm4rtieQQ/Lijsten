@@ -54,7 +54,11 @@ const user = ref<{ id: string } | null>(null);
 const hydrate = vi.fn(() => Promise.resolve());
 const reset = vi.fn();
 
+// jsdom kent scrollTo niet; App.vue scrolt naar boven bij een andere pagina (LST-0073).
+let scrollTo: ReturnType<typeof vi.spyOn>;
+
 beforeEach(() => {
+  scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   user.value = null;
   hydrate.mockClear();
   reset.mockClear();
@@ -73,6 +77,7 @@ beforeEach(() => {
   Object.assign(lists, {
     activeListId: ref(null),
     activeTodoListId: ref(null),
+    activeSection: ref("lists"),
     hydrate,
     reset,
     refreshData: vi.fn(),
@@ -177,6 +182,57 @@ describe("App — welk scherm een ingelogde gebruiker ziet (LST-0051)", () => {
     expect(shown(w, "HomeView")).toBe(false);
     expect(shown(w, "ListDetailView")).toBe(true);
     expect(shown(w, "TodoListDetailView")).toBe(false);
+  });
+});
+
+describe("App — een andere pagina begint bovenaan (LST-0073)", () => {
+  let wrapper: VueWrapper | undefined;
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    wrapper?.unmount();
+    vi.useRealTimers();
+  });
+
+  async function mountLoggedIn(): Promise<void> {
+    wrapper = shallowMount(App);
+    user.value = { id: "a" };
+    await vi.runAllTimersAsync();
+    await nextTick();
+    scrollTo.mockClear(); // het openen van de app zelf telt niet
+  }
+
+  it("een lijst openen en sluiten scrolt naar boven", async () => {
+    await mountLoggedIn();
+    const active = lists.activeListId as Ref<string | null>;
+    active.value = "L1";
+    await nextTick();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+    active.value = null;
+    await nextTick();
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it("een takenlijst openen en wisselen van sectie scrollt naar boven", async () => {
+    await mountLoggedIn();
+    (lists.activeTodoListId as Ref<string | null>).value = "T1";
+    await nextTick();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    (lists.activeSection as Ref<string>).value = "tasks";
+    await nextTick();
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it("een gelijkblijvende pagina scrolt niet", async () => {
+    await mountLoggedIn();
+    const active = lists.activeListId as Ref<string | null>;
+    active.value = "L1";
+    await nextTick();
+    scrollTo.mockClear();
+    active.value = "L1";
+    (lists.activeSection as Ref<string>).value = "lists";
+    await nextTick();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 
