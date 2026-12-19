@@ -110,7 +110,9 @@ Lijsten/
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
 │   │   ├── VerifyEmailView.vue   # Wacht op e-mailverificatie + nieuwe link opvragen
 │   │   ├── ResetPasswordView.vue # Nieuw wachtwoord na herstel-link
-│   │   ├── HomeView.vue          # Beginscherm: titel, streep + sectieknop (Lijstjes/Taken), lijstoverzicht + accountmenu
+│   │   ├── HomeView.vue          # Beginscherm: titel, accountmenu, streep + sectieknop (Lijstjes/Taken), beide overzichten
+│   │   ├── AccountMenu.vue       # Accountmenu: Weergave, e-mail, Uitloggen (§8.8)
+│   │   ├── ListsOverview.vue     # Lijstenoverzicht: lijstkaarten, nieuw, slepen, verwijderen
 │   │   ├── TodoListsOverview.vue # Takenoverzicht: takenlijstkaarten, nieuw, slepen, verwijderen (LST-0051)
 │   │   ├── TodoListDetailView.vue # Pagina van een takenlijst: titel, `< Mijn taken`, TasksSection (LST-0051)
 │   │   ├── TasksSection.vue      # Dagweergave van één takenlijst: dagkop met `Terug naar vandaag`, dag, Niet ingepland (LST-0041/0051)
@@ -118,6 +120,7 @@ Lijsten/
 │   │   ├── TaskDetailDialog.vue  # Taakdetail: naam, beschrijving, datum, lijst + tijden (LST-0042)
 │   │   ├── TaskAddRow.vue        # `+ Taak toevoegen` met veld
 │   │   ├── ListDetailView.vue    # Lijstweergave, items, verwijderen
+│   │   ├── EditableTitle.vue     # Titel als invoerveld van een lijst en een takenlijst
 │   │   ├── OverviewCard.vue      # Kaart van een overzicht, gedeeld door lijsten en takenlijsten (LST-0051)
 │   │   ├── ListCard.vue          # Lijstkaart (ook als zwevende kopie, §8.15)
 │   │   ├── TodoListCard.vue      # Takenlijstkaart: naam + open taken (LST-0051)
@@ -245,7 +248,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 - Sync probeert operations één voor één of in logische batches, handelt fouten netjes af (retry met backoff), markeert failed operations met `error` + `attempts`, en toont deze in de UI (sync-status).
 - Na een run haalt `flushOutbox` **alleen de verstuurde operaties** uit de wachtrij, vanuit de wachtrij zoals die op dat moment is: wat tijdens het versturen is toegevoegd blijft staan, en een al verstuurde operatie komt nooit terug (anders wordt hij bij de retry dubbel verstuurd). Lokale state blijft de bron totdat server bevestigt waar nodig.
 - **Versturen 30 s na de laatste wijziging** (`FLUSH_DEBOUNCE_MS` in `useSync`), om verkeer te sparen: elke mutatie (`markDirty`) start de timer opnieuw, zodat een reeks wijzigingen samen vertrekt. Bij doorlopend bewerken wordt er uiterlijk **2 min** na de eerste nog niet verstuurde wijziging toch verstuurd (`MAX_FLUSH_WAIT_MS`). Meteen versturen (de timer vervalt): de pill en de swipe (volledige sync), het `online`-event, de app naar de achtergrond (`visibilitychange` → `hidden`, `flushNow`, best effort) en uitloggen.
-- **Uitloggen door de gebruiker wist de outbox** (§7.1; een onvrijwillig sessie-einde niet), dus `HomeView` roept eerst `flushBeforeSignOut()` aan. Blijven er wijzigingen achter (offline of fout), dan wordt `Uitloggen` gewapend volgens §8.6 (`Toch uitloggen`, met de melding `Niet alle wijzigingen zijn verstuurd. Ze gaan verloren als je nu uitlogt.`); pas de tweede klik logt uit. Menu sluiten heft de bevestiging op.
+- **Uitloggen door de gebruiker wist de outbox** (§7.1; een onvrijwillig sessie-einde niet), dus `AccountMenu` roept eerst `flushBeforeSignOut()` aan. Blijven er wijzigingen achter (offline of fout), dan wordt `Uitloggen` gewapend volgens §8.6 (`Toch uitloggen`, met de melding `Niet alle wijzigingen zijn verstuurd. Ze gaan verloren als je nu uitlogt.`); pas de tweede klik logt uit. Menu sluiten heft de bevestiging op.
 - **Samenvoegen vóór het versturen** (`compactOutbox` in `lib/outbox.ts`, aangeroepen aan het begin van `flushOutbox`): item aangemaakt en daarna gewijzigd → één `item.create` met de eindstand; meerdere updates van één item → alleen de laatste; aangemaakt en weer verwijderd → beide weg; lijst aangemaakt en hernoemd → één `list.create`; meerdere reorders van één lijst (of van de lijstvolgorde) → alleen de laatste, op de plek van de laatste. **Alleen nog nooit geprobeerde operaties** worden samengevoegd of geschrapt: een gefaalde operatie kan na een timeout tóch op de server zijn aangekomen en blijft ongemoeid. De samengevoegde wachtrij wordt meteen opgeslagen.
 - **Gebundelde requests** (`nextBatch` in `lib/outbox.ts`, FIFO blijft gelden): opeenvolgende `item.create` gaan als één insert met alle rijen, opeenvolgende `item.delete` van dezelfde lijst als één `delete().in("id", ids).eq("list_id", …)` — altijd met id-filter, dus nooit een bulk-wipe. Hooguit `MAX_BATCH_SIZE` (100) per bundel; al het andere gaat alleen. Een operatie die de **server** blijvend weigerde (`isPermanentError` op `lastCode`, bv. duplicaat of geen toegang) gaat voortaan alleen; na een netwerkfout, timeout of andere tijdelijke fout (ook zonder code) mag hij weer mee in een bundel (LST-0058: op foutcode, niet op de tekst). Mislukt een bundel, dan worden al zijn operaties gemarkeerd en opnieuw geprobeerd met backoff (uitzondering: een duplicaat, zie hieronder).
 - **Creates zijn idempotent.** Een create kan na een timeout, een gekilde app of een tweede tabblad tóch al op de server staan, en wordt dan opnieuw verstuurd. `list.create` en `item.create` (los en gebundeld) gaan daarom als `upsert(…, { onConflict: "id", ignoreDuplicates: true })` (`ON CONFLICT (id) DO NOTHING`): bestaat de rij al, dan slaagt de create zonder hem te overschrijven (ook de titel van een lijst niet). `list.create` stuurt altijd `owner_id` van de huidige gebruiker mee.
@@ -311,7 +314,7 @@ De oude voorbeeldlijsten (`"Weekend plannen"`, `"Boodschappen"`) zijn **volledig
 ### 8.2 Verwijder lijst — knop verplaatst
 
 - De **'verwijder lijst' knop** staat **in het lijstoverzicht (home)**, niet in de detailweergave.
-- **Per lijst** verschijnt er een **verwijderknop** op elke lijstkaart in het overzicht (`HomeView.vue`).
+- **Per lijst** verschijnt er een **verwijderknop** op elke lijstkaart in het overzicht (`ListsOverview.vue`).
 - **Navigatie:** klikken op de lijstkaart opent de lijst (detail). Klikken op de verwijderknop **mag geen navigatie triggeren** (stop event propagation).
 - De oude verwijderknop in de detailheader (`#delete-list-button`) is **verwijderd**.
 
@@ -376,7 +379,7 @@ Regels:
 
 ### 8.8 Accountmenu
 
-Het accountmenu (`HomeView.vue`) heeft deze **volgorde**, exact:
+Het accountmenu (`AccountMenu.vue`) heeft deze **volgorde**, exact:
 
 1. `Weergave` met de keuze `Licht` / `Donker` / `Systeem` (§8.20, LST-0053)
 2. `Account`
@@ -463,7 +466,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 ### 8.16 Lijsttitels: lengte en lettergrootte
 
 - **Eén normalizer voor lijst- en takenlijsttitels (LST-0060):** `normalizeListTitle` (`src/lib/taskValidation.ts`): getrimd, 1 tot en met 24 tekens, met `Geef het lijstje een naam.` (takenlijst: `Geef de takenlijst een naam.`) en `De naam mag hooguit 24 tekens hebben.`. Dit geldt voor **hernoemen** (beide detailpagina's) en voor **nieuw** (beide dialogen). Een oude titel langer dan 24 tekens mag worden ingekort of gecorrigeerd, niet verlengd. Een nieuw lijstje met een lege naam krijgt geen standaardnaam meer (Martin, d34): de dialoog `Nieuw lijstje` blijft open met `Geef het lijstje een naam.` in `role="alert"` (`aria-invalid` op het veld), net als `Nieuwe takenlijst`; de melding verdwijnt zodra je typt. `createNewList` geeft daarvoor een `TaskResult`. Een ongewijzigde titel stuurt niets (geen `list.update`); een ongeldige titel zet het veld terug. Het overzicht toont `Lijstjes ophalen…` zolang de lijstjes op het apparaat niet bekend zijn (`listsKnown` in `useLists`: cache, gelukte pull of eigen lijstje), zoals `Takenlijsten ophalen…`.
-- **Maximaal 24 tekens** voor een nieuwe of hernoemde titel: `maxlength` = `MAX_TITLE_LENGTH` uit `src/lib/titleSize.ts`, op het veld in de dialoog 'Nieuw lijstje' (`HomeView.vue`) en op de titel van de detailweergave (`ListDetailView.vue`). De database-check blijft **60** (`supabase/schema.sql`): geen migratie, oudere app-versies blijven werken. Het veld in `ConfirmDeleteDialog.vue` houdt `maxlength="60"`, anders is een oude lange titel niet meer over te typen.
+- **Maximaal 24 tekens** voor een nieuwe of hernoemde titel: `maxlength` = `MAX_TITLE_LENGTH` uit `src/lib/titleSize.ts`, op het veld in de dialoog 'Nieuw lijstje' (`ListsOverview.vue`) en op de titel van de detailweergave (`EditableTitle.vue`). De database-check blijft **60** (`supabase/schema.sql`): geen migratie, oudere app-versies blijven werken. Het veld in `ConfirmDeleteDialog.vue` houdt `maxlength="60"`, anders is een oude lange titel niet meer over te typen.
 - **Altijd één regel; de letter krimpt mee met de lengte.** Eén pure helper, `titleSize(title)`, bepaalt de stap voor de kaart (`ListCard.vue`) én de detailpagina, met dezelfde drempels: t/m 16 tekens `lg`, 17–20 `md`, vanaf 21 `sm`. Geen DOM-meting (§5). De stap staat in `data-title-size`; de stijl hangt daaraan (§9) en specs controleren dat attribuut.
   - Kaart: 24 / 20 / 16px (`text-xl` / `text-lg` / `text-base`).
   - Detailpagina: 40 / 36 / 28px op desktop (`text-4xl` / `text-3xl` / `text-2xl`), 36 / 28 / 24px op ≤ 520px (`text-3xl` / `text-2xl` / `text-xl`). Op de detailpagina volgt de stap het veld tijdens het typen.

@@ -238,6 +238,7 @@ const {
   draggingId,
   target: dropTarget,
   ghost,
+  ghostStyle,
   onHandlePointerDown,
   cancel: cancelDrag,
   dispose: disposeDrag,
@@ -303,16 +304,6 @@ const overArrow = computed(
   () => dropTarget.value?.zone === "prev" || dropTarget.value?.zone === "next",
 );
 
-const ghostStyle = computed(() =>
-  ghost.value
-    ? {
-        left: `${ghost.value.left}px`,
-        top: `${ghost.value.top}px`,
-        width: `${ghost.value.width}px`,
-      }
-    : {},
-);
-
 /**
  * Pijlen als doel (keuze A): een oranje ring zolang ze de taak aannemen,
  * gevuld als hij erboven hangt, en heel even gevuld na de drop (keuze E).
@@ -331,6 +322,38 @@ const showDayEmpty = computed(
     olderState.value === "idle" &&
     !olderMessage.value,
 );
+
+/**
+ * De twee blokken, de dag en Niet ingepland, uit één template: de rijen,
+ * het blok als doel en de toevoegrij zijn gelijk; kop en meldingen
+ * verschillen per blok.
+ */
+const zones = computed(() => [
+  {
+    name: "day" as const,
+    testid: "day-zone",
+    listTestid: "day-list",
+    labelledby: "task-day-label",
+    tasks: dayTasks.value,
+    ids: dayIds.value,
+    canAdd: canAddToShownDay.value,
+    addTestid: "day-add",
+    addLabel: `Nieuwe taak voor ${dayLabel.value}`,
+    onAdd: addToShownDay,
+  },
+  {
+    name: "unassigned" as const,
+    testid: "unassigned",
+    listTestid: "unassigned-list",
+    labelledby: "task-unassigned-heading",
+    tasks: unassigned.value,
+    ids: unassignedIds.value,
+    canAdd: true,
+    addTestid: "unassigned-add",
+    addLabel: "Nieuwe taak, niet ingepland",
+    onAdd: addUnassigned,
+  },
+]);
 </script>
 
 <template>
@@ -407,68 +430,15 @@ const showDayEmpty = computed(
       </div>
     </div>
 
-    <div :class="zoneClasses" v-bind="zoneAttrs('day')" data-testid="day-zone">
-      <ul
-        class="m-0 list-none p-0"
-        data-testid="day-list"
-        aria-labelledby="task-day-label"
-        :aria-busy="dayLoading ? 'true' : undefined"
-      >
-        <TaskRow
-          v-for="task in dayTasks"
-          :key="task.id"
-          :task="task"
-          :today="today"
-          :armed="isArmed(task.id)"
-          :dragging="task.id === draggingId"
-          :drop-side="rowDropSide(task, dayIds)"
-          @toggle="toggleTask(task.id)"
-          @open="openTaskId = task.id"
-          @delete="arm(task.id)"
-          @handle-pointerdown="
-            (event, row) => onHandlePointerDown(task.id, event, row)
-          "
-        />
-      </ul>
-      <p
-        v-if="dayLoading"
-        class="mx-1 my-3 flex items-center gap-2 text-sm text-muted"
-        role="status"
-      >
-        <UiSpinner />
-        Laden…
-      </p>
-      <p
-        v-else-if="olderMessage"
-        class="mx-1 my-3 text-sm text-muted"
-        role="status"
-        data-testid="day-message"
-      >
-        {{ olderMessage }}
-      </p>
-      <p
-        v-else-if="showDayEmpty"
-        class="mx-1 my-3 text-sm text-empty"
-        data-testid="day-empty"
-      >
-        Niets gepland.
-      </p>
-      <TaskAddRow
-        v-if="canAddToShownDay"
-        data-testid="day-add"
-        :label="`Nieuwe taak voor ${dayLabel}`"
-        :open="addOpen('day')"
-        @update:open="setAddOpen('day', $event)"
-        @add="addToShownDay"
-      />
-    </div>
-
     <div
-      :class="['mt-9', zoneClasses]"
-      v-bind="zoneAttrs('unassigned')"
-      data-testid="unassigned"
+      v-for="zone in zones"
+      :key="zone.name"
+      :class="[{ 'mt-9': zone.name === 'unassigned' }, zoneClasses]"
+      v-bind="zoneAttrs(zone.name)"
+      :data-testid="zone.testid"
     >
       <UiEyebrow
+        v-if="zone.name === 'unassigned'"
         id="task-unassigned-heading"
         class="mb-3"
         data-testid="unassigned-heading"
@@ -477,17 +447,18 @@ const showDayEmpty = computed(
       </UiEyebrow>
       <ul
         class="m-0 list-none p-0"
-        data-testid="unassigned-list"
-        aria-labelledby="task-unassigned-heading"
+        :data-testid="zone.listTestid"
+        :aria-labelledby="zone.labelledby"
+        :aria-busy="zone.name === 'day' && dayLoading ? 'true' : undefined"
       >
         <TaskRow
-          v-for="task in unassigned"
+          v-for="task in zone.tasks"
           :key="task.id"
           :task="task"
           :today="today"
           :armed="isArmed(task.id)"
           :dragging="task.id === draggingId"
-          :drop-side="rowDropSide(task, unassignedIds)"
+          :drop-side="rowDropSide(task, zone.ids)"
           @toggle="toggleTask(task.id)"
           @open="openTaskId = task.id"
           @delete="arm(task.id)"
@@ -496,19 +467,45 @@ const showDayEmpty = computed(
           "
         />
       </ul>
+      <template v-if="zone.name === 'day'">
+        <p
+          v-if="dayLoading"
+          class="mx-1 my-3 flex items-center gap-2 text-sm text-muted"
+          role="status"
+        >
+          <UiSpinner />
+          Laden…
+        </p>
+        <p
+          v-else-if="olderMessage"
+          class="mx-1 my-3 text-sm text-muted"
+          role="status"
+          data-testid="day-message"
+        >
+          {{ olderMessage }}
+        </p>
+        <p
+          v-else-if="showDayEmpty"
+          class="mx-1 my-3 text-sm text-empty"
+          data-testid="day-empty"
+        >
+          Niets gepland.
+        </p>
+      </template>
       <p
-        v-if="unassigned.length === 0"
+        v-else-if="unassigned.length === 0"
         class="mx-1 my-3 text-sm text-empty"
         data-testid="unassigned-empty"
       >
         Alles is ingepland.
       </p>
       <TaskAddRow
-        data-testid="unassigned-add"
-        label="Nieuwe taak, niet ingepland"
-        :open="addOpen('unassigned')"
-        @update:open="setAddOpen('unassigned', $event)"
-        @add="addUnassigned"
+        v-if="zone.canAdd"
+        :data-testid="zone.addTestid"
+        :label="zone.addLabel"
+        :open="addOpen(zone.name)"
+        @update:open="setAddOpen(zone.name, $event)"
+        @add="zone.onAdd"
       />
     </div>
 

@@ -5,10 +5,9 @@ import { useArmedConfirm } from "../composables/useArmedConfirm";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
-import { MAX_TITLE_LENGTH, titleSize } from "../lib/titleSize";
+import EditableTitle from "./EditableTitle.vue";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
-import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiInput from "./ui/UiInput.vue";
@@ -29,17 +28,6 @@ const {
 
 const list = computed(() => currentList());
 const newItemText = ref("");
-/** Titel in het veld; volgt de lijst, wordt bij `change` opgeslagen. */
-const titleDraft = ref("");
-watch(
-  () => list.value?.title,
-  (title) => {
-    titleDraft.value = title ?? "";
-  },
-  { immediate: true },
-);
-/** Volgt het veld tijdens het typen, zodat de letter meteen meekrimpt (#47). */
-const titleDraftSize = computed(() => titleSize(titleDraft.value));
 const editingItemId = ref<string | null>(null);
 const editingText = ref("");
 
@@ -49,6 +37,7 @@ const {
   overId,
   side,
   ghost,
+  ghostStyle,
   onHandlePointerDown,
   cancel: cancelDrag,
   dispose: disposeDrag,
@@ -62,15 +51,6 @@ const {
 
 const draggedItem = computed(() =>
   list.value?.items.find((item) => item.id === draggingId.value),
-);
-const ghostStyle = computed(() =>
-  ghost.value
-    ? {
-        left: `${ghost.value.left}px`,
-        top: `${ghost.value.top}px`,
-        width: `${ghost.value.width}px`,
-      }
-    : {},
 );
 
 const itemCount = computed(() => list.value?.items.length ?? 0);
@@ -152,12 +132,11 @@ function goBack(): void {
   setActiveList(null);
 }
 
-function onTitleChange(): void {
+/** Leeg of ongeldig: `EditableTitle` zet de oude titel terug (zoals een takenlijst). */
+function saveTitle(title: string): boolean {
   const id = activeListId.value;
-  if (!id) return;
-  // Leeg of ongeldig: terug naar de oude titel (zoals een takenlijst).
-  const result = renameList(id, titleDraft.value);
-  if (!result.ok) titleDraft.value = list.value?.title ?? "";
+  if (!id) return true;
+  return renameList(id, title).ok;
 }
 
 function onAddItem(): void {
@@ -204,23 +183,11 @@ function onClearCompleted(): void {
 <template>
   <section class="animate-fade">
     <template v-if="activeListId && list">
-      <!-- De titel krijgt de hele rij; de pill staat in de rij eronder (§7.4). -->
-      <header class="mb-[18px]" data-testid="title-row">
-        <div class="relative min-w-0">
-          <!-- De oranje lijn groeit mee zolang de titel focus heeft. -->
-          <UiInput
-            v-model="titleDraft"
-            variant="bare"
-            class="peer w-full pb-[9px] font-display text-4xl font-semibold tracking-[-0.045em] text-ellipsis data-[title-size=md]:text-3xl data-[title-size=sm]:text-2xl max-sm:text-3xl max-sm:data-[title-size=md]:text-2xl max-sm:data-[title-size=sm]:text-xl"
-            type="text"
-            :maxlength="MAX_TITLE_LENGTH"
-            :data-title-size="titleDraftSize"
-            aria-label="Naam van het lijstje"
-            @change="onTitleChange"
-          />
-          <UiAccentLine grow class="absolute bottom-0 left-0" />
-        </div>
-      </header>
+      <EditableTitle
+        :title="list.title"
+        label="Naam van het lijstje"
+        :save="saveTitle"
+      />
 
       <header
         class="mb-[25px] flex items-center justify-between gap-4"

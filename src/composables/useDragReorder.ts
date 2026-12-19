@@ -66,6 +66,7 @@ export function useDragReorder(options: DragReorderOptions) {
     overId: drag.overId,
     side,
     ghost: drag.ghost,
+    ghostStyle: drag.ghostStyle,
     onHandlePointerDown: drag.onHandlePointerDown,
     cancel: drag.cancel,
     dispose: drag.dispose,
