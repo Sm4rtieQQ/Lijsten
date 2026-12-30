@@ -264,27 +264,33 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
     },
   );
 
-  it("in de wachtrij over middernacht komt er geen datum in de pill", async () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date(2026, 11, 8, 23, 58, 0));
-      const wrapper = await mountPill("pending");
-      holder.refs!.lastSyncedAt.value = new Date(
-        2026,
-        11,
-        8,
-        23,
-        50,
-      ).toISOString();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(wrapper.get("button").text()).toBe("In wachtrij23:50");
+  it.each([
+    ["pending", "In wachtrij23:50", "In wachtrij"],
+    ["synced", "Gesynchroniseerd23:50", "08/12/2026, 23:50"],
+  ] as const)(
+    "%s, opnieuw getekend na middernacht: gisteren telt niet meer als vandaag",
+    async (status, before, after) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 11, 8, 23, 58, 0));
+        const wrapper = await mountPill(status);
+        holder.refs!.lastSyncedAt.value = new Date(
+          2026,
+          11,
+          8,
+          23,
+          50,
+        ).toISOString();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(wrapper.get("button").text()).toBe(before);
 
-      vi.setSystemTime(new Date(2026, 11, 9, 0, 5, 0));
-      holder.refs!.queueLength.value = 3; // nieuwe wijziging: opnieuw tekenen
-      await vi.advanceTimersByTimeAsync(0);
-      expect(wrapper.get("button").text()).not.toContain("/");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        vi.setSystemTime(new Date(2026, 11, 9, 0, 5, 0));
+        holder.refs!.queueLength.value = 3; // nieuwe wijziging: opnieuw tekenen
+        await vi.advanceTimersByTimeAsync(0);
+        expect(wrapper.get("button").text()).toBe(after);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });
