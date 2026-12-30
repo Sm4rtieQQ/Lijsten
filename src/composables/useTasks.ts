@@ -520,9 +520,11 @@ const isInt4 = (value: number): boolean =>
  * (§7.4) alleen als de taakwachtrij niets meer kan versturen, vóór én na het
  * request, en als er intussen lokaal niets veranderde; geparkeerde operaties
  * houden alleen hun eigen sleutels lokaal (`pinnedKeys`, LST-0059). Bestaat de `tasks`-tabel nog niet, dan
- * stil overslaan: geen fout, de pill blijft groen.
+ * stil overslaan: geen fout, de pill blijft groen. Na het weggooien van een
+ * geparkeerde operatie (`afterDiscard`, LST-0070) komen ook de geopende oudere
+ * dagen opnieuw van de server; die vallen buiten de pull.
  */
-async function pullFromServer(): Promise<string | null> {
+async function pullFromServer(afterDiscard = false): Promise<string | null> {
   const user = boundUser;
   if (!user || !supabase) return null;
   const pinnedBefore = pinnedKeys(loadTaskQueue(user, browserStorage));
@@ -547,6 +549,10 @@ async function pullFromServer(): Promise<string | null> {
   );
   tasks.value = merged;
   saveTasks(user, merged, browserStorage);
+  if (afterDiscard) {
+    // Best effort: elk bezoek aan een oudere dag haalt hem toch opnieuw op.
+    await Promise.all(Object.keys(olderDays.value).map(loadTasksForDay));
+  }
   return null;
 }
 registerPuller(pullFromServer, "tasks");

@@ -1,6 +1,6 @@
 import { ref, type Ref } from "vue";
 
-import { nextRetryAttempt, pinnedKeys } from "../lib/outbox";
+import { discardEntry, nextRetryAttempt, pinnedKeys } from "../lib/outbox";
 import { flushOutbox, backoffMs, type FlushResult } from "../lib/sync";
 import { withFlushLock } from "../lib/flushLock";
 import { ID_MIGRATION_FAILED, migrateLocalIds } from "../lib/idMigration";
@@ -11,13 +11,20 @@ import {
   saveSyncMeta,
   loadQueue,
   loadTaskQueue,
+  saveQueue,
+  saveTaskQueue,
   browserStorage,
   queueKey,
   syncMetaKey,
   taskQueueKey,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
-import { hasFailed, type OutboxEntry, type QueueKind } from "../types/sync";
+import {
+  hasFailed,
+  isParked,
+  type OutboxEntry,
+  type QueueKind,
+} from "../types/sync";
 
 export type SyncStatus = "synced" | "pending" | "syncing" | "error";
 
@@ -25,8 +32,10 @@ export type SyncStatus = "synced" | "pending" | "syncing" | "error";
  * Haalt de server binnen in de lokale state. Geeft een leesbare NL-fout terug,
  * of `null` bij succes (of als er niets te halen viel). Wordt door `useLists`
  * geregistreerd; zo kent deze module de lijst-data niet (geen circulaire import).
+ * `afterDiscard`: er is een geparkeerde operatie weggegooid (LST-0070); ook wat
+ * normaal buiten de pull valt (`olderDays`) moet terug naar de server.
  */
-type Puller = () => Promise<string | null>;
+type Puller = (afterDiscard: boolean) => Promise<string | null>;
 
 /**
  * Per wachtrij: mag zijn pull na de flush (niets meer te versturen, alleen
@@ -70,6 +79,8 @@ const status: Ref<SyncStatus> = ref("synced");
 const lastSyncedAt: Ref<string | null> = ref(null);
 const lastError: Ref<string | null> = ref(null);
 const queueLength: Ref<number> = ref(0);
+/** De geparkeerde operaties van beide wachtrijen, voor het venster (LST-0070). */
+const parked: Ref<OutboxEntry[]> = ref([]);
 
 /** Zo lang na de laatste wijziging wordt de outbox verstuurd (§7.3). */
 export const FLUSH_DEBOUNCE_MS = 30_000;
@@ -93,6 +104,8 @@ let flushInFlight: Promise<FlushOutcome> | null = null;
 /** Probeert de lopende flush ook de geparkeerde operaties opnieuw (#10)? */
 let flushInFlightRetriesParked = false;
 let syncInFlight: Promise<void> | null = null;
+/** Wachtrijen waaruit iets is weggegooid sinds hun laatste pull (LST-0070). */
+const discardedFrom = new Set<QueueKind>();
 /** De pulls per wachtrij, in volgorde van registreren (taken: `useTasks`, dan `useTodoLists`). */
 const pullers: Record<QueueKind, Puller[]> = { lists: [], tasks: [] };
 /** Luisteraars op het wisselen van gebruiker (`useTasks`, LST-0039). */
@@ -222,6 +235,7 @@ export function bindSyncUser(userId: string | null): void {
   status.value = "synced";
   lastError.value = null;
   pullError = null;
+  discardedFrom.clear();
   if (userId) {
     const meta = loadSyncMeta(userId, browserStorage);
     lastSyncedAt.value = meta.lastSyncedAt;
@@ -230,20 +244,23 @@ export function bindSyncUser(userId: string | null): void {
   } else {
     lastSyncedAt.value = null;
     queueLength.value = 0;
+    parked.value = [];
   }
   for (const listener of userListeners) listener(userId);
 }
 
 function refreshStatus(): void {
+  // Beide wachtrijen. Taken die op de `tasks`-tabel wachten (LST-0039) zijn
+  // niet gemarkeerd: In wachtrij (amber), nooit rood.
+  const queue = boundUser ? loadAllQueues(boundUser) : [];
+  // Ook offline: daar kan de gebruiker ook iets weggooien (LST-0070).
+  parked.value = queue.filter(isParked);
   // Offline (fast-path): de status is 'error' en mag niet terugvallen naar
   // 'pending'/'synced' op basis van de (nog onverzonden) outbox.
   if (offlineMode) {
     status.value = "error";
     return;
   }
-  // Beide wachtrijen. Taken die op de `tasks`-tabel wachten (LST-0039) zijn
-  // niet gemarkeerd: In wachtrij (amber), nooit rood.
-  const queue = boundUser ? loadAllQueues(boundUser) : [];
   queueLength.value = queue.length;
   if (queue.some(hasFailed) || pullError) {
     status.value = "error";
@@ -520,9 +537,11 @@ async function doSync(): Promise<void> {
   // Een volledige sync probeert ook de geparkeerde operaties opnieuw (#10).
   const flushed = await runFlush(true);
   // Elke wachtrij laat alleen zijn eigen pull wachten (LST-0039).
-  const due = (["lists", "tasks"] as const).flatMap((kind) =>
-    flushed[kind] ? pullers[kind] : [],
-  );
+  const due = (["lists", "tasks"] as const).flatMap((kind) => {
+    if (!flushed[kind]) return [];
+    const afterDiscard = discardedFrom.delete(kind);
+    return pullers[kind].map((pull) => () => pull(afterDiscard));
+  });
   if (due.length === 0 || boundUser !== userId) {
     refreshStatus();
     return;
@@ -549,12 +568,40 @@ async function doSync(): Promise<void> {
   refreshStatus();
 }
 
+/**
+ * Gooit een geparkeerde operatie weg (LST-0070), met wat er bij hoort
+ * (`discardEntry`), en haalt daarna met een volledige sync de versie van de
+ * server binnen. Offline gaat alleen de operatie weg; de eerstvolgende sync
+ * brengt de versie van de server. Reject niet door de sync (§7.5).
+ */
+async function discardParked(opId: string): Promise<void> {
+  const userId = boundUser;
+  if (!userId) return;
+  const lists = loadQueue(userId, browserStorage);
+  const tasks = loadTaskQueue(userId, browserStorage);
+  if (lists.some((entry) => entry.opId === opId)) {
+    saveQueue(userId, discardEntry(lists, opId), browserStorage);
+    discardedFrom.add("lists");
+  } else if (tasks.some((entry) => entry.opId === opId)) {
+    saveTaskQueue(userId, discardEntry(tasks, opId), browserStorage);
+    discardedFrom.add("tasks");
+  }
+  queueLength.value = loadAllQueues(userId).length;
+  refreshStatus();
+  // De pull van een lopende sync laat de sleutels van vóór het weggooien nog
+  // staan: wacht hem af en begin een nieuwe.
+  if (syncInFlight) await syncInFlight;
+  if (boundUser === userId) await syncWithServer();
+}
+
 export function useSync() {
   return {
     status,
     lastSyncedAt,
     lastError,
     queueLength,
+    parked,
+    discardParked,
     /**
      * De pill: volledige sync (ook voor retry van gefaalde en geparkeerde
      * operaties, #10).
