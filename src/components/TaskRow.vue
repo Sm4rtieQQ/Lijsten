@@ -21,7 +21,8 @@ import UiIconButton from "./ui/UiIconButton.vue";
  *   (LST-0079).
  * - Het sleephandvat staat vóór het vinkje (LST-0043, §8.15); de sleep zelf
  *   regelt `TasksSection`. `data-dragging` en `data-drop` als bij een item.
- *   Ook gebruikt als zwevende kopie (`ghost`).
+ *   Ook gebruikt als zwevende kopie (`ghost`). `handle` uit laat het handvat
+ *   weg: de rijen onder de kalender versleep je niet (LST-0085).
  */
 const props = withDefaults(
   defineProps<{
@@ -32,8 +33,15 @@ const props = withDefaults(
     dragging?: boolean;
     dropSide?: DropSide | null;
     ghost?: boolean;
+    handle?: boolean;
   }>(),
-  { armed: false, dragging: false, dropSide: null, ghost: false },
+  {
+    armed: false,
+    dragging: false,
+    dropSide: null,
+    ghost: false,
+    handle: true,
+  },
 );
 
 const emit = defineEmits<{
@@ -70,7 +78,9 @@ const meta = computed(() => {
 });
 
 const rowBase =
-  "group flex min-h-[54px] items-center gap-[11px] rounded-md border py-[6px] pr-[10px] pl-[5px] max-sm:pl-[7px]";
+  "group flex min-h-[54px] items-center gap-[11px] rounded-md border py-[6px] pr-[10px]";
+const rowWithHandle = "pl-[5px] max-sm:pl-[7px]";
+const rowWithoutHandle = "pl-[11px]";
 const rowInList =
   "mb-2 border-row-line bg-row transition-all duration-180 ease-[ease] hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
 const rowGhost = "m-0 border-line bg-surface shadow-md";
@@ -91,7 +101,11 @@ const nameClasses =
 <template>
   <li
     ref="rowEl"
-    :class="[rowBase, ghost ? rowGhost : rowInList]"
+    :class="[
+      rowBase,
+      handle ? rowWithHandle : rowWithoutHandle,
+      ghost ? rowGhost : rowInList,
+    ]"
     :data-task-id="ghost ? undefined : task.id"
     :data-drag-id="ghost ? undefined : task.id"
     :data-done="done || undefined"
@@ -100,6 +114,7 @@ const nameClasses =
     :data-drop="dropSide ?? undefined"
   >
     <button
+      v-if="handle"
       :class="[handleClasses, ghost ? 'cursor-grabbing' : 'cursor-grab']"
       type="button"
       aria-label="Sleep taak om te verplaatsen"
