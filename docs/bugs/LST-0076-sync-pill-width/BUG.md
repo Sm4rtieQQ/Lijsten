@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30
 **Issue:** LST-0076 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -43,11 +43,45 @@ Measured at 360 px, visible pill width and the gap to the button beside it:
 ## Verification
 
 **Verified:** 2026-12-30 by bug-fix-verifier
-**Reviewed against commit:** 34cd54b
-**Score:** 9 / 10
+**Reviewed against commit:** 79cce09
+**Score:** 10 / 10
 **Verdict:** PASS
 
 ### Reproduction
+
+**Failing test (3a):** `src/components/SyncIndicator.spec.ts` ran with `npx vitest run src/components/SyncIndicator.spec.ts src/components/ListDetailView src/components/TodoListDetailView`. Result: **PASS**.
+
+```
+ Test Files  3 passed (3)
+      Tests  40 passed (40)
+```
+
+With the `SyncIndicator.vue` of 34cd54b in a copy outside the worktree, both midnight specs fail (17 pass): `expected 'In wachtrij23:50' to be 'In wachtrij'` and `expected 'Gesynchroniseerd23:50' to be '08/12/2026, 23:50'`.
+
+**Width measurement at 360 px (headless Chromium, re-run on 79cce09):** 288 rows, 0 page errors. All `error` and `pending` rows are ok, with the same widths and gaps as in the table under Fix. One row is flagged: the green pill with today's widest time on `Mijn taken` (gap -1), as described under Notes / Follow-ups. The "Before" column was not measured again.
+
+### Regression scan
+
+`git diff 34cd54b..79cce09`:
+
+| File                                     | Change | Note                                                                                                                                                |
+| ---------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| src/components/SyncIndicator.vue:80      | OK     | `hidesLabel` and `visibleTime` are plain functions, evaluated on every redraw. The MINOR of the earlier pass (cached time after midnight) is fixed. |
+| src/components/SyncIndicator.spec.ts:267 | OK     | The one midnight spec is replaced by two (`pending`, `synced`) that assert the exact text; stricter than before.                                    |
+| AGENTS.md, CHANGELOG.md                  | OK     | The width claim is narrowed to error and waiting states, which matches the measurement.                                                             |
+
+### Required fixes before PR
+
+None.
+
+### Verifier pass 1 (superseded — commit 34cd54b)
+
+Verified: 2026-12-30 by bug-fix-verifier
+Reviewed against commit: 34cd54b
+Score: 9 / 10
+Outcome of that pass: PASS
+
+#### Reproduction
 
 **Failing test (3a):** `src/components/SyncIndicator.spec.ts` ran with `npx vitest run src/components/SyncIndicator.spec.ts src/components/ListDetailView src/components/TodoListDetailView`. Result: **PASS**.
 
@@ -60,7 +94,7 @@ With the `SyncIndicator.vue` of `origin/feat/lst-0074-open-task-count` in a copy
 
 **Width measurement at 360 px (headless Chromium, re-run on HEAD):** 288 rows, 0 page errors. All `error` and `pending` rows are ok: pill 157 px for `error` (gap 10 / 17 on the start page, 75 / 70 on task list and list), 83 px or 107 to 123 px for `pending`, page width 360, no wrapping button. One row is flagged: the unchanged green pill with today's widest time on `Mijn taken` (gap -1), as described under Notes / Follow-ups. The "Before" column was not measured again.
 
-### Regression scan
+#### Regression scan
 
 | File                                          | Change | Note                                                                                                                                                                                                                                                           |
 | --------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,7 +105,7 @@ With the `SyncIndicator.vue` of `origin/feat/lst-0074-open-task-count` in a copy
 | src/components/SyncIndicator.spec.ts:228      | OK     | Tests added only.                                                                                                                                                                                                                                              |
 | AGENTS.md, CHANGELOG.md, docs/device-tests.md | OK     | Match the behaviour.                                                                                                                                                                                                                                           |
 
-### Required fixes before PR
+#### Required fixes before PR
 
 None.
 
