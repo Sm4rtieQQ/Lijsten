@@ -78,3 +78,10 @@ name: "§5 Overzicht van een takenlijst"
 - extendedWaitUntil:
     visible: "Takenlijst ${TASK_LIST} openen"
     timeout: 10000
+# run.sh stopt de app hierna met een force-stop. De WebView schrijft de laatst
+# bezochte pagina en de gekozen weergave pas na ~5 s naar schijf; zonder wachten
+# opent de koude start weer de takenlijst (LST-0072).
+- runFlow:
+    file: common/wait.yaml
+    env:
+      MS: 7000
