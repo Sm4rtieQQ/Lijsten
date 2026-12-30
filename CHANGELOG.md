@@ -12,9 +12,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 ### Synchroniseren
 
-- De sync-pill past op een smalle telefoon altijd naast de knop in zijn rij. Bij
-  `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de laatste
-  sync vandaag was.
+- Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
+  Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
+  laatste sync vandaag was.
 
 ## [1.6.0] — 2026-12-08
 

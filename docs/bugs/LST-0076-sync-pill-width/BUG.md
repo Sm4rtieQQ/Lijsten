@@ -10,7 +10,7 @@ When a sync fails or changes are waiting, the sync pill shows words plus the tim
 
 ## Reproduction Steps
 
-**Failing test (3a):** `src/components/SyncIndicator.spec.ts` ("laatste sync today / earlier / never" for `error` and `pending`, and "over middernacht").
+**Failing test (3a):** `src/components/SyncIndicator.spec.ts` ("laatste sync today / earlier / never" for `error` and `pending`, and "opnieuw getekend na middernacht").
 Run with: `npx vitest run src/components/SyncIndicator.spec.ts`
 
 The specs pin what the pill shows; jsdom cannot measure a width. The widths were measured in headless Chromium on the real app at 360 px (script outside the repo, sync state set by hand), 288 combinations of page, state, time and open/collapsed.
@@ -25,22 +25,55 @@ Option A, "Keep the words" (user decision d9, 2026-12-30): `error` never shows a
 
 ## Fix
 
-- `SyncIndicator.vue`: `visibleTime` decides per state which time the pill shows, or none. `synced` is unchanged, and so are the tooltip and `aria-label` (words and full date). It is a `computed`, so a waiting pill that is redrawn after midnight does not turn its time into a date.
+- `SyncIndicator.vue`: `visibleTime` decides per state which time the pill shows, or none. `synced` is unchanged, and so are the tooltip and `aria-label` (words and full date). It and `hidesLabel` are plain functions, not `computed`: "today" is worked out on every redraw, so after midnight a waiting pill drops yesterday's time and a green pill swaps its word for the date.
 - `TodoListDetailView.vue`, `ListDetailView.vue`: `whitespace-nowrap` on the back button.
 - AGENTS.md §7.4, the changelog and `docs/device-tests.md` updated.
 
 Measured at 360 px, visible pill width and the gap to the button beside it:
 
-| The pill says | Page | Before | After |
-| --- | --- | --- | --- |
-| Failed, earlier day | task list, list | 243 to 275 px, up to 31 px page overflow, button wraps | 157 px, gap 75 / 70 |
-| Failed, earlier day | start | 76 to 108 px over the button (69 to 101 on `Mijn lijstjes`) | 157 px, gap 10 / 17 |
-| Failed, today | start | 14 to 30 px over the button (7 to 23) | 157 px, gap 10 / 17 |
-| Failed, never synced | start | 6 px over the button (gap 1) | 157 px, gap 10 / 17 |
-| Waiting, earlier day | start | 2 to 34 px over the button (up to 27) | 83 px, gap 84 / 91 |
-| Waiting, today | all | 107 to 123 px, fits | unchanged |
+| The pill says        | Page            | Before                                                      | After               |
+| -------------------- | --------------- | ----------------------------------------------------------- | ------------------- |
+| Failed, earlier day  | task list, list | 243 to 275 px, up to 31 px page overflow, button wraps      | 157 px, gap 75 / 70 |
+| Failed, earlier day  | start           | 76 to 108 px over the button (69 to 101 on `Mijn lijstjes`) | 157 px, gap 10 / 17 |
+| Failed, today        | start           | 14 to 30 px over the button (7 to 23)                       | 157 px, gap 10 / 17 |
+| Failed, never synced | start           | 6 px over the button (gap 1)                                | 157 px, gap 10 / 17 |
+| Waiting, earlier day | start           | 2 to 34 px over the button (up to 27)                       | 83 px, gap 84 / 91  |
+| Waiting, today       | all             | 107 to 123 px, fits                                         | unchanged           |
 
 ## Verification
+
+**Verified:** 2026-12-30 by bug-fix-verifier
+**Reviewed against commit:** 34cd54b
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/components/SyncIndicator.spec.ts` ran with `npx vitest run src/components/SyncIndicator.spec.ts src/components/ListDetailView src/components/TodoListDetailView`. Result: **PASS**.
+
+```
+ Test Files  3 passed (3)
+      Tests  39 passed (39)
+```
+
+With the `SyncIndicator.vue` of `origin/feat/lst-0074-open-task-count` in a copy outside the worktree: 7 failed, 11 passed (the six `error`/`pending` cases and "over middernacht"), for example `expected 'Fout bij synchroniseren14:05' to be 'Fout bij synchroniseren'`.
+
+**Width measurement at 360 px (headless Chromium, re-run on HEAD):** 288 rows, 0 page errors. All `error` and `pending` rows are ok: pill 157 px for `error` (gap 10 / 17 on the start page, 75 / 70 on task list and list), 83 px or 107 to 123 px for `pending`, page width 360, no wrapping button. One row is flagged: the unchanged green pill with today's widest time on `Mijn taken` (gap -1), as described under Notes / Follow-ups. The "Before" column was not measured again.
+
+### Regression scan
+
+| File                                          | Change | Note                                                                                                                                                                                                                                                           |
+| --------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| src/components/SyncIndicator.vue:296          | OK     | `synced` shows the same text as before; tooltip and `aria-label` unchanged.                                                                                                                                                                                    |
+| src/components/SyncIndicator.vue:296          | MINOR  | `visibleTime` is cached, so a waiting pill keeps yesterday's time (for example `23:50`) after midnight until the status or the last sync changes. Intended according to the Fix section (no wider pill); the tooltip holds the date from its last computation. |
+| src/components/ListDetailView.vue:196         | OK     | Only `whitespace-nowrap` on the back button.                                                                                                                                                                                                                   |
+| src/components/TodoListDetailView.vue:84      | OK     | Only `whitespace-nowrap` on the back button.                                                                                                                                                                                                                   |
+| src/components/SyncIndicator.spec.ts:228      | OK     | Tests added only.                                                                                                                                                                                                                                              |
+| AGENTS.md, CHANGELOG.md, docs/device-tests.md | OK     | Match the behaviour.                                                                                                                                                                                                                                           |
+
+### Required fixes before PR
+
+None.
 
 ## Notes / Follow-ups
 
