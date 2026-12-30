@@ -4,6 +4,7 @@ import {
   pruneQueueForTodoList,
 } from "../lib/outbox";
 import { mergeTodoLists } from "../lib/pullMerge";
+import { replayTodoLists } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
@@ -53,7 +54,10 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   const cached = userId ? loadTodoLists(userId, browserStorage) : null;
-  todoLists.value = cached ?? [];
+  // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089).
+  todoLists.value = userId
+    ? replayTodoLists(cached ?? [], loadTaskQueue(userId, browserStorage))
+    : [];
   todoListsKnown.value = cached !== null;
 }
 onSyncUserChange(bind);

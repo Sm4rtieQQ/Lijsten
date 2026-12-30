@@ -4,6 +4,7 @@ import { NETWORK_ERROR } from "../lib/errorMessages";
 import { addDays, isLocalDate, localDateString } from "../lib/localDate";
 import { createOutboxEntry, pinnedKeys } from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
+import { replayTasks } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
@@ -95,7 +96,14 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   olderDays.value = {};
-  tasks.value = userId ? (loadTasks(userId, browserStorage) ?? []) : [];
+  // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089).
+  tasks.value = userId
+    ? replayTasks(
+        loadTasks(userId, browserStorage) ?? [],
+        loadTaskQueue(userId, browserStorage),
+        inWindow,
+      )
+    : [];
 }
 onSyncUserChange(bind);
 // Laadt deze module pas na het binden (lazy import), dan meteen meedoen.

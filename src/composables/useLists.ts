@@ -6,6 +6,7 @@ import {
   pruneQueueForList,
 } from "../lib/outbox";
 import { mergeLists } from "../lib/pullMerge";
+import { replayLists } from "../lib/replayQueue";
 import {
   loadLists,
   saveLists,
@@ -129,15 +130,18 @@ watch([todoLists, todoListsKnown], ensureActiveTodoListExists, {
 });
 
 /**
- * Offline-first hydrate: cache laden → laatst bezochte pagina herstellen →
- * eigen outbox leegmaken → server pullen (AGENTS.md §8.13).
+ * Offline-first hydrate: cache laden met de wachtende wijzigingen eroverheen →
+ * laatst bezochte pagina herstellen → eigen outbox leegmaken → server pullen
+ * (AGENTS.md §8.13).
  */
 async function hydrate(userId: string): Promise<void> {
   boundUser = userId;
   hydrateToken.value += 1;
 
   const cached = loadLists(userId, browserStorage);
-  lists.value = cached ?? [];
+  // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089). Vóór
+  // `ensureActiveListExists`: de open lijst kan alleen nog in de wachtrij staan.
+  lists.value = replayLists(cached ?? [], loadQueue(userId, browserStorage));
   listsKnown.value = cached !== null;
   const view = loadView(userId, browserStorage);
   activeSection.value = view.section;
