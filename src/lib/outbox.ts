@@ -504,3 +504,96 @@ export function pinnedKeys(queue: readonly OutboxEntry[]): Set<string> | null {
   }
   return pinned;
 }
+
+/**
+ * De wachtrij nadat de gebruiker een geparkeerde operatie weggooit (LST-0070).
+ * Zonder die operatie zijn haar sleutels niet meer vastgezet (`pinnedKeys`):
+ * de volgende volledige sync brengt de versie van de server. Wat mee weggaat:
+ *
+ * - **create**: alles wat erachter wacht op hetzelfde item, dezelfde taak of
+ *   in dezelfde lijst; de server kent het niet en zou het ook weigeren;
+ * - **update**: latere updates van hetzelfde, want die schrijven de hele rij en
+ *   zouden het weggegooide alsnog versturen. Een latere delete blijft staan;
+ * - **delete, reorder, onbekend**: alleen de operatie zelf.
+ *
+ * Een reorder van andere lijsten of taken die een weggegooid id noemt, blijft
+ * staan: de server slaat onbekende ids over. Voegt bewust niets samen
+ * (`compactOutbox`): een operatie die nu onderweg is, mag niet veranderen.
+ * Puur: de invoer wordt niet gewijzigd.
+ */
+export function discardEntry(
+  queue: readonly OutboxEntry[],
+  opId: string,
+): OutboxEntry[] {
+  const index = queue.findIndex((entry) => entry.opId === opId);
+  const gone = queue[index];
+  if (!gone) return [...queue];
+  const before = queue.slice(0, index);
+  const after = queue.slice(index + 1);
+  const [key] = blockKeys(gone);
+  const isSame = (entry: OutboxEntry): boolean => blockKeys(entry)[0] === key;
+
+  switch (gone.type) {
+    case "list.create":
+      return [
+        ...before,
+        ...after.filter(
+          (entry) =>
+            entry.type === "list.reorder" || !touchesList(entry, gone.listId),
+        ),
+      ];
+    case "todo_list.create":
+      return [...before, ...withoutNewTodoList(after, gone.todoList.id)];
+    case "item.create":
+    case "task.create":
+      return [...before, ...after.filter((entry) => !isSame(entry))];
+    case "list.update":
+    case "item.update":
+    case "task.update":
+    case "todo_list.update":
+      return [
+        ...before,
+        ...after.filter(
+          (entry) => entry.type.endsWith(".delete") || !isSame(entry),
+        ),
+      ];
+    default:
+      return [...before, ...after];
+  }
+}
+
+/**
+ * De operaties na een weggegooide `todo_list.create`, zonder die in de lijst.
+ * Een nieuwe taak die daarna naar een andere lijst verhuisde, blijft bestaan:
+ * de server kent hem nog niet, dus zijn verhuizing wordt de create.
+ */
+function withoutNewTodoList(
+  entries: readonly OutboxEntry[],
+  todoListId: string,
+): OutboxEntry[] {
+  /** Taken die alleen in de weggegooide lijst zijn aangemaakt. */
+  const unsent = new Set<string>();
+  return entries.flatMap((entry): OutboxEntry[] => {
+    switch (entry.type) {
+      case "todo_list.create":
+      case "todo_list.update":
+        return entry.todoList.id === todoListId ? [] : [entry];
+      case "todo_list.delete":
+      case "task.reorder":
+        return entry.todoListId === todoListId ? [] : [entry];
+      case "task.create":
+        if (entry.task.todoListId !== todoListId) return [entry];
+        unsent.add(entry.task.id);
+        return [];
+      case "task.update":
+        if (entry.task.todoListId === todoListId) return [];
+        return unsent.delete(entry.task.id)
+          ? [{ ...entry, type: "task.create" }]
+          : [entry];
+      case "task.delete":
+        return unsent.has(entry.taskId) ? [] : [entry];
+      default:
+        return [entry];
+    }
+  });
+}
