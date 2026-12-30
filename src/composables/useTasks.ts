@@ -10,6 +10,7 @@ import {
   loadTasks,
   saveTaskQueue,
   saveTasks,
+  storageWasFull,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 import {
@@ -123,7 +124,11 @@ function enqueue(
 }
 
 function persist(): void {
-  if (boundUser) saveTasks(boundUser, tasks.value, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
+  // de lokale kopie loopt achter tot de volgende keer (LST-0071).
+  storageWasFull(() => saveTasks(user, tasks.value, browserStorage));
 }
 
 /** Eerste dag van het venster: afgeronde taken van vóór deze dag staan niet op het apparaat. */

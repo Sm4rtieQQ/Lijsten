@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 
+import { StorageFullError } from "../lib/storage";
 import EditableTitle from "./EditableTitle.vue";
 
 const INPUT = 'input[aria-label="Naam"]';
@@ -42,5 +43,39 @@ describe("EditableTitle — titel als invoerveld (LST-0065)", () => {
     input.element.value = "x".repeat(40);
     await input.trigger("input");
     expect(input.attributes("data-title-size")).not.toBe(before);
+  });
+
+  describe("volle opslag (LST-0071)", () => {
+    async function failOnce() {
+      const save = vi.fn((): boolean => true);
+      save.mockImplementationOnce(() => {
+        throw new StorageFullError(null);
+      });
+      const w = setup(save);
+      const input = w.get<HTMLInputElement>(INPUT);
+      // Niet `setValue`: dat vuurt zelf ook al `change`.
+      input.element.value = "Markt";
+      await input.trigger("input");
+      await input.trigger("change");
+      expect(w.find('[role="alert"]').exists()).toBe(true);
+      expect(input.attributes("aria-invalid")).toBe("true");
+      return { w, input, save };
+    }
+
+    it("een nieuwe titel van buiten haalt de getypte naam niet weg", async () => {
+      const { w, input } = await failOnce();
+      await w.setProps({ title: "Werk" });
+      expect(input.element.value).toBe("Markt");
+      expect(w.find('[role="alert"]').exists()).toBe(true);
+    });
+
+    it("Enter probeert dezelfde naam nog eens", async () => {
+      const { w, input, save } = await failOnce();
+      await input.trigger("keydown", { key: "Enter" });
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(save).toHaveBeenLastCalledWith("Markt");
+      expect(w.find('[role="alert"]').exists()).toBe(false);
+      expect(input.element.value).toBe("Markt");
+    });
   });
 });

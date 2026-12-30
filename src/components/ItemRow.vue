@@ -13,6 +13,7 @@ import UiInput from "./ui/UiInput.vue";
  * Eén item in de detailweergave. De toestand (bewerken, gewapend, slepen)
  * komt van `ListDetailView`; deze component toont en meldt alleen (§5).
  * Ook gebruikt als zwevende kopie tijdens het slepen (`ghost`, §8.15).
+ * `error` is de rode lijn onder het bewerkveld (§7.5).
  */
 const props = withDefaults(
   defineProps<{
@@ -22,6 +23,7 @@ const props = withDefaults(
     dragging?: boolean;
     dropSide?: DropSide | null;
     ghost?: boolean;
+    error?: string | null;
   }>(),
   {
     editing: false,
@@ -29,6 +31,7 @@ const props = withDefaults(
     dragging: false,
     dropSide: null,
     ghost: false,
+    error: null,
   },
 );
 
@@ -50,7 +53,7 @@ const emit = defineEmits<{
  * De zwevende kopie (`ghost`) heeft een eigen rand, achtergrond en schaduw.
  */
 const rowBase =
-  "group flex min-h-[62px] items-center gap-[11px] rounded-md border py-2 pr-[10px] pl-[5px] max-sm:pl-[7px]";
+  "group flex min-h-[62px] items-center gap-x-[11px] rounded-md border py-2 pr-[10px] pl-[5px] data-invalid:flex-wrap max-sm:pl-[7px]";
 const rowInList =
   "mb-[10px] border-row-line bg-row transition-all duration-180 ease-[ease] hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
 const rowGhost = "m-0 border-line bg-surface shadow-md";
@@ -88,6 +91,7 @@ watch(
     :data-done="item.done || undefined"
     :data-dragging="dragging || undefined"
     :data-drop="dropSide ?? undefined"
+    :data-invalid="error ? '' : undefined"
   >
     <button
       :class="[handleClasses, ghost ? 'cursor-grabbing' : 'cursor-grab']"
@@ -113,6 +117,7 @@ watch(
       type="text"
       maxlength="160"
       :aria-label="'Pas item aan: ' + item.text"
+      :aria-invalid="error ? 'true' : undefined"
       @keydown.enter.prevent="emit('commit-edit')"
       @keydown.esc.prevent="emit('cancel-edit')"
       @blur="emit('commit-edit')"
@@ -146,5 +151,13 @@ watch(
     >
       <IconTrash class="stroke-[1.7]" />
     </UiIconButton>
+    <!-- Een eigen regel onder de rij, gelijk met de tekst. -->
+    <p
+      v-if="error"
+      class="flex-[0_0_100%] pr-[2px] pb-[7px] pl-[66px] text-sm text-negative"
+      role="alert"
+    >
+      {{ error }}
+    </p>
   </li>
 </template>

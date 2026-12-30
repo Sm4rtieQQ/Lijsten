@@ -10,6 +10,7 @@ import {
   loadTodoLists,
   saveTaskQueue,
   saveTodoLists,
+  storageWasFull,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 import { pullTodoListsFromServer } from "../lib/sync";
@@ -82,8 +83,11 @@ function enqueue(
 }
 
 function persist(): void {
-  if (!boundUser) return;
-  saveTodoLists(boundUser, todoLists.value, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
+  // de lokale kopie loopt achter tot de volgende keer (LST-0071).
+  storageWasFull(() => saveTodoLists(user, todoLists.value, browserStorage));
   todoListsKnown.value = true;
 }
 

@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import { fieldResult, showStorageFull } from "../composables/useStorageNotice";
+import { storageWasFull } from "../lib/storage";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import type { List } from "../types/app";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
@@ -44,7 +46,7 @@ function openNewListDialog(): void {
 }
 
 function onCreateList(): void {
-  const result = createNewList(newListTitle.value);
+  const result = fieldResult(() => createNewList(newListTitle.value));
   if (!result.ok && result.error) {
     // Een lege of te lange naam: de dialoog blijft open met de melding.
     newListError.value = result.error;
@@ -59,7 +61,8 @@ function onCreateList(): void {
 const deleteTarget = ref<List | null>(null);
 function onConfirmDelete(): void {
   const target = deleteTarget.value;
-  if (target) deleteList(target.id);
+  // Volle opslag: de dialoog sluit, de lijst blijft en de rode balk zegt waarom.
+  if (target && storageWasFull(() => deleteList(target.id))) showStorageFull();
   deleteTarget.value = null;
 }
 

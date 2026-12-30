@@ -13,6 +13,7 @@ import {
   loadView,
   saveQueue,
   saveView,
+  storageWasFull,
   clearUserData,
   browserStorage,
   type Section,
@@ -89,8 +90,11 @@ function enqueue(
 }
 
 function persistLists(): void {
-  if (!boundUser) return;
-  saveLists(boundUser, lists.value, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
+  // de lokale kopie loopt achter tot de volgende keer (LST-0071).
+  storageWasFull(() => saveLists(user, lists.value, browserStorage));
   listsKnown.value = true;
 }
 
@@ -396,16 +400,15 @@ function setActiveSection(section: Section): void {
 }
 
 function saveCurrentView(): void {
-  if (!boundUser) return;
-  saveView(
-    boundUser,
-    {
-      section: activeSection.value,
-      listId: activeListId.value,
-      todoListId: activeTodoListId.value,
-    },
-    browserStorage,
-  );
+  const user = boundUser;
+  if (!user) return;
+  const view = {
+    section: activeSection.value,
+    listId: activeListId.value,
+    todoListId: activeTodoListId.value,
+  };
+  // Volle opslag: alleen de laatste pagina wordt niet onthouden (LST-0071).
+  storageWasFull(() => saveView(user, view, browserStorage));
 }
 
 export function useLists() {

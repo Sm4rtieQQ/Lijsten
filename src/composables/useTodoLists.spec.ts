@@ -432,7 +432,8 @@ describe("useTodoLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
       setItem.call(this, key, value);
     });
 
-    expect(() => L.deleteTodoList("A")).toThrow();
+    // De wachtrij is geschreven, dus de wijziging gaat mee: geen fout (LST-0071).
+    expect(() => L.deleteTodoList("A")).not.toThrow();
 
     expect(opTypes()).toEqual(["todo_list.delete"]);
     expect(L.todoLists.value.map((l) => l.id)).toEqual(["B"]);

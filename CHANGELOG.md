@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan Lijstjes, nieuwste bovenaan.
 Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
+## [Nog niet uitgebracht]
+
+### Opgelost
+
+- Is de opslag op je apparaat vol, dan zegt de app dat nu:
+  `Opslag op dit apparaat is vol. Je wijziging is niet bewaard.` Bij iets wat je typt staat de
+  melding onder het veld en blijft je tekst staan; bij afvinken, verwijderen of slepen staat ze
+  5 seconden boven in beeld. Eerder gebeurde er niets.
+
 ## [1.6.0] — 2026-12-08
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)

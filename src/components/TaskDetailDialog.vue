@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 
+import { fieldResult } from "../composables/useStorageNotice";
 import { useTasks, type TaskPatch } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
 import { formatDateTime } from "../lib/taskFormat";
@@ -80,7 +81,7 @@ function onSubmit(): void {
     patch.todoListId = todoListId.value;
   }
   if (Object.keys(patch).length > 0) {
-    const result = updateTask(initial.id, patch);
+    const result = fieldResult(() => updateTask(initial.id, patch));
     if (!result.ok && result.error) {
       error.value = result.error;
       return;

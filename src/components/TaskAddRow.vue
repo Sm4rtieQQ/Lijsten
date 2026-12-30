@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
 
+import { fieldResult } from "../composables/useStorageNotice";
 import type { TaskResult } from "../composables/useTasks";
 import UiButton from "./ui/UiButton.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
@@ -41,9 +42,14 @@ watch(
   { immediate: true },
 );
 
+// De fout verdwijnt zodra de gebruiker verder typt.
+watch(text, () => {
+  error.value = null;
+});
+
 function submit(): void {
   if (text.value.trim() === "") return;
-  const result = props.onAdd(text.value);
+  const result = fieldResult(() => props.onAdd(text.value));
   if (result.ok) {
     text.value = "";
     error.value = null;
