@@ -71,6 +71,7 @@ const {
   goPrev,
   goNext,
   goToday,
+  showDate,
   dayTasks,
   unassigned,
   olderState,
@@ -96,6 +97,16 @@ const dayLabelEl = ref<HTMLElement | null>(null);
 function onToday(): void {
   goToday();
   void nextTick(() => dayLabelEl.value?.focus());
+}
+
+/**
+ * `Open deze dag` op het Overzicht (LST-0088): die knop verdwijnt met zijn
+ * weergave, dus ook hier gaat de focus naar de dagkop. Zonder scrollen: de
+ * pagina begint bovenaan (`App.vue`).
+ */
+function openDate(date: string): void {
+  showDate(date);
+  void nextTick(() => dayLabelEl.value?.focus({ preventScroll: true }));
 }
 
 /** De taak waarvan het detailvenster open is (LST-0042). */
@@ -169,7 +180,7 @@ function handleBack(): boolean {
   }
   return false;
 }
-defineExpose({ handleBack });
+defineExpose({ handleBack, openDate });
 
 // --- Slepen (LST-0043) ---
 
