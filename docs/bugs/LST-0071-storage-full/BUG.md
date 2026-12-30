@@ -66,6 +66,8 @@ changes, one red banner for the rest (user decision d5, 2026-12-30; approved 202
 - A refused title is retried on Enter, and on blur once typing has removed the line, even when the text is the same again, because the
   browser fires no `change` then. `renameItem` skips an unchanged text, so leaving an untouched item
   shows no message.
+- `src/components/ui/UiFieldError.vue`: the red line under a field as one primitive. It replaces the
+  loose markup in eight components.
 - `src/components/ui/UiBanner.vue`: the existing green banner as a primitive, plus a red tone. The
   green look is unchanged. `w-max` is on the red tone only: at 360 px it would change the green
   banner from 180×58 to 204×40 px.

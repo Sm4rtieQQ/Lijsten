@@ -6,6 +6,7 @@ import type { ListItem } from "../types/app";
 import IconDragHandle from "./icons/IconDragHandle.vue";
 import IconTrash from "./icons/IconTrash.vue";
 import UiCheck from "./ui/UiCheck.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiInput from "./ui/UiInput.vue";
 
@@ -152,12 +153,8 @@ watch(
       <IconTrash class="stroke-[1.7]" />
     </UiIconButton>
     <!-- Een eigen regel onder de rij, gelijk met de tekst. -->
-    <p
-      v-if="error"
-      class="flex-[0_0_100%] pr-[2px] pb-[7px] pl-[66px] text-sm text-negative"
-      role="alert"
-    >
+    <UiFieldError v-if="error" class="basis-full pr-0.5 pb-1.75 pl-item-text">
       {{ error }}
-    </p>
+    </UiFieldError>
   </li>
 </template>

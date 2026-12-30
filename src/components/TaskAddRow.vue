@@ -4,6 +4,7 @@ import { nextTick, ref, watch } from "vue";
 import { fieldResult } from "../composables/useStorageNotice";
 import type { TaskResult } from "../composables/useTasks";
 import UiButton from "./ui/UiButton.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiInput from "./ui/UiInput.vue";
 
@@ -96,13 +97,9 @@ function onBlur(): void {
         </svg>
       </UiIconButton>
     </form>
-    <p
-      v-if="open && error"
-      class="mx-1 mt-2 text-sm text-negative"
-      role="alert"
-    >
+    <UiFieldError v-if="open && error" class="mx-1 mt-2">
       {{ error }}
-    </p>
+    </UiFieldError>
     <UiButton
       v-if="!open"
       ref="openButton"

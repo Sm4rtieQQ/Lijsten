@@ -6,6 +6,7 @@ import { STORAGE_FULL } from "../lib/errorMessages";
 import { storageWasFull } from "../lib/storage";
 import { MAX_TITLE_LENGTH, titleSize } from "../lib/titleSize";
 import UiAccentLine from "./ui/UiAccentLine.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiInput from "./ui/UiInput.vue";
 
 /**
@@ -91,8 +92,8 @@ onBeforeUnmount(() => {
       />
       <UiAccentLine grow class="absolute bottom-0 left-0" />
     </div>
-    <p v-if="error" class="mt-2 text-sm text-negative" role="alert">
+    <UiFieldError v-if="error" class="mt-2">
       {{ error }}
-    </p>
+    </UiFieldError>
   </header>
 </template>

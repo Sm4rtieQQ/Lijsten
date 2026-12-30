@@ -13,6 +13,7 @@ import OverviewCreateLink from "./OverviewCreateLink.vue";
 import OverviewEmpty from "./OverviewEmpty.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiInput from "./ui/UiInput.vue";
 
 /**
@@ -159,9 +160,9 @@ const draggedList = computed(() =>
         aria-label="Naam van het lijstje"
         :aria-invalid="newListError ? 'true' : undefined"
       />
-      <p v-if="newListError" class="mt-2 text-sm text-negative" role="alert">
+      <UiFieldError v-if="newListError" class="mt-2">
         {{ newListError }}
-      </p>
+      </UiFieldError>
       <UiButton type="submit" block class="mt-[25px]">
         Maak lijstje
         <template #trailing>&#8594;</template>

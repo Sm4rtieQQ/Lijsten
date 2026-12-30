@@ -12,6 +12,7 @@ import EditableTitle from "./EditableTitle.vue";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiButton from "./ui/UiButton.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiInput from "./ui/UiInput.vue";
 import type { ListItem } from "../types/app";
@@ -264,9 +265,9 @@ function onClearCompleted(): void {
           </svg>
         </UiIconButton>
       </form>
-      <p v-if="addError" class="mx-1 mt-2 text-sm text-negative" role="alert">
+      <UiFieldError v-if="addError" class="mx-1 mt-2">
         {{ addError }}
-      </p>
+      </UiFieldError>
 
       <div
         class="mx-[2px] mt-[18px] mb-[10px] flex justify-between text-sm text-muted"

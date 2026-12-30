@@ -16,6 +16,7 @@ import UiButton from "./ui/UiButton.vue";
 import UiDateField from "./ui/UiDateField.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiField from "./ui/UiField.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiInput from "./ui/UiInput.vue";
 import UiSelect from "./ui/UiSelect.vue";
 import UiTextarea from "./ui/UiTextarea.vue";
@@ -140,14 +141,9 @@ function onSubmit(): void {
       </UiField>
     </div>
 
-    <p
-      v-if="error"
-      :id="errorId"
-      class="mt-[14px] text-sm font-medium text-negative"
-      role="alert"
-    >
+    <UiFieldError v-if="error" :id="errorId" weight="medium" class="mt-3.5">
       {{ error }}
-    </p>
+    </UiFieldError>
 
     <dl
       class="mt-[22px] grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"

@@ -11,7 +11,7 @@ type Tone = "success" | "negative";
 defineProps<{ tone: Tone }>();
 
 const base =
-  "fixed top-[calc(14px+--theme(--spacing-safe-top))] left-1/2 z-30 m-0 max-w-[calc(100%-28px)] -translate-x-1/2 rounded-pill border px-[18px] py-2.5 text-sm font-bold shadow-md";
+  "fixed top-safe-top left-1/2 z-30 mt-3.5 max-w-banner -translate-x-1/2 rounded-pill border px-4.5 py-2.5 text-sm font-bold shadow-md";
 
 const tones: Record<Tone, string> = {
   success: "border-success-line bg-success-soft text-success",
