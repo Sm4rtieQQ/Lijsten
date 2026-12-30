@@ -225,4 +225,66 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
       vi.useRealTimers();
     }
   });
+
+  // LST-0076: de pill past op 360px naast de knop in zijn rij.
+  it.each([
+    ["error", "today", "Fout bij synchroniseren", "08/12/2026, 14:05"],
+    ["error", "earlier", "Fout bij synchroniseren", "07/12/2026, 09:30"],
+    ["error", "never", "Fout bij synchroniseren", "nog niet gesynchroniseerd"],
+    ["pending", "today", "In wachtrij14:05", "08/12/2026, 14:05"],
+    ["pending", "earlier", "In wachtrij", "07/12/2026, 09:30"],
+    ["pending", "never", "In wachtrij", "nog niet gesynchroniseerd"],
+  ] as const)(
+    "%s, laatste sync %s: de pill toont precies '%s'",
+    async (status, when, shown, full) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 11, 8, 15, 0, 0));
+        const wrapper = await mountPill(status);
+        holder.refs!.lastSyncedAt.value = {
+          today: new Date(2026, 11, 8, 14, 5).toISOString(),
+          earlier: new Date(2026, 11, 7, 9, 30).toISOString(),
+          never: null,
+        }[when];
+        await vi.advanceTimersByTimeAsync(0);
+
+        const pill = wrapper.get("button");
+        expect(pill.text()).toBe(shown);
+        expect(wrapper.find('[data-testid="sync-time"]').exists()).toBe(
+          shown.endsWith("14:05"),
+        );
+        // Tooltip en schermlezer houden de woorden en de volledige datum.
+        for (const name of ["title", "aria-label"]) {
+          expect(pill.attributes(name)).toContain(shown.replace("14:05", ""));
+          expect(pill.attributes(name)).toContain(full);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("in de wachtrij over middernacht komt er geen datum in de pill", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 8, 23, 58, 0));
+      const wrapper = await mountPill("pending");
+      holder.refs!.lastSyncedAt.value = new Date(
+        2026,
+        11,
+        8,
+        23,
+        50,
+      ).toISOString();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.get("button").text()).toBe("In wachtrij23:50");
+
+      vi.setSystemTime(new Date(2026, 11, 9, 0, 5, 0));
+      holder.refs!.queueLength.value = 3; // nieuwe wijziging: opnieuw tekenen
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.get("button").text()).not.toContain("/");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

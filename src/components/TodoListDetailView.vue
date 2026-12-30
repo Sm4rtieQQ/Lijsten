@@ -81,7 +81,11 @@ onBeforeUnmount(() => {
         class="mb-[25px] flex items-center justify-between gap-4"
         data-testid="back-row"
       >
-        <UiButton variant="text-muted" @click="goBack">
+        <UiButton
+          variant="text-muted"
+          class="whitespace-nowrap"
+          @click="goBack"
+        >
           <template #icon>
             <svg
               class="w-[21px] stroke-2"
