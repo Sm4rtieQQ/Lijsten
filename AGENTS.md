@@ -195,7 +195,7 @@ Lijsten/
 - **Composables blijven testbaar:** `onMounted` hoort in de component die ze gebruikt, niet in de composable zelf. `useAuth` exposeert daarom `init()` en `App.vue` roept die aan.
 - Toegankelijkheid: gebruik semantische HTML, `aria-*` waar van toepassing (modal/dialog), focusbeheer in dialogs.
 - UI-teksten in het **Nederlands**, identifiers (vars/functies/props) in het **Engels**.
-- **Geen scheidingsteken tussen twee stukken tekst** (geen middenpunt of ander teken, LST-0094): het tweede deel staat in grijs (`text-muted`) aan de rechterrand, en waar dat niet past zeg je het in woorden (`Item toegevoegd aan Boodschappen`). `src/separators.spec.ts` bewaakt het middenpunt en de bullet in de hele bron, ook in comments, zonder uitzonderingen.
+- **Geen scheidingsteken tussen twee stukken tekst** (geen middenpunt of ander teken, LST-0094): het tweede deel staat in grijs (`text-muted`) aan de rechterrand, en waar dat niet past zeg je het in woorden (`Item toegevoegd aan Boodschappen`). `src/separators.spec.ts` bewaakt het middenpunt en de bullet, zonder uitzonderingen en ook in comments: in `src`, `public`, `scripts`, `supabase`, `index.html`, de configuratie en de Android-bron.
 - Ids altijd via `createId()` (`lib/utils.ts`): een UUID v4, want elke id-kolom is `uuid`. `crypto.randomUUID()` bestaat alleen in een secure context (https/localhost); op een http-adres op het LAN valt `createId()` terug op `crypto.getRandomValues` (LST-0054).
 
 ## 6. Omgevingsvariabelen
