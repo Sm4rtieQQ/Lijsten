@@ -14,6 +14,8 @@ import { isParked, type OutboxEntry, type QueueKind } from "../types/sync";
 import type { List, Task, TodoList } from "../types/app";
 import type { Database, TasksRow, TodoListsRow } from "./database.types";
 import { addDays } from "./localDate";
+import { keepInCopy } from "./sentCopy";
+import { TASK_WINDOW_DAYS } from "./taskWindow";
 import {
   loadQueue,
   saveQueue,
@@ -129,7 +131,20 @@ export async function flushOutbox(
   // samengevoegde wachtrij wordt meteen opgeslagen, zodat een afgebroken run
   // niet opnieuw met de oude, langere wachtrij begint.
   const queue = compactOutbox(stored);
-  if (queue.length !== stored.length) store.save(userId, queue, backend);
+  if (queue.length !== stored.length) {
+    store.save(userId, queue, backend);
+    // Gemaakt en weer verwijderd valt hier weg zonder versturen (LST-0096). Wat
+    // nog wacht, blijft uit de kopie: dat zou plek kosten die de wachtrij
+    // tijdens het versturen nodig heeft.
+    const kept = new Set(queue.map((entry) => entry.opId));
+    const leaving = stored.filter((entry) => !kept.has(entry.opId));
+    keepInCopy(
+      userId,
+      kind,
+      { before: leaving, leaving, after: queue },
+      backend,
+    );
+  }
   if (queue.length === 0) {
     return {
       ok: true,
@@ -167,15 +182,23 @@ export async function flushOutbox(
    * versturen is toegevoegd (of weggehaald, bv. door een verwijderde lijst)
    * blijft zo staan. Verstuurde operaties komen nooit terug in de wachtrij,
    * anders worden ze bij de retry dubbel verstuurd.
+   *
+   * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
+   * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
    */
-  const settle = (): OutboxEntry[] => {
+  const settle = (): {
+    before: OutboxEntry[];
+    leaving: OutboxEntry[];
+    after: OutboxEntry[];
+  } => {
     const doneIds = new Set(done.map((entry) => entry.opId));
-    const next = store
+    const before = store
       .load(userId, backend)
-      .filter((entry) => !doneIds.has(entry.opId))
       .map((entry) => updated.get(entry.opId) ?? entry);
-    store.save(userId, next, backend);
-    return next;
+    const leaving = before.filter((entry) => doneIds.has(entry.opId));
+    const after = before.filter((entry) => !doneIds.has(entry.opId));
+    store.save(userId, after, backend);
+    return { before, leaving, after };
   };
 
   /**
@@ -248,7 +271,8 @@ export async function flushOutbox(
         cleared: true,
       };
     }
-    const nextQueue = settle();
+    const settled = settle();
+    const nextQueue = settled.after;
     const parked = nextQueue.filter(isParked);
     const error =
       failure ??
@@ -265,6 +289,8 @@ export async function flushOutbox(
           },
       backend,
     );
+    // Pas na de meta: de kopie neemt nooit de ruimte in die zij nodig heeft.
+    keepInCopy(userId, kind, settled, backend);
     return {
       ok: failure === null,
       error,
@@ -1009,8 +1035,7 @@ export async function pullListsFromServer(
   }
 }
 
-/** Zoveel dagen afgeronde taken houdt het apparaat bij (besluit 7, LST-0039). */
-export const TASK_WINDOW_DAYS = 90;
+export { TASK_WINDOW_DAYS };
 
 const TASK_COLUMNS =
   "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";

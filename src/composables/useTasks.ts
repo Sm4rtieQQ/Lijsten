@@ -1,7 +1,7 @@
 import { ref, type Ref } from "vue";
 
 import { NETWORK_ERROR } from "../lib/errorMessages";
-import { addDays, isLocalDate, localDateString } from "../lib/localDate";
+import { isLocalDate, localDateString } from "../lib/localDate";
 import { createOutboxEntry, pinnedKeys } from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
 import { replayTasks } from "../lib/replayQueue";
@@ -14,11 +14,7 @@ import {
   storageWasFull,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
-import {
-  TASK_WINDOW_DAYS,
-  pullTasksForDay,
-  pullTasksFromServer,
-} from "../lib/sync";
+import { pullTasksForDay, pullTasksFromServer } from "../lib/sync";
 import {
   TASK_DATE_INVALID,
   TASK_LIST_REQUIRED,
@@ -26,6 +22,7 @@ import {
   normalizeTaskDescription,
   normalizeTaskName,
 } from "../lib/taskValidation";
+import { inTaskWindow, taskWindowStart } from "../lib/taskWindow";
 import type { Task } from "../types/app";
 import type { OutboxEntry, TaskOpPayload } from "../types/sync";
 import { todoLists } from "./todoListState";
@@ -101,7 +98,7 @@ function bind(userId: string | null): void {
     ? replayTasks(
         loadTasks(userId, browserStorage) ?? [],
         loadTaskQueue(userId, browserStorage),
-        inWindow,
+        inTaskWindow,
       )
     : [];
 }
@@ -139,16 +136,6 @@ function persist(): void {
   storageWasFull(() => saveTasks(user, tasks.value, browserStorage));
 }
 
-/** Eerste dag van het venster: afgeronde taken van vóór deze dag staan niet op het apparaat. */
-function windowStart(): string {
-  return addDays(localDateString(), -TASK_WINDOW_DAYS);
-}
-
-/** Hoort deze taak in de cache (open, of afgerond binnen het venster)? */
-function inWindow(task: Task): boolean {
-  return task.completedOn === null || task.completedOn >= windowStart();
-}
-
 function findTask(id: string): Task | undefined {
   return (
     tasks.value.find((t) => t.id === id) ??
@@ -179,7 +166,7 @@ function removeEverywhere(id: string): void {
  */
 function place(next: Task): void {
   if (tasks.value.some((t) => t.id === next.id)) {
-    if (inWindow(next)) {
+    if (inTaskWindow(next)) {
       tasks.value = tasks.value.map((t) => (t.id === next.id ? next : t));
     } else {
       removeEverywhere(next.id);
@@ -187,7 +174,7 @@ function place(next: Task): void {
     }
   } else {
     removeEverywhere(next.id);
-    if (inWindow(next)) tasks.value = [...tasks.value, next];
+    if (inTaskWindow(next)) tasks.value = [...tasks.value, next];
     else addToDay(next);
   }
   persist();
@@ -483,7 +470,7 @@ async function loadTasksForDay(
   const user = boundUser;
   if (!user || !isLocalDate(date))
     return { ok: false, error: TASK_DATE_INVALID };
-  if (date >= windowStart()) return { ok: true };
+  if (date >= taskWindowStart()) return { ok: true };
   if (
     !supabase ||
     (typeof navigator !== "undefined" && navigator.onLine === false)
