@@ -298,16 +298,19 @@ describe("discardEntry — een verhuizing uit een verwijderde takenlijst (LST-00
 
   it("zonder het veld (oudere wachtrij) vervalt elke delete die op de taak wacht", () => {
     const other = remove("D", "Y");
-    const oldest = entry({ type: "todo_list.delete", todoListId: "E" });
+    const waitsForNothing = entry({
+      type: "todo_list.delete",
+      todoListId: "E",
+    });
     expect(
       discardFirst(
         parked(move("B")),
         remove("A", "X"),
         remove("C", "X", "Y"),
         other,
-        oldest,
+        waitsForNothing,
       ),
-    ).toEqual([other]);
+    ).toEqual([other, waitsForNothing]);
     // Samenvoegen met een nieuwe verhuizing maakt de oorsprong niet bekend.
     const [merged] = compactOutbox([entry(move("B")), entry(move("C", "B"))]);
     expect(merged).not.toHaveProperty("fromTodoListId", "B");

@@ -216,8 +216,7 @@ function dropDiscarded(keys: ReadonlySet<string>): void {
   if (gone.length === 0) return;
   mutationCount += 1;
   todoLists.value = todoLists.value.filter((l) => !gone.includes(l));
-  // Ook een bestaande taak die erheen verhuisd was: de pull brengt hem terug.
-  for (const list of gone) tasks.removeTasksOfList(list.id);
+  for (const list of gone) tasks.dropTasksOfDiscardedList(list.id);
   persist();
 }
 registerPuller(pullFromServer, "tasks", dropDiscarded);

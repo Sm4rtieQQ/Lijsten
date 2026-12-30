@@ -657,7 +657,7 @@ function keepTasksOnServer(
     entry.type === "todo_list.delete" &&
     [...origins].some(([taskId, origin]) =>
       origin === undefined
-        ? (entry.waitForTaskIds?.includes(taskId) ?? true)
+        ? (entry.waitForTaskIds?.includes(taskId) ?? false)
         : origin === entry.todoListId,
     );
 

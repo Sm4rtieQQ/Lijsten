@@ -261,6 +261,25 @@ describe("discardParked — taken (LST-0070)", () => {
     expect(taskNames()).toEqual(["Tandarts bellen"]);
   });
 
+  it("een taak die naar de weggegooide lijst verhuisd was, blijft staan zolang een eerdere wijziging wacht", async () => {
+    T.updateTask(TASK, { name: "Kapper bellen" });
+    await park();
+    const created = D.createTodoList("Tuin");
+    if (!created.ok) throw new Error("niet aangemaakt");
+    for (let i = 0; i < 3; i++) await syncWithServer();
+    T.updateTask(TASK, { todoListId: created.id });
+    const list = parked.value.find((e) => e.type === "todo_list.create")!;
+
+    await discardParked(list.opId);
+
+    expect(D.todoLists.value.map((l) => l.title)).toEqual(["Klussen"]);
+    expect(T.tasks.value).toMatchObject([
+      { id: TASK, name: "Kapper bellen", todoListId: TODO },
+    ]);
+    await discardOnly();
+    expect(taskNames()).toEqual(["Tandarts bellen"]);
+  });
+
   it("een verwijderde takenlijst komt terug, met zijn taken", async () => {
     D.deleteTodoList(TODO);
     await park();
@@ -429,6 +448,36 @@ describe("discardParked — verloop (LST-0070)", () => {
     expect(writes).toEqual(["list_items"]);
     expect(L.lists.value.map((list) => list.title)).toEqual(["Boodschappen"]);
     expect(parked.value).toEqual([]);
+  });
+
+  it("wat tijdens een lopende sync alsnog gelukt is, neemt niets meer mee bij het weggooien", async () => {
+    L.createNewList("Klusmarkt");
+    const { id } = L.lists.value.find((l) => l.title === "Klusmarkt")!;
+    await park();
+    L.addItem(id, "Schroeven");
+    L.renameList(id, "Bouwmarkt");
+    const { opId } = parked.value[0]!;
+    let discarding: Promise<void> | undefined;
+    refuses = (request) => {
+      // Het lijstje is aangenomen en het item is onderweg; de nieuwe naam wacht.
+      if (request.op !== "select" && request.table === "list_items") {
+        discarding ??= discardParked(opId);
+      }
+      return false;
+    };
+    await syncWithServer();
+    await discarding;
+
+    expect(discarding).toBeDefined();
+    expect(L.lists.value.map((l) => l.title).sort()).toEqual([
+      "Boodschappen",
+      "Bouwmarkt",
+    ]);
+    // De nep-server voegt items niet in hun lijst: kijk in de tabel zelf.
+    const saved = [...server.tables.get("list_items")!.values()];
+    expect(saved).toMatchObject([{ list_id: id, text: "Schroeven" }]);
+    expect(parked.value).toEqual([]);
+    expect(loadQueue(USER)).toEqual([]);
   });
 
   it("weggooien tijdens een lopende sync: daarna volgt een nieuwe", async () => {

@@ -290,6 +290,12 @@ export async function flushOutbox(
   const succeeded = (entries: readonly OutboxEntry[]): void => {
     done.push(...entries);
     syncedCount += entries.length;
+    // Een geparkeerde operatie die alsnog lukt, gaat meteen uit de opslag:
+    // anders kan de gebruiker haar nog weggooien, met alles wat erachter wacht
+    // (LST-0070). Is de opslag gewist, dan blijft ze leeg.
+    if (entries.some(isParked) && backend.getItem(store.key(userId)) !== null) {
+      settle();
+    }
   };
 
   /**

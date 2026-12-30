@@ -469,6 +469,24 @@ function removeTasksOfList(todoListId: string): string[] {
 }
 
 /**
+ * De taken van een weggegooide nieuwe takenlijst (LST-0070) gaan lokaal weg.
+ * Staat er van een taak nog een eerdere wijziging in de wachtrij, dan krijgt
+ * hij die stand terug: de pull laat hem staan zoals hij lokaal is
+ * (`pinnedKeys`), dus weg zou weg blijven. Een andere taak die erheen verhuisd
+ * was, brengt de pull terug.
+ */
+function dropTasksOfDiscardedList(todoListId: string): void {
+  if (!boundUser) return;
+  const ids = new Set(removeTasksOfList(todoListId));
+  const queued = new Map<string, Task>();
+  for (const entry of loadTaskQueue(boundUser, browserStorage)) {
+    if (entry.type !== "task.create" && entry.type !== "task.update") continue;
+    if (ids.has(entry.task.id)) queued.set(entry.task.id, entry.task);
+  }
+  for (const task of queued.values()) place(task);
+}
+
+/**
  * Laadt de afgeronde taken van een dag buiten het venster (alleen online) in
  * `olderDays`. Een dag binnen het venster staat al op het apparaat.
  */
@@ -595,5 +613,6 @@ export function useTasks() {
     loadTasksForDay,
     taskIdsOfList,
     removeTasksOfList,
+    dropTasksOfDiscardedList,
   };
 }
