@@ -70,7 +70,11 @@ Not verified yet.
 
 ## Work in progress (remove before the push request)
 
-- **Not done:** `bug-fix-verifier`, branch review, PR text, push request.
+- **Not done:** `bug-fix-verifier` and the branch review (both started at ba10899 and stopped before
+  they reported), a full gate run after ba10899, PR text, push request.
+- **Merging with #121 (LST-0070):** its `succeeded()` calls `settle()` in the middle of a run and
+  ignores the result. Without a change here, a parked operation that succeeds then leaves the outbox
+  without reaching the copy. `sync.ts` merges without a conflict, so nothing warns about it.
 
 ## Notes / Follow-ups
 
