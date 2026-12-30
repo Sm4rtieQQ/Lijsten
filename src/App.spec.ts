@@ -368,9 +368,16 @@ describe("App — Wat is er nieuw na een update (§8.21)", () => {
     expect(open.value).toBe(true);
   });
 
-  it("opent nooit over inloggen, e-mailbevestiging of registratie", async () => {
+  it("opent nooit over inloggen of e-mailbevestiging, ook niet als er een klaarstaat", async () => {
+    // Het herstelscherm houdt de popup tegen; daarna eindigt de sessie.
+    const recovery = auth.recovery as Ref<boolean>;
+    recovery.value = true;
     mountApp();
+    user.value = { id: "a" };
     await vi.advanceTimersByTimeAsync(500);
+    user.value = null;
+    recovery.value = false;
+    await nextTick();
     expect(open.value).toBe(false);
     (auth.verificationEmail as Ref<string | null>).value = "piet@voorbeeld.nl";
     await nextTick();

@@ -67,7 +67,11 @@ function readBlocks(changelog: string): Map<string, string[] | null> {
       block = null;
       if (version) blocks.set(version, null);
     } else if (line.startsWith("### ")) {
-      block = version && BLOCK_HEADING.test(line) ? [] : null;
+      // Een tweede blok in dezelfde release vult het eerste aan: niets valt weg.
+      block =
+        version && BLOCK_HEADING.test(line)
+          ? (blocks.get(version) ?? [])
+          : null;
       if (version && block) blocks.set(version, block);
     } else if (block && line.trim()) {
       block.push(line);
@@ -81,6 +85,18 @@ function parseLine(raw: string): WhatsNewLine {
   const plain = raw.replaceAll("`", "");
   const match = /^\*\*(.+?)\*\*\s*(.*)$/.exec(plain);
   return { lead: match?.[1] ?? "", text: match?.[2] ?? plain };
+}
+
+/**
+ * De eerste regel van een blok die niet in de lijst past en dus niet in de
+ * popup zou komen: losse tekst, een ander lijstteken of een lijst in een lijst.
+ */
+function findStrayLine(block: string[]): string | undefined {
+  return block.find((line, index) =>
+    /^\s/.test(line)
+      ? index === 0 || /^\s+[-*+] /.test(line)
+      : !line.startsWith("- "),
+  );
 }
 
 /** De lijst van een blok; een regel mag over ingesprongen regels doorlopen. */
@@ -129,6 +145,10 @@ export function findWhatsNewProblem(
     return `Release ${version} heeft geen blok "### In het kort" in CHANGELOG.md.`;
   }
   if (block.length === 1 && block[0]?.trim() === "Geen") return null;
+  const stray = findStrayLine(block);
+  if (stray !== undefined) {
+    return `"In het kort" van ${version} heeft een regel die niet in de popup komt: "${stray.trim()}". Begin elke regel met "- " en laat een lange regel inspringen.`;
+  }
   const lines = parseLines(block);
   if (lines.length < MIN_LINES || lines.length > MAX_LINES) {
     return `"In het kort" van ${version} heeft ${lines.length} regels: schrijf er ${MIN_LINES} tot ${MAX_LINES}, of "Geen".`;

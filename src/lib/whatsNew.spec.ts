@@ -151,6 +151,22 @@ describe("findWhatsNewProblem — elke release kiest (AGENTS.md §10.2)", () => 
     ).toContain("Eerste woorden");
   });
 
+  it.each([
+    ["losse tekst", "Let op: log opnieuw in."],
+    ["een ander lijstteken", "* **Vierde.** Zin."],
+    ["een lijst in een lijst", "  - Onderdeel."],
+    ["`Geen` naast regels", "Geen"],
+  ])("meldt %s: die zou stil uit de popup wegvallen", (_name, stray) => {
+    expect(problem(`\n### In het kort\n\n${three}\n${stray}\n`)).toContain(
+      `niet in de popup komt: "${stray.trim()}"`,
+    );
+  });
+
+  it("telt een tweede blok in dezelfde release mee", () => {
+    const block = `\n### In het kort\n\n${three}\n`;
+    expect(problem(block + block)).toContain("6 regels");
+  });
+
   it("geldt pas na 1.6.0", () => {
     expect(findWhatsNewProblem(changelog, "1.6.0")).toBeNull();
     expect(findWhatsNewProblem(changelog, "1.5.1")).toBeNull();
