@@ -5,6 +5,7 @@ import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
 import { useTasks } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
+import { countOpenTasks } from "../lib/openTasks";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import type { TodoList } from "../types/app";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
@@ -33,14 +34,7 @@ const { tasks } = useTasks();
 const { setActiveTodoList } = useLists();
 
 /** Open taken per takenlijst; alle open taken staan op het apparaat (besluit 7). */
-const openCounts = computed(() => {
-  const counts = new Map<string, number>();
-  for (const task of tasks.value) {
-    if (task.completedAt !== null) continue;
-    counts.set(task.todoListId, (counts.get(task.todoListId) ?? 0) + 1);
-  }
-  return counts;
-});
+const openCounts = computed(() => countOpenTasks(tasks.value));
 const openTasksOf = (id: string): number => openCounts.value.get(id) ?? 0;
 
 // --- Nieuwe takenlijst (dialoog, zoals Nieuw lijstje) ---
