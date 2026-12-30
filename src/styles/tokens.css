@@ -84,6 +84,9 @@
   --text-3xl: 36px; /* h1 op mobiel, grote titel op mobiel */
   --text-4xl: 40px; /* h1 en titel op desktop */
 
+  /* Regelhoogte. */
+  --leading-row: 1.35; /* regel in een lijst waarvan de naam mag afbreken */
+
   /* Schaduwen: drie dieptes plus de focusring. */
   --shadow-*: initial;
   --shadow-sm: 0 4px 14px rgba(52, 46, 42, 0.12); /* formulier, indicator */

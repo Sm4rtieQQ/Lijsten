@@ -73,17 +73,17 @@ function discardLabel(change: ParkedChange): string {
         <li
           v-for="change in changes"
           :key="change.opId"
-          class="flex min-h-[54px] items-center justify-between gap-3 border-t border-row-line py-2 last:border-b"
+          class="flex min-h-13.5 items-center justify-between gap-3 border-t border-row-line py-2 last:border-b"
           data-testid="parked-change"
         >
-          <div class="grid min-w-0 gap-[2px]">
+          <div class="grid min-w-0 gap-0.5">
             <span
-              class="text-sm leading-[1.35] font-semibold [overflow-wrap:anywhere]"
+              class="text-sm leading-row font-semibold wrap-anywhere"
               data-testid="parked-name"
               >{{ change.name }}</span
             >
             <span
-              class="text-xs leading-[1.35] [overflow-wrap:anywhere] text-muted"
+              class="text-xs leading-row wrap-anywhere text-muted"
               data-testid="parked-detail"
               >{{ change.detail }}</span
             >
@@ -106,7 +106,7 @@ function discardLabel(change: ParkedChange): string {
           </UiButton>
         </li>
       </ul>
-      <div class="mt-[26px] flex justify-end">
+      <div class="mt-6.5 flex justify-end">
         <UiButton variant="outline" @click="syncNow()">
           Probeer opnieuw
         </UiButton>
