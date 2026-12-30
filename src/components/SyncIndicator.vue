@@ -66,19 +66,32 @@ function onTap(): void {
 /**
  * Na het sluiten hoort de focus weer op de pill. De browser doet dat zelf,
  * behalve als de pill dan net synchroniseert (`disabled`): dan zodra hij klaar
- * is, tenzij de gebruiker intussen ergens anders is. Elke pill luistert: is de
- * pagina achter het venster verdwenen, dan krijgt de pill van de zichtbare
- * pagina de focus (een verborgen pill kan hem niet krijgen).
+ * is, tenzij de gebruiker intussen ergens anders is. Begint er daarna nog een
+ * sync, dan raakt de pill de focus weer kwijt en krijgt hij hem opnieuw terug.
+ * Elke pill luistert: is de pagina achter het venster verdwenen, dan krijgt de
+ * pill van de zichtbare pagina de focus (een verborgen pill kan hem niet
+ * krijgen).
  */
 const pillEl = ref<HTMLButtonElement | null>(null);
 let returnFocus = false;
+/** De pill heeft de focus door het sluiten van het venster. */
+let returned = false;
+// Vóór de DOM-update: daarna is de knop `disabled` en de focus al weg.
+watch(isSyncing, (busy) => {
+  if (!busy || !returned) return;
+  returned = false;
+  returnFocus = document.activeElement === pillEl.value;
+});
 watch(
   [showParked, isSyncing],
   ([open], [wasOpen]) => {
     if (wasOpen && !open) returnFocus = true;
     if (!returnFocus || open || isSyncing.value) return;
     returnFocus = false;
-    if (document.activeElement === document.body) pillEl.value?.focus();
+    if (document.activeElement === document.body) {
+      pillEl.value?.focus({ preventScroll: true });
+    }
+    returned = document.activeElement === pillEl.value;
   },
   { flush: "post" },
 );

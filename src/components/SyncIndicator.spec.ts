@@ -356,6 +356,32 @@ describe("SyncIndicator met een geparkeerde wijziging (LST-0070)", () => {
     wrapper.unmount();
   });
 
+  it("begint er na het sluiten nog een sync, dan komt de focus daarna weer terug", async () => {
+    const wrapper = await mountParked();
+    const pill = wrapper.get("button");
+    /** Eén sync; de browser haalt de focus van een knop die `disabled` wordt. */
+    const sync = async (): Promise<void> => {
+      holder.refs!.status.value = "syncing";
+      await flushPromises();
+      pill.element.blur();
+      holder.refs!.status.value = "synced";
+      await flushPromises();
+    };
+    await pill.trigger("click");
+    holder.refs!.parked.value = [];
+    showParked.value = false;
+    await flushPromises();
+    expect(document.activeElement).toBe(pill.element);
+    await sync();
+    expect(document.activeElement).toBe(pill.element);
+
+    // Ging de gebruiker zelf weg, dan pakt de pill de focus niet terug.
+    pill.element.blur();
+    await sync();
+    expect(document.activeElement).toBe(document.body);
+    wrapper.unmount();
+  });
+
   it("verdwijnt de pagina achter het venster, dan krijgt een andere pill de focus", async () => {
     const opened = await mountParked();
     const other = mount(SyncIndicator, { attachTo: document.body });
