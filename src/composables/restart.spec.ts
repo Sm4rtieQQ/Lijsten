@@ -368,13 +368,13 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
     }
   }
 
-  /** Verstuurt wat kan; de server weigert daarvan het deel `refused`. */
-  function flush(queue: OutboxEntry[], refused = 0.3): OutboxEntry[] {
+  /** Verstuurt wat kan; de server weigert daarvan ongeveer een derde. */
+  function flush(queue: OutboxEntry[]): OutboxEntry[] {
     const blocked = new Set<string>();
     return compactOutbox(queue).flatMap((entry) => {
       const parked = isParked(entry);
       const ready = !parked && readyEntries([entry], blocked).length > 0;
-      if (ready && !chance(refused)) return [];
+      if (ready && !chance(0.3)) return [];
       for (const key of blockKeys(entry)) blocked.add(key);
       return ready
         ? [
@@ -527,7 +527,7 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
           // Een pull die niet past, is er na een herstart nooit (geen wachtrij).
           fullFor = null;
           await sync();
-        } else if (chance(0.08)) {
+        } else if (chance(0.1)) {
           await send();
         } else {
           if (chance(0.15)) fullFor = fullFor ? null : COPIES;
