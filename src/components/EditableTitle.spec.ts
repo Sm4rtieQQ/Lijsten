@@ -77,5 +77,24 @@ describe("EditableTitle — titel als invoerveld (LST-0065)", () => {
       expect(w.find('[role="alert"]').exists()).toBe(false);
       expect(input.element.value).toBe("Markt");
     });
+
+    it("typen en weer weghalen: bij blur probeert het veld het opnieuw", async () => {
+      const { w, input, save } = await failOnce();
+      for (const text of ["Markten", "Markt"]) {
+        input.element.value = text;
+        await input.trigger("input");
+      }
+      expect(w.find('[role="alert"]').exists()).toBe(false);
+
+      // De browser vuurt geen `change`: de tekst is weer die van daarvoor.
+      await input.trigger("blur");
+
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(save).toHaveBeenLastCalledWith("Markt");
+
+      // Bewaard: een volgende blur stuurt niets meer.
+      await input.trigger("blur");
+      expect(save).toHaveBeenCalledTimes(2);
+    });
   });
 });

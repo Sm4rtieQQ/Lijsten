@@ -162,6 +162,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
     L.toggleItem(itemId);
     L.renameItem(itemId, "havermelk");
     L.renameItem(itemId, "  ");
+    L.renameItem(itemId, "havermelk"); // ongewijzigd: geen operatie
     expect(L.lists.value[0]?.items[0]).toMatchObject({
       text: "havermelk",
       done: true,

@@ -104,7 +104,7 @@ Lijsten/
 │   │   ├── AuthCard.vue          # Gedeelde kaart van de auth-schermen
 │   │   ├── PasswordInput.vue     # Wachtwoordveld met oog-toggle
 │   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, prullenbak)
-│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented
+│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented, UiBanner
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
 │   │   ├── LoginView.vue         # Inloggen + knop Registreren
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
@@ -292,7 +292,7 @@ De **sync-interface** (`SyncIndicator.vue`) staat **rechts in de kop van de pagi
 - Details mogen naar `console.warn` **achter `import.meta.env.DEV`**, nooit naar de UI en nooit als `console.log` in productiecode.
 - Hetzelfde principe geldt voor auth: de fout "email not confirmed" wordt vertaald naar `Je e-mailadres is nog niet bevestigd. Vraag een nieuwe verificatielink aan of klik op de link in je mail.`, en een rate limit naar een vriendelijke NL-tekst zonder technische termen.
 - **Volle opslag (LST-0071):** een schrijfactie die `localStorage` weigert omdat hij vol is, wordt in `src/lib/storage.ts` één fout: `StorageFullError`. Alleen die fout wordt opgevangen (`storageWasFull`); elke andere fout komt ongewijzigd naar buiten. De tekst is altijd `Opslag op dit apparaat is vol. Je wijziging is niet bewaard.` (`STORAGE_FULL`), op één van twee plekken, voor één wijziging nooit op allebei:
-  - **Getypt in een veld** (toevoegen, hernoemen, taakdetails): de rode regel onder dat veld (`role="alert"`, `aria-invalid`). De getypte tekst blijft staan; de regel verdwijnt zodra je verder typt. Sluit de pagina of de bewerking van een hernoemveld terwijl de regel er staat, dan neemt de rode balk het over. Annuleren (Esc, een dialoog sluiten) meldt niets.
+  - **Getypt in een veld** (toevoegen, hernoemen, taakdetails): de rode regel onder dat veld (`role="alert"`, `aria-invalid`). De taakdetails bewaren alle velden in één keer: daar staat één regel voor de hele dialoog, zonder `aria-invalid` op een veld. De getypte tekst blijft staan; de regel verdwijnt zodra je verder typt. Een geweigerde titel probeert het veld bij Enter of blur opnieuw, ook als de tekst weer dezelfde is (de browser vuurt dan geen `change`). Sluit de pagina of de bewerking van een hernoemveld terwijl de regel er staat, dan neemt de rode balk het over. Annuleren (Esc, een dialoog sluiten) meldt niets.
   - **Zonder veld** (afvinken, verwijderen, slepen): 5 seconden de rode balk (`UiBanner`, `useStorageNotice`). `App.vue` vangt de fout met `onErrorCaptured`; een listener buiten Vue (`useDragMove`) en een dialoog die dicht moet, vangen hem zelf. De verwijderdialoog sluit alleen bij deze fout.
   - **Alleen de wachtrij telt:** is de operatie bewaard maar past de lokale kopie of de laatst bezochte pagina niet meer, dan volgt geen melding: de wijziging staat op het scherm en wordt verstuurd.
 

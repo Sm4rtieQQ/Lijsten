@@ -182,7 +182,7 @@ function startEdit(item: ListItem): void {
 
 function commitEdit(itemId: string): void {
   if (editingItemId.value !== itemId) return;
-  editingItemId.value = null;
+  cancelEdit();
   // Leeg gemaakt: de oude tekst blijft staan. Verwijderen doet alleen de
   // prullenbak (twee-staps knop, §8.6).
   const text = editingText.value.trim();

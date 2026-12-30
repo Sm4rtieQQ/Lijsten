@@ -25,12 +25,14 @@ const props = defineProps<{
 
 const draft = ref("");
 const error = ref<string | null>(null);
+/** Er staat een naam die de volle opslag weigerde, ook als de rode lijn al weg is. */
+let unsaved = false;
 watch(
   () => props.title,
   (title) => {
-    // Met de rode lijn erbij staat er een naam die nog niet bewaard is: een
-    // wijziging van buiten (sync) haalt die niet weg.
-    if (!error.value) draft.value = title;
+    // Een geweigerde naam is nog niet bewaard: een wijziging van buiten (sync)
+    // haalt die niet weg.
+    if (!unsaved) draft.value = title;
   },
   { immediate: true },
 );
@@ -47,17 +49,25 @@ function onChange(): void {
   const full = storageWasFull(() => {
     saved = props.save(draft.value);
   });
+  unsaved = full;
   error.value = full ? STORAGE_FULL : null;
   if (!full && !saved) draft.value = props.title;
 }
 
-/** Zonder nieuwe letters vuurt `change` niet opnieuw: Enter probeert het nog eens. */
+/**
+ * De browser vuurt geen `change` als de tekst weer die van de vorige `change` is.
+ * Enter probeert een geweigerde naam daarom zelf nog eens, en blur ook zodra de
+ * rode lijn door verder typen weg is.
+ */
 function onEnter(): void {
-  if (error.value) onChange();
+  if (unsaved) onChange();
+}
+function onBlur(): void {
+  if (unsaved && !error.value) onChange();
 }
 
 onBeforeUnmount(() => {
-  if (error.value) showStorageFull();
+  if (unsaved) showStorageFull();
 });
 </script>
 
@@ -77,6 +87,7 @@ onBeforeUnmount(() => {
         :aria-invalid="error ? 'true' : undefined"
         @change="onChange"
         @keydown.enter="onEnter"
+        @blur="onBlur"
       />
       <UiAccentLine grow class="absolute bottom-0 left-0" />
     </div>

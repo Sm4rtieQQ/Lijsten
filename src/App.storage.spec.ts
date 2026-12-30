@@ -370,6 +370,42 @@ describe("App: volle opslag (LST-0071)", () => {
       expect(lines()).toEqual([]);
     });
 
+    it("een item: lukt het opnieuw zonder te typen, dan volgt geen balk meer", async () => {
+      await openList();
+      const [first] = items();
+      const edit = `Pas item aan: ${first}`;
+      await button("Item aanpassen").trigger("click");
+      fullFor = QUEUES;
+      await field(edit).setValue("Havermelk");
+      await field(edit).trigger("blur");
+      expectOnlyLine();
+
+      fullFor = null;
+      await field(edit).trigger("blur");
+      expect(items()[0]).toBe("Havermelk");
+      await wrapper
+        .findAll('button[aria-label="Item aanpassen"]')[1]!
+        .trigger("click");
+
+      expect(banner().exists()).toBe(false);
+      expect(lines()).toEqual([]);
+    });
+
+    it("een item openen en ongewijzigd verlaten: geen melding", async () => {
+      await openList();
+      const [first] = items();
+      await button("Item aanpassen").trigger("click");
+      fullFor = QUEUES;
+
+      await field(`Pas item aan: ${first}`).trigger("blur");
+
+      expect(lines()).toEqual([]);
+      expect(banner().exists()).toBe(false);
+      expect(
+        wrapper.find(`[aria-label="Pas item aan: ${first}"]`).exists(),
+      ).toBe(false);
+    });
+
     it.each([
       ["lijstje", "Naam van het lijstje", openList],
       ["takenlijst", "Naam van de takenlijst", openTodoList],

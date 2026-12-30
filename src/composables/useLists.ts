@@ -312,7 +312,12 @@ function toggleItem(itemId: string): void {
 
 function renameItem(itemId: string, text: string): void {
   const clean = text.trim();
-  if (!clean) return;
+  // Ongewijzigd: niets te bewaren en dus ook niets te melden (zoals `renameList`).
+  if (
+    !clean ||
+    clean === findOwner(itemId)?.items.find((i) => i.id === itemId)?.text
+  )
+    return;
   updateItem(itemId, (item) => ({ ...item, text: clean }));
 }
 
