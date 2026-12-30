@@ -14,6 +14,7 @@ const holder = vi.hoisted(() => ({
     status: { value: SyncStatus };
     lastSyncedAt: { value: string | null };
     queueLength: { value: number };
+    parked: { value: unknown[] };
   },
 }));
 
@@ -22,12 +23,25 @@ vi.mock("../composables/useSync", async () => {
   const status = ref<SyncStatus>("synced");
   const lastSyncedAt = ref<string | null>(null);
   const queueLength = ref<number>(0);
-  holder.refs = { status, lastSyncedAt, queueLength };
+  const parked = ref<unknown[]>([]);
+  holder.refs = { status, lastSyncedAt, queueLength, parked };
   return {
-    useSync: () => ({ status, lastSyncedAt, queueLength, syncNow }),
+    useSync: () => ({ status, lastSyncedAt, queueLength, parked, syncNow }),
+  };
+});
+// Het venster zelf staat in ParkedChangesDialog.spec.ts.
+vi.mock("./ParkedChangesDialog.vue", async () => {
+  const { defineComponent, h } = await import("vue");
+  return {
+    default: defineComponent({
+      name: "ParkedChangesDialog",
+      emits: ["close"],
+      setup: () => () => h("dialog"),
+    }),
   };
 });
 
+import ParkedChangesDialog from "./ParkedChangesDialog.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
 
@@ -37,6 +51,7 @@ async function mountPill(
   holder.refs!.status.value = status;
   holder.refs!.lastSyncedAt.value = null;
   holder.refs!.queueLength.value = 0;
+  holder.refs!.parked.value = [];
   syncNow.mockClear();
   const wrapper = mount(SyncIndicator);
   await flushPromises();
@@ -293,4 +308,61 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
       }
     },
   );
+});
+
+describe("SyncIndicator met een geparkeerde wijziging (LST-0070)", () => {
+  async function mountParked(): Promise<ReturnType<typeof mount>> {
+    await mountPill("error").then((pill) => pill.unmount());
+    holder.refs!.parked.value = [{}];
+    const wrapper = mount(SyncIndicator, { attachTo: document.body });
+    await flushPromises();
+    return wrapper;
+  }
+
+  it("een tik opent het venster en synchroniseert niet", async () => {
+    const wrapper = await mountParked();
+    const pill = wrapper.get("button");
+    expect(pill.text()).toBe("Fout bij synchroniseren");
+    expect(pill.attributes("aria-haspopup")).toBe("dialog");
+    expect(pill.attributes("aria-label")).toBe(
+      "Fout bij synchroniseren. Bekijk niet verstuurde wijzigingen. " +
+        "Laatste synchronisatie: nog niet gesynchroniseerd.",
+    );
+    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
+
+    await pill.trigger("click");
+
+    expect(syncNow).not.toHaveBeenCalled();
+    const dialog = wrapper.findComponent(ParkedChangesDialog);
+    expect(dialog.exists()).toBe(true);
+    // Niet in de `aria-live`-zone van de pill.
+    expect((dialog.element as Element).closest("[aria-live]")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("zonder geparkeerde wijziging (geen verbinding) probeert een tik het meteen opnieuw", async () => {
+    const wrapper = await mountPill("error");
+    const pill = wrapper.get("button");
+    expect(pill.attributes("aria-haspopup")).toBeUndefined();
+    await pill.trigger("click");
+    expect(syncNow).toHaveBeenCalledTimes(1);
+    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
+  });
+
+  it("na het sluiten komt de focus terug op de pill, ook als die eerst nog synchroniseert", async () => {
+    const wrapper = await mountParked();
+    const pill = wrapper.get("button");
+    await pill.trigger("click");
+    holder.refs!.parked.value = [];
+    holder.refs!.status.value = "syncing";
+    wrapper.findComponent(ParkedChangesDialog).vm.$emit("close");
+    await flushPromises();
+    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+
+    holder.refs!.status.value = "synced";
+    await flushPromises();
+    expect(document.activeElement).toBe(pill.element);
+    wrapper.unmount();
+  });
 });

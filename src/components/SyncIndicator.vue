@@ -3,9 +3,10 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useSync, type SyncStatus } from "../composables/useSync";
 import { formatDateTime, formatTime } from "../lib/taskFormat";
+import ParkedChangesDialog from "./ParkedChangesDialog.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
 
-const { status, lastSyncedAt, queueLength, syncNow } = useSync();
+const { status, lastSyncedAt, queueLength, parked, syncNow } = useSync();
 
 const isSyncing = computed(() => status.value === "syncing");
 
@@ -46,8 +47,41 @@ const labels: Record<SyncStatus, string> = {
 };
 
 const statusLabel = computed(() => labels[status.value]);
-const actionLabel = computed(() =>
-  status.value === "error" ? "Probeer opnieuw" : "Synchroniseer nu",
+const hasParked = computed(() => parked.value.length > 0);
+const actionLabel = computed(() => {
+  if (hasParked.value) return "Bekijk niet verstuurde wijzigingen";
+  return status.value === "error" ? "Probeer opnieuw" : "Synchroniseer nu";
+});
+
+/**
+ * Een tik synchroniseert meteen, behalve zolang er iets geparkeerd is: dan
+ * opent hij het venster met die wijzigingen (LST-0070).
+ */
+const showParked = ref(false);
+function onTap(): void {
+  if (hasParked.value) showParked.value = true;
+  else void syncNow();
+}
+
+/**
+ * Na het sluiten hoort de focus weer op de pill. De browser doet dat zelf,
+ * behalve als de pill dan net synchroniseert (`disabled`): dan zodra hij klaar
+ * is, tenzij de gebruiker intussen ergens anders is.
+ */
+const pillEl = ref<HTMLButtonElement | null>(null);
+let returnFocus = false;
+function onParkedClose(): void {
+  showParked.value = false;
+  returnFocus = true;
+}
+watch(
+  [showParked, isSyncing],
+  () => {
+    if (!returnFocus || showParked.value || isSyncing.value) return;
+    returnFocus = false;
+    if (document.activeElement === document.body) pillEl.value?.focus();
+  },
+  { flush: "post" },
 );
 
 /**
@@ -153,12 +187,14 @@ const ariaLabel = computed(
     aria-live="polite"
   >
     <button
+      ref="pillEl"
       :class="pill"
       type="button"
       :disabled="isSyncing"
       :title="tooltip"
       :aria-label="ariaLabel"
-      @click="syncNow()"
+      :aria-haspopup="hasParked ? 'dialog' : undefined"
+      @click="onTap"
     >
       <!-- Bezig: alleen een spinner. -->
       <UiSpinner v-if="isSyncing" />
@@ -173,5 +209,9 @@ const ariaLabel = computed(
         }}</span>
       </template>
     </button>
+    <!-- Buiten de `aria-live`-zone: anders leest een schermlezer elke regel voor. -->
+    <Teleport to="body">
+      <ParkedChangesDialog v-if="showParked" @close="onParkedClose" />
+    </Teleport>
   </div>
 </template>
