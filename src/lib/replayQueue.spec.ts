@@ -329,6 +329,28 @@ describe("replayTasks", () => {
     );
   });
 
+  it("een gewone wachtende volgorde geldt ook voor een taak met een klok die voorloopt", () => {
+    expectReplay(
+      tasksIn,
+      [task("a", { updatedAt: LATE }), task("b", { position: 1 })],
+      queue({ type: "task.reorder", todoListId: "T1", taskIds: ["b", "a"] }),
+      [task("a", { position: 1, updatedAt: LATE }), task("b", { position: 0 })],
+    );
+  });
+
+  it("een volgorde die achter een geparkeerde lijst wacht, laat een nieuwere plek staan", () => {
+    const moved = task("a", { position: 7, updatedAt: LATE });
+    expectReplay(
+      tasksIn,
+      [moved],
+      [
+        parked({ type: "todo_list.update", todoList: todoList("T1") }),
+        ...queue({ type: "task.reorder", todoListId: "T1", taskIds: ["a"] }),
+      ],
+      [moved],
+    );
+  });
+
   // Van A naar B, en dan een van de twee weg; in beide volgordes van de kopie.
   const inA = task("t", { todoListId: "A" });
   const inB = task("t", { todoListId: "B" });

@@ -7,7 +7,8 @@ import {
   type Task,
   type TodoList,
 } from "../types/app";
-import type { OutboxEntry } from "../types/sync";
+import { isParked, type OutboxEntry } from "../types/sync";
+import { blockKeys, readyEntries } from "./outbox";
 
 /**
  * De wachtende operaties over de lokale kopie, bij het starten (LST-0089,
@@ -73,6 +74,14 @@ function deletedIds(
   idOf: (entry: OutboxEntry) => string | null,
 ): Set<string> {
   return new Set(queue.map(idOf).filter(isText));
+}
+
+/** De operaties die geparkeerd zijn of erachter wachten: latere kunnen ze inhalen. */
+function heldEntries(queue: readonly OutboxEntry[]): Set<OutboxEntry> {
+  const blocked = new Set(queue.filter(isParked).flatMap(blockKeys));
+  const waiting = queue.filter((entry) => !isParked(entry));
+  const ready = new Set(readyEntries(waiting, blocked));
+  return new Set(queue.filter((entry) => !ready.has(entry)));
 }
 
 const without = <T extends { id: string }>(
@@ -231,6 +240,7 @@ export function replayTasks(
   const deletedLists = deletedIds(operations, (entry) =>
     entry.type === "todo_list.delete" ? entry.todoListId : null,
   );
+  const held = heldEntries(operations);
   let tasks = without(cached, deleted);
 
   for (const entry of operations) {
@@ -247,14 +257,16 @@ export function replayTasks(
         break;
       }
       case "task.reorder": {
-        // Na een geparkeerde reorder kan een taak nog een nieuwe plek krijgen
-        // (andere dag of lijst) die al verstuurd is; die stand is nieuwer.
-        // Een reorder zet `updatedAt` niet, een wijziging van de taak wel.
+        // Blijft een reorder hangen, dan kan een latere wijziging van een taak
+        // (andere dag of lijst) al verstuurd zijn; die plek is nieuwer. Een
+        // reorder zet `updatedAt` niet, een wijziging van de taak wel. Alleen
+        // dan: `updatedAt` kan van een apparaat zijn waarvan de klok voorloopt.
         const position = new Map(entry.taskIds.map((id, index) => [id, index]));
         tasks = tasks.map((task) =>
           position.has(task.id) &&
           task.todoListId === entry.todoListId &&
-          Date.parse(task.updatedAt) <= Date.parse(entry.createdAt)
+          (!held.has(entry) ||
+            Date.parse(task.updatedAt) <= Date.parse(entry.createdAt))
             ? { ...task, position: position.get(task.id)! }
             : task,
         );

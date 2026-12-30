@@ -11,9 +11,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   `Opslag op dit apparaat is vol. Je wijziging is niet bewaard.` Bij iets wat je typt staat de
   melding onder het veld en blijft je tekst staan; bij afvinken, verwijderen of slepen staat ze
   5 seconden boven in beeld. Eerder gebeurde er niets.
-- Wijzigingen die nog verstuurd moeten worden, staan er na het opnieuw openen van de app altijd
-  nog. Met een bijna volle opslag kon je de oude stand zien, en ging een wijziging verloren zodra
-  je hetzelfde item of dezelfde taak nog eens aanpaste.
+- Heropen je de app terwijl je opslag bijna vol is, dan staan de wijzigingen die nog verstuurd
+  moeten worden er nog. Eerder kon je de oude stand zien, en ging een wijziging verloren zodra je
+  hetzelfde item of dezelfde taak nog eens aanpaste.
 - `Takenlijsten ophalen…` blijft bij een volle opslag niet meer staan als je nog geen takenlijsten
   hebt: je ziet `Nog geen takenlijsten` met de knop om er een te maken.
 
