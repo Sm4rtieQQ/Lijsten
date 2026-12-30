@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30
 **Issue:** LST-0078 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -45,8 +45,43 @@ Only documented select forms are used:
 
 ## Verification
 
+**Verified:** 2026-12-30 by bug-fix-verifier
+**Reviewed against commit:** 7dc5b1c
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/lib/sync.paging.spec.ts`, run with `npx vitest run src/lib/sync.paging.spec.ts`. Result: **PASS**.
+
+```text
+ Test Files  1 passed (1)
+      Tests  17 passed (17)
+```
+
+- With `src/lib/sync.ts` from `origin/development` (in a copy outside the worktree): 16 failed, 1 passed. The one that passes guards the single request under the limit.
+- Also in that copy, on HEAD: full `vitest run` 1052 passed, `vue-tsc -b` clean, `npm run verify:data` 133 checks passed, `eslint src scripts` clean, `format:check` clean.
+- The real supabase-js client against a stubbed `fetch` builds the intended requests (`items.order`, `last_item.order`, `last_item.limit`, `order=id.asc`, `id=gt.…`, `Prefer: count=exact`) and reads the total from `Content-Range`, also on a 206. Whether PostgREST answers them as the fake server does is not covered (see Notes).
+
+### Regression scan
+
+| File                               | Change | Note                                                                                                                                                              |
+| ---------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/sync.ts` (`selectAll`)    | OK     | Each page has its own timeout; a later error or a page without progress throws, and the callers return an error without data.                                     |
+| `src/lib/sync.ts` (pull functions) | OK     | Owner and window filters unchanged; the display order now made on the device matches the old server order; a missing table is still recognised on the first page. |
+| `src/lib/testing/fakeSupabase.ts`  | OK     | Adds ordering, embeds, a row limit and a count; without `maxRows` there is no limit, and the existing specs pass.                                                 |
+| `scripts/verify-data-layer.ts`     | OK     | The order check now asserts the resulting list order and the request order; not weakened.                                                                         |
+| `src/lib/sync.paging.spec.ts`      | OK     | New spec.                                                                                                                                                         |
+| `AGENTS.md`, `CHANGELOG.md`        | OK     | Describe the fix.                                                                                                                                                 |
+
+### Required fixes before PR
+
+None. The one normal sync against the real server, listed under Notes, is still to be done before the release.
+
 ## Notes / Follow-ups
 
 - **Before the release:** one normal sync against the real server with this build, checking that lists with their items, task lists and tasks all arrive. The specs use a fake server; the live project was not queried.
 - A row added between two pages with an `id` before the cursor arrives with the next sync.
 - This project's row limit is not known, so it is not known whether any account was affected.
+- **Not fixed here, already there before this branch:** when something changes locally during a pull, the pull discards its answer and returns `null` (`useLists.ts`, `useTasks.ts`, `useTodoLists.ts`). `doSync` in `useSync.ts` reads that as success and records a new sync time, although nothing came in. The next full sync repairs it. Paging makes the window longer for accounts above the limit. Reported to the commander for a separate issue.
+- A later page that is empty with a count of 0 is read as "the rest was deleted meanwhile". A session that ends between two pages without the app noticing could look the same.
