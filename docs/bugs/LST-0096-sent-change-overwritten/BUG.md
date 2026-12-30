@@ -70,15 +70,7 @@ Not verified yet.
 
 ## Work in progress (remove before the push request)
 
-- **Open: seed 1147, step 34 of the random test** (found with 3000 seeds; the 150 seeds in the spec
-  pass). A task made offline shows position 1 after the restart instead of 0. Cause not known yet.
-  To repeat: set the loop in `restart.spec.ts` to `seed = 1147; seed <= 1147`.
-- **Two deliberate breakages are not caught by a spec yet:** (1) `settle` counts a sent operation
-  that was already taken out of the outbox as leaving (`leaving = done`); (2) the call after merging
-  passes the whole outbox as `before`. Caught: no call after sending, no call after merging, always
-  writing, no fallback, making a copy where none exists.
-- **Not done:** AGENTS.md 7.3, 7.5 and the file list, CHANGELOG, all gates, `bug-fix-verifier`,
-  branch review, PR text, push request.
+- **Not done:** all gates, `bug-fix-verifier`, branch review, PR text, push request.
 
 ## Notes / Follow-ups
 
@@ -90,3 +82,11 @@ Not verified yet.
 - **A dropped `list.reorder` (LST-0097)** can leave the old order of the lists until the next pull.
   `deleteList` leaves no other stale copy: its `list.delete` stays in the outbox. Adding an operation
   never removes one.
+- **An older order of tasks can win over a later move (older than this branch, not fixed).** Merging
+  puts a later move of a new task into its create, which comes before an order made in between. The
+  server then ends at the place from the order, not at the last place the person chose. LST-0089
+  notes the same. With 3000 seeds the random test finds it once (seed 1147): the place in the copy
+  is then the one on the server, and differs from the screen. The 150 seeds in the spec do not hit it.
+- **Deliberate breakages, each caught by a spec:** no call after sending, no call after merging,
+  always writing, no fallback, making a copy where none exists, counting a sent operation that was
+  already taken out of the outbox, and writing waiting operations after merging.

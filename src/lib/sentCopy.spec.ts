@@ -239,6 +239,34 @@ describe("alleen wat echt verstuurd is, komt in de kopie", () => {
 
     expect(loadLists(USER, mem.backend)).toEqual([list(L1, "Winkel", [old])]);
   });
+
+  it("ook niet als alleen het verstuurde past", async () => {
+    const old = item(11, "oud");
+    const mem = setup(
+      {
+        lists: [
+          { type: "item.update", item: item(11, "weggegooid") },
+          { type: "list.update", listId: L1, title: "Winkel" },
+        ],
+      },
+      { lists: [list(L1, "Boodschappen", [old])] },
+    );
+    const client = serverWith(() => {
+      const [, ...rest] = loadQueue(USER, mem.backend);
+      const waiting = item(12, "wacht ".repeat(200), 1);
+      saveQueue(
+        USER,
+        [...rest, createOutboxEntry({ type: "item.create", item: waiting })],
+        mem.backend,
+      );
+      mem.fill();
+    });
+
+    await flushOutbox(USER, client, mem.backend);
+
+    expect(loadQueue(USER, mem.backend)).toHaveLength(1);
+    expect(loadLists(USER, mem.backend)).toEqual([list(L1, "Winkel", [old])]);
+  });
 });
 
 describe("geen kopie, dan ook geen maken", () => {
@@ -393,6 +421,31 @@ describe("geen teken meer vrij", () => {
     expect(loadTaskQueue(USER, mem.backend)).toHaveLength(2);
     expect(loadTasks(USER, mem.backend)).toEqual([task(21, "verstuurd")]);
     expect(loadTodoLists(USER, mem.backend)).toEqual([todoList(L1, "Huis")]);
+  });
+
+  it("wat door samenvoegen vrijkomt, blijft vrij voor een geweigerde wijziging", async () => {
+    // Bij elke lengte: ook als de wachtende tekst de vrije plek net zou vullen.
+    for (let size = 0; size <= 1200; size += 50) {
+      const mem = setup(
+        {
+          lists: [
+            { type: "item.create", item: item(12, "Kaas", 1) },
+            { type: "item.delete", itemId: uuid(12), listId: L1 },
+            { type: "item.update", item: item(11, "x".repeat(size)) },
+          ],
+        },
+        { lists: [list(L1, "Een", [item(11, "oud"), item(12, "Kaas", 1)])] },
+      );
+      mem.fill();
+      const client = serverWith(() => ({ code: "42501", message: "denied" }));
+
+      const result = await flushOutbox(USER, client, mem.backend);
+
+      expect(result.ok, `lengte ${size}`).toBe(false);
+      expect(loadLists(USER, mem.backend)).toEqual([
+        list(L1, "Een", [item(11, "oud")]),
+      ]);
+    }
   });
 
   it("past de kopie echt niet, dan blijft de oude heel en gaat het versturen door", async () => {
