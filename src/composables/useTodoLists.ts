@@ -209,8 +209,10 @@ async function pullFromServer(): Promise<string | null> {
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
   const merged = mergeTodoLists(result.data, todoLists.value, pinned);
   todoLists.value = merged;
-  saveTodoLists(user, merged, browserStorage);
+  // Vóór het opslaan: dat gooit bij een volle opslag, en de lijsten zijn dan
+  // wel binnen (LST-0090).
   todoListsKnown.value = true;
+  saveTodoLists(user, merged, browserStorage);
   return null;
 }
 registerPuller(pullFromServer, "tasks");

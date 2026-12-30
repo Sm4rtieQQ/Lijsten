@@ -40,6 +40,7 @@ import {
   saveTaskQueue,
   saveTasks,
   saveTodoLists,
+  StorageFullError,
 } from "../lib/storage";
 import {
   TODO_LIST_TITLE_REQUIRED,
@@ -333,6 +334,27 @@ describe("useTodoLists — pull", () => {
       missingTable: false,
     });
     await expect(todoListPull()()).resolves.toBe("Synchronisatie mislukt.");
+  });
+
+  it("volle opslag: ook als de kopie niet past zijn de takenlijsten bekend (LST-0090)", async () => {
+    localStorage.clear();
+    bind(USER);
+    expect(L.todoListsKnown.value).toBe(false);
+    mocks.pullTodoListsFromServer.mockResolvedValue({
+      data: [],
+      error: null,
+      missingTable: false,
+    });
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("vol", "QuotaExceededError");
+      });
+
+    await expect(todoListPull()()).rejects.toThrow(StorageFullError);
+    full.mockRestore();
+
+    expect(L.todoListsKnown.value).toBe(true);
   });
 
   it("een geparkeerde taak bevriest de takenlijsten niet meer (gedeelde wachtrij, LST-0059)", async () => {

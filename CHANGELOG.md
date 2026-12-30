@@ -11,6 +11,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   `Opslag op dit apparaat is vol. Je wijziging is niet bewaard.` Bij iets wat je typt staat de
   melding onder het veld en blijft je tekst staan; bij afvinken, verwijderen of slepen staat ze
   5 seconden boven in beeld. Eerder gebeurde er niets.
+- `Takenlijsten ophalen…` blijft bij een volle opslag niet meer staan als je nog geen takenlijsten
+  hebt: je ziet `Nog geen takenlijsten` met de knop om er een te maken.
 
 ## [1.6.0] — 2026-12-08
 
