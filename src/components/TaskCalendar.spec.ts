@@ -232,7 +232,7 @@ describe("TaskCalendar — taken van de keuze", () => {
     expect(testid("calendar-more").exists()).toBe(false);
   });
 
-  it("een heel lange lijst: acht rijen, Toon alle, en weer dicht bij een andere keuze", async () => {
+  it("een heel lange lijst: acht rijen, Toon alle en Toon minder, en weer dicht bij een andere keuze", async () => {
     const { cell, rowIds, testid } = setup(many(120));
     const more = () => testid("calendar-more");
     expect(cell(TODAY).text()).toBe("30120");
@@ -243,6 +243,9 @@ describe("TaskCalendar — taken van de keuze", () => {
     expect(rowIds()).toHaveLength(120);
     expect(more().text()).toBe("Toon minder");
     expect(more().attributes("aria-expanded")).toBe("true");
+    await more().trigger("click");
+    expect(rowIds()).toHaveLength(8);
+    await more().trigger("click");
     await cell("2026-12-31").trigger("click");
     await cell(TODAY).trigger("click");
     expect(rowIds()).toHaveLength(8);
@@ -276,13 +279,13 @@ describe("TaskCalendar — rijen", () => {
     expect(rowIds()).toEqual([]);
   });
 
-  it("het potlood opent de details; weg uit de lijst sluit ze voorgoed", async () => {
+  it("het potlood opent de details; naar een andere dag verhuisd sluit ze voorgoed", async () => {
     const { w } = setup([task({ id: "a" })]);
     const dialog = () => document.querySelector("dialog[open]");
     await w.get("[data-testid=task-edit]").trigger("click");
     expect(dialog()).not.toBeNull();
     const before = mocks.tasks.value;
-    mocks.tasks.value = [];
+    mocks.tasks.value = [task({ id: "a", plannedDate: "2027-01-05" })];
     await nextTick();
     expect(dialog()).toBeNull();
     mocks.tasks.value = before;

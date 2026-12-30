@@ -43,7 +43,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "open-day": [date: string] }>();
 
-const { tasks, toggleTask, deleteTask } = useTasks();
+const { toggleTask, deleteTask } = useTasks();
 const { startClock } = useToday();
 const {
   today,
@@ -116,15 +116,11 @@ const heading = computed(() => {
 
 /** De taak waarvan het detailvenster open is (LST-0042). */
 const openTaskId = ref<string | null>(null);
-/**
- * Uit de hele takenlijst, niet uit de getoonde rijen: om middernacht of door
- * een synchronisatie kan de taak naar een andere dag gaan, en dan mag het
- * venster niet dichtvallen terwijl iemand typt.
- */
+/** Weg uit beide blokken (verwijderd, verhuisd)? Dan sluit het venster (§8.19). */
 const openTask = computed(
   () =>
-    tasks.value.find(
-      (t) => t.id === openTaskId.value && t.todoListId === props.todoListId,
+    [...dayTasks.value, ...unassigned.value].find(
+      (t) => t.id === openTaskId.value,
     ) ?? null,
 );
 // Het id mag niet blijven staan, anders opent het venster vanzelf zodra de
