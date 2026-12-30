@@ -151,6 +151,29 @@ describe("UiWeekGrid (LST-0085)", () => {
     expect(focusedDay()).toBe("2027-02-10");
   });
 
+  it("houdt alleen bij de eigen toetsen het scrollen van de browser tegen", () => {
+    const { cell } = setup();
+    const prevented = (init: KeyboardEventInit) =>
+      !cell("2027-01-06").element.dispatchEvent(
+        new KeyboardEvent("keydown", { ...init, cancelable: true }),
+      );
+    for (const key of [
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+      "Home",
+      "End",
+      "PageUp",
+      "PageDown",
+    ]) {
+      expect(prevented({ key }), key).toBe(true);
+    }
+    expect(prevented({ key: "Tab" })).toBe(false);
+    expect(prevented({ key: "Enter" })).toBe(false);
+    expect(prevented({ key: "ArrowLeft", altKey: true })).toBe(false);
+  });
+
   it("andere toetsen en toetsen met Alt, Ctrl of Meta zijn niet van het raster", async () => {
     const { grid, cell } = setup();
     const start = cell("2026-12-28");
