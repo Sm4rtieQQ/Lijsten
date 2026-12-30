@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30
 **Issue:** LST-0092 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 **Source:** found while building LST-0070, which does not change this code.
 
 ## Problem
@@ -36,6 +36,38 @@ The commander approved option C (2026-12-30):
 
 ## Verification
 
+**Verified:** 2026-12-30 by bug-fix-verifier
+**Reviewed against commit:** e4b46c1
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/lib/outbox.movedTask.spec.ts` → ran with `npx vitest run src/lib/outbox.movedTask.spec.ts`. Result: **PASS**.
+
+```
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+```
+
+The same specs against `origin/development`'s `src/lib/outbox.ts` (in a scratchpad copy of HEAD, worktree untouched): 9 failed, 6 passed, as Reproduction Steps says. Full suite on HEAD: 1050 passed. `vue-tsc -p tsconfig.app.json`, eslint and prettier (on the two source files) are clean. The server side is `fakeSupabase` with a simulated foreign key and cascade; no real server was used.
+
+### Regression scan
+
+| File                                     | Change | Note                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| src/lib/outbox.ts (`case "task.update"`) | OK     | Only a `todo_list.delete` naming the task in `waitForTaskIds`, between the dropped and the new update, moves. `useTodoLists.deleteTodoList` fills that field from the pending task creates/updates. Moved deletes are not indexed in `last` or `taskReorders`, so no index goes stale. |
+| src/lib/outbox.movedTask.spec.ts         | OK     | New, 15 specs; no existing test changed.                                                                                                                                                                                                                                               |
+| AGENTS.md, CHANGELOG.md                  | OK     | One line each, matching the code.                                                                                                                                                                                                                                                      |
+
+### Required fixes before PR
+
+None.
+
 ## Notes / Follow-ups
 
 - Other merges, checked by reading: `task.reorder` never moves a task to another list. `task.delete` drops the update, but the task has to go anyway. A never-sent `task.create` can pass the delete, but the server has no row to cascade. Items never change list, so items and regular lists do not have this hole.
+- Found by the branch review, already there before this fix and not changed here:
+  - `pruneQueueForTodoList` also drops an unsent move **into** the deleted list. Move a task from A to B and delete B before the sync: the server keeps the task in A, so it should come back at the next pull. The dropped move was confirmed with a local probe; the return at the pull is from reading the code.
+  - A `task.update` that matches no row on the server counts as sent (`src/lib/sync.ts`), so such a change disappears without an error.
+  - A queue that the old code already compacted and saved in the wrong order is not repaired. Tasks are not released yet, so only development and test devices can have one.
