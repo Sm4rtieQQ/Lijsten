@@ -143,16 +143,19 @@ onBeforeUnmount(() => {
           @update:model-value="setActiveTodoTab"
         />
         <!-- `key`: een andere takenlijst begint in beide weergaven weer op
-             vandaag, zonder open veld of gewapende knop van de vorige. -->
+             vandaag, zonder open veld of gewapende knop van de vorige.
+             `animate-fade` begint opnieuw zodra `v-show` een weergave toont. -->
         <div :key="todoList.id">
           <TasksSection
             v-show="activeTodoTab === 'day'"
+            class="animate-fade motion-reduce:animate-none"
             ref="tasksSection"
             :todo-list-id="todoList.id"
             :active="activeTodoTab === 'day'"
           />
           <TaskCalendar
             v-show="activeTodoTab === 'overview'"
+            class="animate-fade motion-reduce:animate-none"
             ref="taskCalendar"
             :todo-list-id="todoList.id"
             :active="activeTodoTab === 'overview'"

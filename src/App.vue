@@ -110,7 +110,8 @@ watch(
 // `v-show` in hetzelfde document, dus de scrollstand van de vorige pagina bleef
 // staan: in liggend stond het overzicht dan voorbij zijn kop en deed de swipe
 // omlaag (§8.14, alleen bij `scrollY === 0`) niets. Dat geldt ook voor de twee
-// weergaven van een takenlijst (LST-0088). Alleen deze vier keuzes tellen, een update binnen de pagina (sync, item toevoegen) scrolt niet.
+// weergaven van een takenlijst (LST-0088). Alleen deze vier keuzes tellen, een
+// update binnen de pagina (sync, item toevoegen) scrolt niet.
 watch(
   [activeListId, activeTodoListId, activeSection, activeTodoTab],
   () => {
