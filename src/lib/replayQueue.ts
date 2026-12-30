@@ -60,7 +60,7 @@ function isReadable(entry: OutboxEntry): boolean {
     case "todo_list.update":
       return isTodoList(entry.todoList);
     case "todo_list.delete":
-      return isText(entry.todoListId);
+      return isText(entry.todoListId) && isIds(entry.waitForTaskIds ?? []);
     case "todo_list.reorder":
       return isIds(entry.todoListIds);
     default:

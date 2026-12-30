@@ -458,6 +458,7 @@ describe("onleesbare en onbekende operaties", () => {
     { type: "todo_list.create", todoList: "T1" },
     { type: "todo_list.update" },
     { type: "todo_list.delete", todoListId: null },
+    { type: "todo_list.delete", todoListId: "T1", waitForTaskIds: "t" },
     { type: "todo_list.reorder", todoListIds: {} },
   ].map((op) => op as unknown as OutboxEntry);
 
