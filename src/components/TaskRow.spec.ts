@@ -189,6 +189,13 @@ describe("TaskRow — slepen (LST-0043)", () => {
     ]);
   });
 
+  it("changed: data-changed, en zonder de prop niets (LST-0087)", async () => {
+    const wrapper = mountRow(task());
+    expect(wrapper.attributes("data-changed")).toBeUndefined();
+    await wrapper.setProps({ changed: true });
+    expect(wrapper.attributes("data-changed")).toBeDefined();
+  });
+
   it("toont slepen en de landingsplek in data-attributen", () => {
     const wrapper = mount(TaskRow, {
       props: { task: task(), today: TODAY, dragging: true, dropSide: "after" },

@@ -9,6 +9,7 @@ import {
 } from "vue";
 
 import { useArmedConfirm } from "../composables/useArmedConfirm";
+import { useChangedTint } from "../composables/useChangedTint";
 import { useTaskCalendar } from "../composables/useTaskCalendar";
 import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
@@ -29,7 +30,8 @@ const MAX_ROWS = 8;
  * open taken of het vinkje, daaronder Niet ingepland, en dan de taken van wat
  * er gekozen is. Rijen afvinken, bewerken (`TaskDetailDialog`) en verwijderen
  * in twee stappen (§8.6), zoals in `TasksSection`; slepen en toevoegen horen
- * bij "Per dag", waar `Open deze dag` naartoe gaat (`open-day`).
+ * bij "Per dag", waar `Open deze dag` naartoe gaat (`open-day`). Wat een
+ * synchronisatie net veranderde is kort getint (`useChangedTint`, LST-0087).
  *
  * De ouder geeft de terugknop door via `handleBack` (§8.13): eerst een
  * gewapende knop, dan terug naar deze week met vandaag gekozen. Het
@@ -45,6 +47,10 @@ const emit = defineEmits<{ "open-day": [date: string] }>();
 
 const { toggleTask, deleteTask } = useTasks();
 const { startClock } = useToday();
+const { changedDays, unassignedChanged, changedTaskIds } = useChangedTint(
+  () => props.todoListId,
+  () => props.active,
+);
 const {
   today,
   selectedDay,
@@ -59,7 +65,7 @@ const {
   unassigned,
   isHome,
   goHome,
-} = useTaskCalendar(() => props.todoListId);
+} = useTaskCalendar(() => props.todoListId, changedDays);
 
 let stopClock: (() => void) | null = null;
 onMounted(() => {
@@ -214,6 +220,7 @@ defineExpose({ handleBack });
       :label="formatUnassignedLabel(unassigned.length)"
       :open="unassigned.length"
       :selected="selectedDay === null"
+      :changed="unassignedChanged"
       data-testid="calendar-unassigned"
       @click="selectUnassigned"
     />
@@ -242,6 +249,7 @@ defineExpose({ handleBack });
           :task="task"
           :today="today"
           :handle="false"
+          :changed="changedTaskIds.includes(task.id)"
           :armed="isArmed(task.id)"
           @toggle="toggleTask(task.id)"
           @open="openTaskId = task.id"

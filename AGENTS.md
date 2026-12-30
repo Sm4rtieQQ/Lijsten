@@ -116,8 +116,8 @@ Lijsten/
 │   │   ├── TodoListsOverview.vue # Takenoverzicht: takenlijstkaarten, nieuw, slepen, verwijderen (LST-0051)
 │   │   ├── TodoListDetailView.vue # Pagina van een takenlijst: titel, `< Mijn taken`, TasksSection (LST-0051)
 │   │   ├── TasksSection.vue      # Dagweergave van één takenlijst: dagkop met `Terug naar vandaag`, dag, Niet ingepland (LST-0041/0051)
-│   │   ├── TaskCalendar.vue      # Kalender van één takenlijst: vijf weken, Niet ingepland, de taken van de keuze; nog nergens getoond (LST-0086)
-│   │   ├── TaskRow.vue           # Taak-rij: vinkje en naam (melden `toggle`), meta, potlood (meldt `open`), twee-staps verwijderen; `handle` uit: zonder sleephandvat
+│   │   ├── TaskCalendar.vue      # Kalender van één takenlijst: vijf weken, Niet ingepland, de taken van de keuze, met de tint na een synchronisatie (LST-0087); nog nergens getoond (LST-0086)
+│   │   ├── TaskRow.vue           # Taak-rij: vinkje en naam (melden `toggle`), meta, potlood (meldt `open`), twee-staps verwijderen; `handle` uit: zonder sleephandvat; `changed`: getint na een synchronisatie
 │   │   ├── TaskDetailDialog.vue  # Taakdetail: naam, beschrijving, datum, lijst + tijden (LST-0042)
 │   │   ├── TaskAddRow.vue        # `+ Taak toevoegen` met veld
 │   │   ├── ListDetailView.vue    # Lijstweergave, items, verwijderen
@@ -141,6 +141,7 @@ Lijsten/
 │   │   ├── useToday.ts           # Reactieve lokale "vandaag": middernacht + zichtbaar (§8.17)
 │   │   ├── useTaskDay.ts         # Taken-sectie: getoonde dag, dag/Niet ingepland, oudere dagen (§8.18)
 │   │   ├── useTaskCalendar.ts    # Kalender: getoonde vijf weken, aantallen per dag, gekozen dag of Niet ingepland (LST-0086)
+│   │   ├── useChangedTint.ts     # Kalender: wat de laatste pull veranderde (`lastPull`), 2 s getint, alleen zolang hij zichtbaar is (LST-0087)
 │   │   ├── useSync.ts
 │   │   ├── useArmedConfirm.ts    # Twee-staps bevestiging (§8.6)
 │   │   ├── useBackNavigation.ts  # Android-terugknop: handler-stapel + minimize (§8.13)
@@ -162,7 +163,7 @@ Lijsten/
 │       ├── taskValidation.ts   # Naam/beschrijving van een taak en titel van een takenlijst (zelfde grenzen als tasks.sql)
 │       ├── localDate.ts        # Kalenderdagen `YYYY-MM-DD`: lokale datum, dagen optellen, tot middernacht
 │       ├── taskSelectors.ts    # Pure selectors per takenlijst: dayOfTask, tasksForDay, unassignedTasks (§8.17)
-│       ├── calendar.ts         # Kalender van een takenlijst: weken, oudste pagina, open en afgerond per dag (LST-0084)
+│       ├── calendar.ts         # Kalender van een takenlijst: weken, oudste pagina, open en afgerond per dag, wat een pull veranderde (LST-0084/0087)
 │       ├── openTasks.ts        # Aantal open taken per takenlijst en de tekst erbij (kaart en pagina, §8.18)
 │       ├── taskDrop.ts         # Wat een drop van een taak doet (planTaskDrop) en de keuzes B/C (§8.18)
 │       ├── taskFormat.ts       # Dagkop `Maandag` + `07-12`, doorgerold `04-12`, datumveld `07/12/2026`, tijdstip `07/12/2026, 14:05`, kalender `28 dec – 31 jan` en `woensdag 30 december` (eigen vormen, geen Intl)
