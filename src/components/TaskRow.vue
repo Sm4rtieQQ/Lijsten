@@ -5,6 +5,7 @@ import type { DropSide } from "../composables/useDragReorder";
 import { formatDayLabel, formatShortDay, formatTime } from "../lib/taskFormat";
 import type { Task } from "../types/app";
 import IconDragHandle from "./icons/IconDragHandle.vue";
+import IconPencil from "./icons/IconPencil.vue";
 import IconTrash from "./icons/IconTrash.vue";
 import UiCheck from "./ui/UiCheck.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
@@ -15,8 +16,9 @@ import UiIconButton from "./ui/UiIconButton.vue";
  *
  * - Doorgerold (open, plandag vóór vandaag): `data-rolled-over` en
  *   `was: 04-12`. Afgerond: `data-done` en het tijdstip van afronden.
- * - Tikken op de naam (een knop: ook Enter en spatie) meldt `open`: de haak
- *   voor het detailvenster (LST-0042, LST-0057).
+ * - Het potlood meldt `open`: de haak voor het detailvenster (LST-0042).
+ *   Tikken op de naam meldt `toggle`, net als het vinkje en als bij een item
+ *   (LST-0079).
  * - Het sleephandvat staat vóór het vinkje (LST-0043, §8.15); de sleep zelf
  *   regelt `TasksSection`. `data-dragging` en `data-drop` als bij een item.
  *   Ook gebruikt als zwevende kopie (`ghost`).
@@ -78,12 +80,12 @@ const handleClasses =
   "relative block w-[22px] flex-none touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:-left-[5px] after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
 
 /**
- * Afgevinkt grijs en doorgestreept, net als een item (§8.5). Een `<button>`
- * (LST-0057): focusbaar en met Enter of spatie te openen; `text-left` en
- * `cursor-pointer` houden het uiterlijk van de tekst die het was.
+ * Afgevinkt grijs en doorgestreept, net als een item (§8.5). Gewone tekst, geen
+ * knop: voor toetsenbord en schermlezer is het vinkje de enige knop om af te
+ * vinken (LST-0079).
  */
 const nameClasses =
-  "min-w-0 flex-1 cursor-pointer px-[2px] py-[7px] text-left text-base leading-[1.35] break-words text-ink group-data-done:text-done group-data-done:line-through";
+  "min-w-0 flex-1 cursor-pointer px-[2px] py-[7px] text-base leading-[1.35] break-words text-ink group-data-done:text-done group-data-done:line-through";
 </script>
 
 <template>
@@ -112,21 +114,28 @@ const nameClasses =
       :label="done ? 'Afvinken ongedaan maken' : 'Taak afvinken'"
       @click="emit('toggle')"
     />
-    <button
+    <span
       :class="nameClasses"
-      type="button"
-      aria-haspopup="dialog"
       data-testid="task-name"
-      @click="emit('open')"
+      @click="emit('toggle')"
+      >{{ task.name }}</span
     >
-      {{ task.name }}
-    </button>
     <!-- Zichtbaar `was: 04-12`; een schermlezer krijgt de volle zin als
          sr-only tekst (een aria-label op een span wordt vaak overgeslagen). -->
     <span v-if="meta" class="flex-none text-xs text-muted">
       <span aria-hidden="true" data-testid="task-meta">{{ meta.text }}</span>
       <span class="sr-only" data-testid="task-meta-sr">{{ meta.label }}</span>
     </span>
+    <UiIconButton
+      variant="ghost"
+      reveal
+      aria-haspopup="dialog"
+      data-testid="task-edit"
+      :label="`Taak bewerken: ${task.name}`"
+      @click.stop="emit('open')"
+    >
+      <IconPencil />
+    </UiIconButton>
     <UiIconButton
       variant="ghost"
       reveal
