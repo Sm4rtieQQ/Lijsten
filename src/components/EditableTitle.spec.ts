@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 
+import {
+  hideStorageFull,
+  storageFullVisible,
+} from "../composables/useStorageNotice";
 import { StorageFullError } from "../lib/storage";
 import EditableTitle from "./EditableTitle.vue";
 
@@ -76,6 +80,35 @@ describe("EditableTitle — titel als invoerveld (LST-0065)", () => {
       expect(save).toHaveBeenLastCalledWith("Markt");
       expect(w.find('[role="alert"]').exists()).toBe(false);
       expect(input.element.value).toBe("Markt");
+    });
+
+    describe("verder getypt, de rode lijn is weg", () => {
+      async function typedOn() {
+        const result = await failOnce();
+        result.input.element.value = "Markten";
+        await result.input.trigger("input");
+        expect(result.w.find('[role="alert"]').exists()).toBe(false);
+        return result;
+      }
+
+      it("een nieuwe titel van buiten haalt de naam nog steeds niet weg", async () => {
+        const { w, input } = await typedOn();
+        await w.setProps({ title: "Werk" });
+        expect(input.element.value).toBe("Markten");
+      });
+
+      it("Enter probeert het opnieuw", async () => {
+        const { input, save } = await typedOn();
+        await input.trigger("keydown", { key: "Enter" });
+        expect(save).toHaveBeenLastCalledWith("Markten");
+      });
+
+      it("sluit de pagina, dan komt de rode balk", async () => {
+        const { w } = await typedOn();
+        w.unmount();
+        expect(storageFullVisible.value).toBe(true);
+        hideStorageFull();
+      });
     });
 
     it("typen en weer weghalen: bij blur probeert het veld het opnieuw", async () => {

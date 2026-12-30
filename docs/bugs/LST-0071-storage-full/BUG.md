@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30
 **Issue:** LST-0071 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 **Source:** Found while working on LST-0058
 
 ## Problem
@@ -63,7 +63,7 @@ changes, one red banner for the rest (user decision d5, 2026-12-30; approved 202
   two delete dialogs catch it themselves.
 - The three rename fields (both titles, an item) keep the typed text with the line under it. If the
   page or the edit closes while the line shows, the banner takes over.
-- A refused title is retried on Enter or blur even when the text is the same again, because the
+- A refused title is retried on Enter, and on blur once typing has removed the line, even when the text is the same again, because the
   browser fires no `change` then. `renameItem` skips an unchanged text, so leaving an untouched item
   shows no message.
 - `src/components/ui/UiBanner.vue`: the existing green banner as a primitive, plus a red tone. The
@@ -73,32 +73,29 @@ changes, one red banner for the rest (user decision d5, 2026-12-30; approved 202
 ## Verification
 
 **Verified:** 2026-12-30 by bug-fix-verifier
-**Reviewed against commit:** 4d97701
+**Reviewed against commit:** 52088e1
 **Score:** 9 / 10
 **Verdict:** PASS
 
 ### Reproduction
 
-**Failing test (3a):** `src/App.storage.spec.ts` → ran with `npx vitest run src/App.storage.spec.ts`. Result: **PASS** (26 of 26).
+**Failing test (3a):** `src/App.storage.spec.ts` → ran with `npx vitest run src/App.storage.spec.ts`. Result: **PASS** (28 of 28).
 
-The same spec against an export of `origin/development` (in the scratchpad, worktree untouched): 25 of 26 **failed** (no banner, no line under the field), so the spec does show the bug.
+The same spec against an export of `origin/development` (c61e9ee, in the scratchpad): 26 of 28 **failed**, so the spec does show the bug.
 
-```
- Test Files  1 passed (1)
-      Tests  26 passed (26)
-```
-
-Also on HEAD: `npx vitest run` 89 files / 1079 tests passed; `typecheck`, `lint` and `format:check` clean. The by-hand step in a browser was not run.
+Also on HEAD: `npx vitest run` 1082 tests passed; `typecheck`, `lint` and `format:check` clean. The by-hand step in a browser was not run.
 
 ### Regression scan
 
+Shipping code changed since 5d120e7:
+
 | File | Change | Note |
 |------|--------|------|
-| src/lib/storage.ts | OK | Only the two quota names become `StorageFullError`; every other error is rethrown unchanged. |
-| src/composables/useLists.ts, useTasks.ts, useTodoLists.ts | OK | Only cache and view writes are silent; queue writes still throw. |
-| src/composables/useTodoLists.spec.ts:436 | OK | `toThrow` became `not.toThrow`; matches the Fix (queue saved, cache full). Other assertions unchanged. |
-| src/App.vue, useDragMove.ts, delete dialogs, add and rename fields | OK | Catch this error type only. No `[DEBUG-` lines. |
-| src/components/EditableTitle.vue, ListDetailView.vue, TodoListDetailView.vue | OK | `:key` per list and keeping the typed text are needed for the line under the field. |
+| src/components/EditableTitle.vue | OK | `unsaved` keeps a refused title until it is saved, and retries on Enter or blur. A second save of the same title is a no-op in `renameList`. |
+| src/components/ListDetailView.vue | OK | `commitEdit` uses `cancelEdit`, so a successful retry also clears the line. |
+| src/composables/useLists.ts | OK | `renameItem` skips an unchanged text, as `renameList` does. Covered by a test. |
+
+No tests removed or weakened since 5d120e7, no `[DEBUG-` lines.
 
 ### Required fixes before PR
 
