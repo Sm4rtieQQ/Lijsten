@@ -191,9 +191,9 @@ defineExpose({ handleBack });
         aria-live="polite"
         data-testid="calendar-range"
       >
-        <span class="text-lg leading-[1.25] font-bold">{{ rangeTitle }}</span>
+        <span class="text-lg leading-tight font-bold">{{ rangeTitle }}</span>
         <span
-          class="font-sans text-xs leading-[1.3] font-medium tracking-normal text-muted"
+          class="font-sans text-xs leading-caption font-medium tracking-normal text-muted"
           >5 weken</span
         >
       </h2>
@@ -206,7 +206,7 @@ defineExpose({ handleBack });
 
     <UiWeekGrid
       ref="gridEl"
-      class="mt-[10px]"
+      class="mt-2.5"
       :days="days"
       :label="rangeTitle"
       :model-value="selectedDay"
@@ -269,7 +269,7 @@ defineExpose({ handleBack });
         <UiButton
           variant="text"
           size="sm"
-          class="min-h-touch px-[2px]"
+          class="min-h-touch px-0.5"
           :aria-expanded="showAll"
           data-testid="calendar-more"
           @click="showAll = !showAll"
@@ -281,7 +281,7 @@ defineExpose({ handleBack });
         <UiButton
           variant="text"
           size="sm"
-          class="min-h-touch px-[2px]"
+          class="min-h-touch px-0.5"
           data-testid="calendar-open-day"
           @click="emit('open-day', selectedDay)"
         >
