@@ -73,6 +73,11 @@ describe("UiDayCell (LST-0085)", () => {
     expect(classes).toContain("data-changed:border-accent-line");
   });
 
+  it("met minder beweging verandert de kleur zonder overgang", () => {
+    const classes = mount(UiDayCell, { props: required }).classes();
+    expect(classes).toContain("motion-reduce:transition-none");
+  });
+
   it("meldt een klik en kan de focus krijgen via focus()", async () => {
     const wrapper = mount(UiDayCell, {
       props: required,
