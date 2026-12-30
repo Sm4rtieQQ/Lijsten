@@ -10,6 +10,12 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
   kaart in het overzicht.
 
+### Synchroniseren
+
+- De sync-pill past op een smalle telefoon altijd naast de knop in zijn rij. Bij
+  `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de laatste
+  sync vandaag was.
+
 ## [1.6.0] — 2026-12-08
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)
