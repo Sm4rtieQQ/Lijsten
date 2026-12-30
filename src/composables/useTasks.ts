@@ -320,7 +320,8 @@ function toggleTask(id: string): TaskResult {
 /** Bewaart een gewijzigde taak met `updatedAt` = nu en stuurt `task.update`. */
 function commit(next: Task): TaskResult {
   const task = { ...next, updatedAt: new Date().toISOString() };
-  enqueue({ type: "task.update", task });
+  const fromTodoListId = findTask(task.id)?.todoListId;
+  enqueue({ type: "task.update", task, fromTodoListId });
   place(task);
   return { ok: true, id: task.id };
 }
@@ -399,7 +400,11 @@ function moveTask(
     updatedAt: new Date().toISOString(),
   };
   enqueue([
-    { type: "task.update", task: moved },
+    {
+      type: "task.update",
+      task: moved,
+      fromTodoListId: current.todoListId,
+    },
     ...(othersShift
       ? [
           {

@@ -3,6 +3,7 @@ import { ref, type Ref } from "vue";
 import {
   discardedCreations,
   discardEntry,
+  discardsLater,
   nextRetryAttempt,
   pinnedKeys,
 } from "../lib/outbox";
@@ -93,6 +94,8 @@ const lastError: Ref<string | null> = ref(null);
 const queueLength: Ref<number> = ref(0);
 /** De geparkeerde operaties van beide wachtrijen, voor het venster (LST-0070). */
 const parked: Ref<OutboxEntry[]> = ref([]);
+/** De `opId`'s daarvan die bij weggooien latere wijzigingen meenemen. */
+const parkedWithLater: Ref<ReadonlySet<string>> = ref(new Set());
 
 /** Zo lang na de laatste wijziging wordt de outbox verstuurd (§7.3). */
 export const FLUSH_DEBOUNCE_MS = 30_000;
@@ -266,6 +269,7 @@ export function bindSyncUser(userId: string | null): void {
     lastSyncedAt.value = null;
     queueLength.value = 0;
     parked.value = [];
+    parkedWithLater.value = new Set();
   }
   for (const listener of userListeners) listener(userId);
 }
@@ -276,6 +280,11 @@ function refreshStatus(): void {
   const queue = boundUser ? loadAllQueues(boundUser) : [];
   // Ook offline: daar kan de gebruiker ook iets weggooien (LST-0070).
   parked.value = queue.filter(isParked);
+  parkedWithLater.value = new Set(
+    parked.value.flatMap(({ opId }) =>
+      discardsLater(queue, opId) ? [opId] : [],
+    ),
+  );
   // Offline (fast-path): de status is 'error' en mag niet terugvallen naar
   // 'pending'/'synced' op basis van de (nog onverzonden) outbox.
   if (offlineMode) {
@@ -626,6 +635,7 @@ export function useSync() {
     lastError,
     queueLength,
     parked,
+    parkedWithLater,
     discardParked,
     /**
      * Volledige sync, ook voor retry van gefaalde en geparkeerde operaties

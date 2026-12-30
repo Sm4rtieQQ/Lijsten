@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { ListItem, Task, TodoList } from "../types/app";
 import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
-import { createOutboxEntry, discardEntry, pinnedKeys } from "./outbox";
+import {
+  compactOutbox,
+  createOutboxEntry,
+  discardEntry,
+  discardsLater,
+  pinnedKeys,
+} from "./outbox";
 
 /** Een geparkeerde wijziging weggooien (LST-0070): wat gaat mee, wat blijft. */
 
@@ -228,5 +234,157 @@ describe("discardEntry — taken (LST-0070)", () => {
         entry({ type: "task.update", task: task("A") }),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("discardEntry — een verhuizing uit een verwijderde takenlijst (LST-0070)", () => {
+  /** Taak X gaat van `from` naar `to`. Zonder `from`: een oudere wachtrij. */
+  const move = (to: string, from?: string): OutboxOpPayload => ({
+    type: "task.update",
+    task: task("X", to),
+    ...(from ? { fromTodoListId: from } : {}),
+  });
+  const remove = (id: string, ...waitForTaskIds: string[]): OutboxEntry =>
+    entry({ type: "todo_list.delete", todoListId: id, waitForTaskIds });
+
+  it("de wachtende delete van de oude lijst gaat mee, een andere delete niet", () => {
+    const other = remove("D", "X");
+    expect(
+      discardFirst(parked(move("B", "A")), remove("A", "X"), other),
+    ).toEqual([other]);
+  });
+
+  it("van A via B naar C: de delete van A vervalt, die van B blijft", () => {
+    const deleteB = remove("B", "X");
+    expect(
+      discardFirst(
+        parked(move("B", "A")),
+        entry(move("C", "B")),
+        remove("A", "X"),
+        deleteB,
+      ),
+    ).toEqual([deleteB]);
+  });
+
+  it("ook als de twee verhuizingen vóór het versturen zijn samengevoegd", () => {
+    const [merged, ...rest] = compactOutbox([
+      entry(move("B", "A")),
+      entry(move("C", "B")),
+    ]);
+    expect(rest).toEqual([]);
+    expect(merged).toMatchObject({
+      task: { todoListId: "C" },
+      fromTodoListId: "A",
+    });
+    const deleteB = remove("B", "X");
+    expect(
+      discardFirst(
+        { ...merged!, parkedAt: NOW, attempts: 3 },
+        remove("A", "X"),
+        deleteB,
+      ),
+    ).toEqual([deleteB]);
+  });
+
+  it("een eerdere wijziging in de oude lijst neemt de verhuizing mee, dus ook de delete", () => {
+    expect(
+      discardFirst(
+        parked(move("A", "A")),
+        entry(move("B", "A")),
+        remove("A", "X"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("zonder het veld (oudere wachtrij) vervalt elke delete die op de taak wacht", () => {
+    const other = remove("D", "Y");
+    const oldest = entry({ type: "todo_list.delete", todoListId: "E" });
+    expect(
+      discardFirst(
+        parked(move("B")),
+        remove("A", "X"),
+        remove("C", "X", "Y"),
+        other,
+        oldest,
+      ),
+    ).toEqual([other]);
+    // Samenvoegen met een nieuwe verhuizing maakt de oorsprong niet bekend.
+    const [merged] = compactOutbox([entry(move("B")), entry(move("C", "B"))]);
+    expect(merged).not.toHaveProperty("fromTodoListId", "B");
+  });
+
+  it("ook als de verhuizing wegvalt met een geweigerde nieuwe lijst", () => {
+    expect(
+      discardFirst(
+        parked({ type: "todo_list.create", todoList: todoList("B") }),
+        entry(move("B", "A")),
+        remove("A", "X"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("verhuisde hij uit die nieuwe lijst verder, dan begint die verhuizing bij de oude lijst", () => {
+    const onward = entry(move("C", "B"));
+    const deleteA = remove("A", "X");
+    expect(
+      discardFirst(
+        parked({ type: "todo_list.create", todoList: todoList("B") }),
+        entry(move("B", "A")),
+        onward,
+        deleteA,
+      ),
+    ).toEqual([{ ...onward, fromTodoListId: "A" }, deleteA]);
+  });
+
+  it("een nieuwe taak houdt de delete niet tegen: de server kent hem niet", () => {
+    const deleteA = remove("A", "X");
+    expect(
+      discardFirst(
+        parked({ type: "task.create", task: task("X", "A") }),
+        entry(move("B", "A")),
+        deleteA,
+      ),
+    ).toEqual([deleteA]);
+  });
+});
+
+describe("discardsLater (LST-0070)", () => {
+  const first = (...queue: OutboxEntry[]): boolean =>
+    discardsLater(queue, queue[0]!.opId);
+
+  it("ja, als er een latere wijziging van hetzelfde meegaat", () => {
+    const later = entry({ type: "item.update", item: item("I1", "L1", "B") });
+    expect(
+      first(parked({ type: "item.update", item: item("I1") }), later),
+    ).toBe(true);
+    expect(
+      first(parked({ type: "item.create", item: item("I1") }), later),
+    ).toBe(true);
+  });
+
+  it("nee, als er niets meegaat, of alleen iets anders", () => {
+    const update = parked({ type: "item.update", item: item("I1") });
+    expect(first(update)).toBe(false);
+    expect(
+      first(update, entry({ type: "item.update", item: item("I2") })),
+    ).toBe(false);
+    expect(
+      first(update, entry({ type: "item.delete", itemId: "I1", listId: "L1" })),
+    ).toBe(false);
+    // Alleen de delete van de oude takenlijst vervalt.
+    expect(
+      first(
+        parked({
+          type: "task.update",
+          task: task("X", "B"),
+          fromTodoListId: "A",
+        }),
+        entry({
+          type: "todo_list.delete",
+          todoListId: "A",
+          waitForTaskIds: ["X"],
+        }),
+      ),
+    ).toBe(false);
   });
 });

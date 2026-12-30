@@ -35,7 +35,8 @@ const OLD_TASK = "c1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
 const OLD_DAY = "2026-01-05";
 const AT = "2026-12-01T09:00:00.000Z";
 
-const { status, parked, queueLength, discardParked } = useSync();
+const { status, parked, parkedWithLater, queueLength, discardParked } =
+  useSync();
 const L = useLists();
 const T = useTasks();
 const D = useTodoLists();
@@ -199,6 +200,41 @@ describe("discardParked — taken (LST-0070)", () => {
     await park();
     expect(taskNames()).toContain("Ramen lappen");
     await discardOnly();
+    expect(taskNames()).toEqual(["Tandarts bellen"]);
+  });
+
+  it("een geweigerde verhuizing uit een verwijderde takenlijst: de lijst komt terug met de taak", async () => {
+    const target = D.createTodoList("Tuin");
+    if (!target.ok) throw new Error("niet aangemaakt");
+    // Alleen het schrijven van taken wordt geweigerd.
+    refuses = (request) => request.op !== "select" && request.table === "tasks";
+    await syncWithServer();
+    T.updateTask(TASK, { todoListId: target.id });
+    await park();
+    D.deleteTodoList(TODO);
+    await syncWithServer();
+    expect(D.todoLists.value.map((list) => list.title)).toEqual(["Tuin"]);
+
+    await discardOnly();
+
+    expect(server.tables.get("todo_lists")!.has(TODO)).toBe(true);
+    expect(D.todoLists.value.map((list) => list.title).sort()).toEqual([
+      "Klussen",
+      "Tuin",
+    ]);
+    expect(T.tasks.value).toMatchObject([
+      { name: "Tandarts bellen", todoListId: TODO },
+    ]);
+  });
+
+  it("weet welke geparkeerde wijziging latere meeneemt", async () => {
+    T.updateTask(TASK, { name: "Kapper bellen" });
+    await park();
+    expect([...parkedWithLater.value]).toEqual([]);
+    T.updateTask(TASK, { name: "Kapper mailen" });
+    expect([...parkedWithLater.value]).toEqual([parked.value[0]!.opId]);
+    await discardOnly();
+    expect([...parkedWithLater.value]).toEqual([]);
     expect(taskNames()).toEqual(["Tandarts bellen"]);
   });
 

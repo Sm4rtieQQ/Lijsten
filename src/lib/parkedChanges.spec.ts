@@ -188,4 +188,18 @@ describe("describeParked (LST-0070)", () => {
       warning: null,
     });
   });
+
+  it("waarschuwt voor latere wijzigingen, maar een nieuwe lijst houdt haar eigen tekst", () => {
+    const warning = (op: OutboxOpPayload) =>
+      describeParked(createOutboxEntry(op), known, known, true).warning;
+    expect(warning({ type: "item.update", item })).toBe(
+      "Gooit ook latere wijzigingen hiervan weg.",
+    );
+    expect(warning({ type: "list.create", listId: "L1", title: "A" })).toBe(
+      "Gooit ook alles in dit lijstje weg.",
+    );
+    expect(warning({ type: "todo_list.create", todoList })).toBe(
+      "Gooit ook alles in deze takenlijst weg.",
+    );
+  });
 });

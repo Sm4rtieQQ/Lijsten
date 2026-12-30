@@ -17,17 +17,22 @@ type TitleOf = (id: string) => string | undefined;
 /**
  * Zet een geparkeerde operatie om in leesbare tekst. Alleen uit de operatie
  * zelf en de titels van de lijsten: ook iets wat op geen enkel scherm meer
- * staat, krijgt een regel. Nooit een foutcode of ruwe fout (§7.5).
+ * staat, krijgt een regel. Nooit een foutcode of ruwe fout (§7.5). `withLater`:
+ * weggooien neemt latere wijzigingen van hetzelfde mee (`discardsLater`); een
+ * nieuwe lijst heeft daar haar eigen tekst voor.
  */
 export function describeParked(
   entry: OutboxEntry,
   listTitle: TitleOf,
   todoListTitle: TitleOf,
+  withLater = false,
 ): ParkedChange {
   const line = (
     name: string,
     detail: string,
-    warning: string | null = null,
+    warning: string | null = withLater
+      ? "Gooit ook latere wijzigingen hiervan weg."
+      : null,
   ): ParkedChange => ({ opId: entry.opId, name, detail, warning });
   const within = (what: string, title: string | undefined): string =>
     title ? `${what} · ${title}` : what;

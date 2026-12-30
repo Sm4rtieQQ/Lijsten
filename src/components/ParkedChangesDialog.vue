@@ -17,7 +17,7 @@ import UiDialog from "./ui/UiDialog.vue";
  */
 const emit = defineEmits<{ close: [] }>();
 
-const { parked, discardParked, syncNow } = useSync();
+const { parked, parkedWithLater, discardParked, syncNow } = useSync();
 const { lists } = useLists();
 const { todoLists } = useTodoLists();
 
@@ -27,6 +27,7 @@ const changes = computed(() =>
       entry,
       (id) => lists.value.find((list) => list.id === id)?.title,
       (id) => todoLists.value.find((list) => list.id === id)?.title,
+      parkedWithLater.value.has(entry.opId),
     ),
   ),
 );

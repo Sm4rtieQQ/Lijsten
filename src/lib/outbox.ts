@@ -133,8 +133,15 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
           }
           break;
         }
+        // De server kent de taak nog van vóór de eerste van de twee.
+        const earlier = out[lookup(`task.update:${entry.task.id}`) ?? -1];
         drop(`task.update:${entry.task.id}`);
-        remember(`task.update:${entry.task.id}`, entry);
+        remember(
+          `task.update:${entry.task.id}`,
+          earlier?.type === "task.update"
+            ? { ...entry, fromTodoListId: earlier.fromTodoListId }
+            : entry,
+        );
         break;
       }
       case "task.delete": {
@@ -516,12 +523,23 @@ export function pinnedKeys(queue: readonly OutboxEntry[]): Set<string> | null {
  *   zouden het weggegooide alsnog versturen. Een latere delete blijft staan;
  * - **delete, reorder, onbekend**: alleen de operatie zelf.
  *
+ * Verdwijnt zo de verhuizing van een taak, dan ook de wachtende delete van de
+ * takenlijst waar hij op de server nog in staat (`keepTasksOnServer`).
+ *
  * Een reorder van andere lijsten of taken die een weggegooid id noemt, blijft
  * staan: de server slaat onbekende ids over. Voegt bewust niets samen
  * (`compactOutbox`): een operatie die nu onderweg is, mag niet veranderen.
  * Puur: de invoer wordt niet gewijzigd.
  */
 export function discardEntry(
+  queue: readonly OutboxEntry[],
+  opId: string,
+): OutboxEntry[] {
+  return keepTasksOnServer(queue, withoutEntry(queue, opId));
+}
+
+/** `discardEntry` zonder de zorg voor taken in een verwijderde takenlijst. */
+function withoutEntry(
   queue: readonly OutboxEntry[],
   opId: string,
 ): OutboxEntry[] {
@@ -610,6 +628,76 @@ function withoutNewTodoList(
         return [entry];
     }
   });
+}
+
+/**
+ * Een taak waarvan de verhuizing wegvalt, staat op de server nog in zijn oude
+ * takenlijst. Wacht daar een delete op, dan zou de cascade de taak verwijderen;
+ * die delete vervalt dus, en de lijst komt met de taak terug (LST-0070, keuze
+ * van Martin). Andere deletes blijven staan. Is de oude lijst onbekend (een
+ * wachtrij van een oudere versie), dan vervalt elke delete die op de taak
+ * wacht: liever een lijst te veel terug dan een taak kwijt.
+ */
+function keepTasksOnServer(
+  before: readonly OutboxEntry[],
+  after: readonly OutboxEntry[],
+): OutboxEntry[] {
+  const kept = new Map(after.map((entry) => [entry.opId, entry]));
+  /** Taken die met hun create verdwijnen: de server kent ze niet. */
+  const unsent = new Set(
+    before.flatMap((entry) =>
+      entry.type === "task.create" && !kept.has(entry.opId)
+        ? [entry.task.id]
+        : [],
+    ),
+  );
+  /** Per taak waarvan een wijziging wegviel: de lijst waar hij nog in staat. */
+  const origins = new Map<string, string | undefined>();
+  const losesTask = (entry: OutboxEntry): boolean =>
+    entry.type === "todo_list.delete" &&
+    [...origins].some(([taskId, origin]) =>
+      origin === undefined
+        ? (entry.waitForTaskIds?.includes(taskId) ?? true)
+        : origin === entry.todoListId,
+    );
+
+  const out: OutboxEntry[] = [];
+  for (const entry of before) {
+    const left = kept.get(entry.opId);
+    if (entry.type === "task.update" && !unsent.has(entry.task.id)) {
+      const { id } = entry.task;
+      if (!left) {
+        if (!origins.has(id)) origins.set(id, entry.fromTodoListId);
+        continue;
+      }
+      if (origins.has(id)) {
+        // Een latere verhuizing blijft: die begint nu bij de oude lijst.
+        out.push({ ...entry, fromTodoListId: origins.get(id) });
+        origins.delete(id);
+        continue;
+      }
+    }
+    if (left && !losesTask(left)) out.push(left);
+  }
+  return out.filter((entry) => !losesTask(entry));
+}
+
+/**
+ * Gaan met deze operatie ook latere wijzigingen van hetzelfde item, dezelfde
+ * taak of lijst weg (`discardEntry`)? Dan waarschuwt het venster (LST-0070).
+ */
+export function discardsLater(
+  queue: readonly OutboxEntry[],
+  opId: string,
+): boolean {
+  const index = queue.findIndex((entry) => entry.opId === opId);
+  const gone = queue[index];
+  if (!gone) return false;
+  const left = new Set(discardEntry(queue, opId).map((entry) => entry.opId));
+  const [key] = blockKeys(gone);
+  return queue
+    .slice(index + 1)
+    .some((entry) => !left.has(entry.opId) && blockKeys(entry)[0] === key);
 }
 
 /**

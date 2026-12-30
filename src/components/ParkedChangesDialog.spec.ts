@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   discardParked: vi.fn(),
   refs: null as null | {
     parked: { value: OutboxEntry[] };
+    parkedWithLater: { value: Set<string> };
     lists: { value: List[] };
     todoLists: { value: TodoList[] };
   },
@@ -22,12 +23,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../composables/useSync", async () => {
   const { ref } = await import("vue");
   const parked = ref<OutboxEntry[]>([]);
+  const parkedWithLater = ref(new Set<string>());
   const lists = ref<List[]>([]);
   const todoLists = ref<TodoList[]>([]);
-  mocks.refs = { parked, lists, todoLists };
+  mocks.refs = { parked, parkedWithLater, lists, todoLists };
   return {
     useSync: () => ({
       parked,
+      parkedWithLater,
       syncNow: mocks.syncNow,
       discardParked: mocks.discardParked,
     }),
@@ -129,6 +132,23 @@ describe("ParkedChangesDialog (LST-0070)", () => {
     expect(mocks.discardParked).toHaveBeenCalledExactlyOnceWith(opId);
     expect(rows()).toHaveLength(1);
     expect(wrapper.emitted("close")).toBeUndefined();
+  });
+
+  it("neemt weggooien latere wijzigingen mee, dan staat dat er na de eerste tik, ook in de naam van de knop", async () => {
+    const entry = newItem("I1", "Melk");
+    mocks.refs!.parkedWithLater.value = new Set([entry.opId]);
+    await open(entry, newItem("I2", "Brood"));
+    const text = "Gooit ook latere wijzigingen hiervan weg.";
+    expect(wrapper.text()).not.toContain(text);
+
+    await discardButton(0).trigger("click");
+    expect(wrapper.findAll('[data-testid="parked-warning"]')).toHaveLength(1);
+    expect(rows()[0]!.text()).toContain(text);
+    expect(discardButton(0).attributes("aria-label")).toContain(text);
+
+    await discardButton(1).trigger("click");
+    expect(wrapper.text()).not.toContain(text);
+    mocks.refs!.parkedWithLater.value = new Set();
   });
 
   it("een nieuw lijstje: na de eerste tik staat er wat er nog meer weggaat, 5 s lang", async () => {
