@@ -160,6 +160,7 @@ Lijsten/
 │       ├── taskValidation.ts   # Naam/beschrijving van een taak en titel van een takenlijst (zelfde grenzen als tasks.sql)
 │       ├── localDate.ts        # Kalenderdagen `YYYY-MM-DD`: lokale datum, dagen optellen, tot middernacht
 │       ├── taskSelectors.ts    # Pure selectors per takenlijst: tasksForDay, unassignedTasks (§8.17)
+│       ├── openTasks.ts        # Aantal open taken per takenlijst en de tekst erbij (kaart en pagina, §8.18)
 │       ├── taskDrop.ts         # Wat een drop van een taak doet (planTaskDrop) en de keuzes B/C (§8.18)
 │       ├── taskFormat.ts       # Dagkop `Maandag` + `07-12`, doorgerold `04-12`, datumveld `07/12/2026`, tijdstip `07/12/2026, 14:05` (eigen vormen, geen Intl)
 │       ├── outbox.ts           # Pure outbox-helpers (entry, prune, retry)

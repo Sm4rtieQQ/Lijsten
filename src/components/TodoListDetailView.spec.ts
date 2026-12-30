@@ -127,6 +127,7 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     L.setActiveTodoList("X");
     wrapper = mount(TodoListDetailView);
     expect(wrapper.text()).toContain("Takenlijst ophalen…");
+    expect(wrapper.find('[data-testid="open-count"]').exists()).toBe(false);
     expect(wrapper.find(TITLE).exists()).toBe(false);
     expect(wrapper.findComponent({ name: "TasksSection" }).exists()).toBe(
       false,
