@@ -571,6 +571,13 @@ function withoutNewTodoList(
   entries: readonly OutboxEntry[],
   todoListId: string,
 ): OutboxEntry[] {
+  /** De lijst waar elke taak het laatst naartoe ging. */
+  const lastList = new Map<string, string>();
+  for (const entry of entries) {
+    if (entry.type === "task.create" || entry.type === "task.update") {
+      lastList.set(entry.task.id, entry.task.todoListId);
+    }
+  }
   /** Taken die alleen in de weggegooide lijst zijn aangemaakt. */
   const unsent = new Set<string>();
   return entries.flatMap((entry): OutboxEntry[] => {
@@ -587,6 +594,13 @@ function withoutNewTodoList(
         return [];
       case "task.update":
         if (entry.task.todoListId === todoListId) return [];
+        // Verhuisde hij later weer terug, dan gaat hij met de lijst mee.
+        if (
+          unsent.has(entry.task.id) &&
+          lastList.get(entry.task.id) === todoListId
+        ) {
+          return [];
+        }
         return unsent.delete(entry.task.id)
           ? [{ ...entry, type: "task.create" }]
           : [entry];
@@ -596,4 +610,22 @@ function withoutNewTodoList(
         return [entry];
     }
   });
+}
+
+/**
+ * De sleutels (`item:<id>`, `list:<id>`, …) van wat alleen op dit apparaat
+ * bestond en met het weggooien verdwijnt: een create die niet meer in de
+ * wachtrij staat. De server kent het niet, dus het scherm hoeft niet op een
+ * pull te wachten (LST-0070).
+ */
+export function discardedCreations(
+  before: readonly OutboxEntry[],
+  after: readonly OutboxEntry[],
+): Set<string> {
+  const created = (queue: readonly OutboxEntry[]): string[] =>
+    queue
+      .filter((entry) => entry.type.endsWith(".create"))
+      .map((entry) => blockKeys(entry)[0]!);
+  const left = new Set(created(after));
+  return new Set(created(before).filter((key) => !left.has(key)));
 }

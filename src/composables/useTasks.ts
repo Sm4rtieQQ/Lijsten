@@ -65,6 +65,8 @@ let boundUser: string | null = null;
 let bindToken = 0;
 /** Telt elke lokale mutatie (zie `useLists`): een pull gaat er nooit overheen. */
 let mutationCount = 0;
+/** `olderDays` toont mogelijk nog een weggegooide versie (LST-0070). */
+let olderDaysStale = false;
 
 export type TaskResult =
   | { ok: true; id: string }
@@ -94,6 +96,7 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   olderDays.value = {};
+  olderDaysStale = false;
   tasks.value = userId ? (loadTasks(userId, browserStorage) ?? []) : [];
 }
 onSyncUserChange(bind);
@@ -522,11 +525,13 @@ const isInt4 = (value: number): boolean =>
  * houden alleen hun eigen sleutels lokaal (`pinnedKeys`, LST-0059). Bestaat de `tasks`-tabel nog niet, dan
  * stil overslaan: geen fout, de pill blijft groen. Na het weggooien van een
  * geparkeerde operatie (`afterDiscard`, LST-0070) komen ook de geopende oudere
- * dagen opnieuw van de server; die vallen buiten de pull.
+ * dagen opnieuw van de server; die vallen buiten de pull. Lukt dat niet, dan
+ * probeert de volgende sync het weer.
  */
 async function pullFromServer(afterDiscard = false): Promise<string | null> {
   const user = boundUser;
   if (!user || !supabase) return null;
+  if (afterDiscard) olderDaysStale = true;
   const pinnedBefore = pinnedKeys(loadTaskQueue(user, browserStorage));
   if (pinnedBefore === null) return null;
   const token = bindToken;
@@ -549,13 +554,26 @@ async function pullFromServer(afterDiscard = false): Promise<string | null> {
   );
   tasks.value = merged;
   saveTasks(user, merged, browserStorage);
-  if (afterDiscard) {
-    // Best effort: elk bezoek aan een oudere dag haalt hem toch opnieuw op.
-    await Promise.all(Object.keys(olderDays.value).map(loadTasksForDay));
+  if (olderDaysStale) {
+    const days = await Promise.all(
+      Object.keys(olderDays.value).map(loadTasksForDay),
+    );
+    if (token !== bindToken) return null; // gebruiker gewisseld
+    for (const day of days) if (!day.ok) return day.error;
+    olderDaysStale = false;
   }
   return null;
 }
-registerPuller(pullFromServer, "tasks");
+
+/** Weggegooide nieuwe taken (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  mutationCount += 1;
+  for (const key of keys) {
+    if (key.startsWith("task:")) removeEverywhere(key.slice("task:".length));
+  }
+  persist();
+}
+registerPuller(pullFromServer, "tasks", dropDiscarded);
 
 export function useTasks() {
   return {

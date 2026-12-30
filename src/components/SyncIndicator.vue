@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
+import { useParkedDialog } from "../composables/useParkedDialog";
 import { useSync, type SyncStatus } from "../composables/useSync";
 import { formatDateTime, formatTime } from "../lib/taskFormat";
-import ParkedChangesDialog from "./ParkedChangesDialog.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
 
 const { status, lastSyncedAt, queueLength, parked, syncNow } = useSync();
@@ -57,7 +57,7 @@ const actionLabel = computed(() => {
  * Een tik synchroniseert meteen, behalve zolang er iets geparkeerd is: dan
  * opent hij het venster met die wijzigingen (LST-0070).
  */
-const showParked = ref(false);
+const { showParked } = useParkedDialog();
 function onTap(): void {
   if (hasParked.value) showParked.value = true;
   else void syncNow();
@@ -66,18 +66,17 @@ function onTap(): void {
 /**
  * Na het sluiten hoort de focus weer op de pill. De browser doet dat zelf,
  * behalve als de pill dan net synchroniseert (`disabled`): dan zodra hij klaar
- * is, tenzij de gebruiker intussen ergens anders is.
+ * is, tenzij de gebruiker intussen ergens anders is. Elke pill luistert: is de
+ * pagina achter het venster verdwenen, dan krijgt de pill van de zichtbare
+ * pagina de focus (een verborgen pill kan hem niet krijgen).
  */
 const pillEl = ref<HTMLButtonElement | null>(null);
 let returnFocus = false;
-function onParkedClose(): void {
-  showParked.value = false;
-  returnFocus = true;
-}
 watch(
   [showParked, isSyncing],
-  () => {
-    if (!returnFocus || showParked.value || isSyncing.value) return;
+  ([open], [wasOpen]) => {
+    if (wasOpen && !open) returnFocus = true;
+    if (!returnFocus || open || isSyncing.value) return;
     returnFocus = false;
     if (document.activeElement === document.body) pillEl.value?.focus();
   },
@@ -209,9 +208,5 @@ const ariaLabel = computed(
         }}</span>
       </template>
     </button>
-    <!-- Buiten de `aria-live`-zone: anders leest een schermlezer elke regel voor. -->
-    <Teleport to="body">
-      <ParkedChangesDialog v-if="showParked" @close="onParkedClose" />
-    </Teleport>
   </div>
 </template>

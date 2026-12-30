@@ -218,4 +218,15 @@ describe("discardEntry — taken (LST-0070)", () => {
       ),
     ).toEqual([{ ...moved, type: "task.create" }, later]);
   });
+
+  it("een nieuwe taak die eruit en weer terug verhuisde, gaat met de lijst mee", () => {
+    expect(
+      discardFirst(
+        parked({ type: "todo_list.create", todoList: todoList("T1") }),
+        entry({ type: "task.create", task: task("A") }),
+        entry({ type: "task.update", task: task("A", "T2") }),
+        entry({ type: "task.update", task: task("A") }),
+      ),
+    ).toEqual([]);
+  });
 });

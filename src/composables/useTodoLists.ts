@@ -209,7 +209,18 @@ async function pullFromServer(): Promise<string | null> {
   todoListsKnown.value = true;
   return null;
 }
-registerPuller(pullFromServer, "tasks");
+
+/** Weggegooide nieuwe takenlijsten, met hun taken (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  const gone = todoLists.value.filter((l) => keys.has(`todo:${l.id}`));
+  if (gone.length === 0) return;
+  mutationCount += 1;
+  todoLists.value = todoLists.value.filter((l) => !gone.includes(l));
+  // Ook een bestaande taak die erheen verhuisd was: de pull brengt hem terug.
+  for (const list of gone) tasks.removeTasksOfList(list.id);
+  persist();
+}
+registerPuller(pullFromServer, "tasks", dropDiscarded);
 
 export function useTodoLists() {
   return {

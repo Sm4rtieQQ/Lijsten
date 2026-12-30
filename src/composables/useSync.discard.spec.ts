@@ -263,6 +263,34 @@ describe("discardParked — taken (LST-0070)", () => {
     await discardOnly();
     expect(names()).toEqual(["Oude taak"]);
   });
+
+  it("lukt het herladen van die dag niet, dan is de pill rood en haalt de volgende sync hem alsnog", async () => {
+    server.seed(
+      "tasks",
+      taskRow(OLD_TASK, {
+        name: "Oude taak",
+        completed_at: `${OLD_DAY}T12:00:00.000Z`,
+        completed_on: OLD_DAY,
+      }),
+    );
+    await T.loadTasksForDay(OLD_DAY);
+    T.updateTask(OLD_TASK, { name: "Anders" });
+    await park();
+    const names = () => T.olderDays.value[OLD_DAY]!.map((task) => task.name);
+    // De tweede leesactie van de taken is die van de oudere dag.
+    let reads = 0;
+    refuses = (request) =>
+      request.op !== "select" || (request.table === "tasks" && ++reads === 2);
+
+    await discardParked(parked.value[0]!.opId);
+    expect(names()).toEqual(["Anders"]);
+    expect(status.value).toBe("error");
+
+    refuses = (request) => request.op !== "select";
+    await syncWithServer();
+    expect(names()).toEqual(["Oude taak"]);
+    expect(status.value).toBe("synced");
+  });
 });
 
 describe("discardParked — verloop (LST-0070)", () => {
@@ -299,6 +327,72 @@ describe("discardParked — verloop (LST-0070)", () => {
     await syncWithServer();
     expect(itemTexts()).toEqual(["Melk"]);
     expect(status.value).toBe("synced");
+  });
+
+  it("offline verdwijnt een nieuw lijstje of een nieuwe takenlijst meteen, met de inhoud", async () => {
+    const list = L.createNewList("Vakantie");
+    const todo = D.createTodoList("Tuin");
+    if (!list.ok || !todo.ok) throw new Error("niet aangemaakt");
+    L.addItem(list.id, "Tent");
+    T.addTask({ todoListId: todo.id, name: "Snoeien" });
+    for (let i = 0; i < 3; i++) await syncWithServer();
+    expect(parked.value).toHaveLength(2);
+    L.setActiveList(list.id);
+    setOnline(false);
+    window.dispatchEvent(new Event("offline"));
+
+    for (const { opId } of [...parked.value]) await discardParked(opId);
+
+    expect(L.lists.value.map((l) => l.title)).toEqual(["Boodschappen"]);
+    expect(L.activeListId.value).toBeNull();
+    expect(D.todoLists.value.map((l) => l.title)).toEqual(["Klussen"]);
+    expect(taskNames()).toEqual(["Tandarts bellen"]);
+    // Ook na een herstart: de cache is mee opgeschoond.
+    expect(localStorage.getItem(`lijstjes:data:${USER}`)).not.toContain("Tent");
+    expect(localStorage.getItem(`lijstjes:tasks:${USER}`)).not.toContain(
+      "Snoeien",
+    );
+  });
+
+  it("offline verdwijnen een nieuw item en een nieuwe taak meteen", async () => {
+    L.addItem(LIST, "Havermelk");
+    T.addTask({ todoListId: TODO, name: "Ramen lappen" });
+    for (let i = 0; i < 3; i++) await syncWithServer();
+    setOnline(false);
+    window.dispatchEvent(new Event("offline"));
+
+    for (const { opId } of [...parked.value]) await discardParked(opId);
+
+    expect(itemTexts()).toEqual(["Melk"]);
+    expect(taskNames()).toEqual(["Tandarts bellen"]);
+  });
+
+  it("wat tijdens een lopende sync wordt weggegooid, wordt niet meer verstuurd", async () => {
+    L.renameItem(ITEM, "Karnemelk");
+    L.renameList(LIST, "Winkel");
+    for (let i = 0; i < 6; i++) await syncWithServer();
+    expect(parked.value.map((entry) => entry.type)).toEqual([
+      "item.update",
+      "list.update",
+    ]);
+    // De server neemt nu alles aan; het weggooien valt tijdens het eerste request.
+    const second = parked.value[1]!.opId;
+    const before = server.requests.length;
+    let discarding: Promise<void> | undefined;
+    refuses = (request) => {
+      if (request.op !== "select") discarding ??= discardParked(second);
+      return false;
+    };
+    await syncWithServer();
+    await discarding;
+
+    const writes = server.requests
+      .slice(before)
+      .filter((request) => request.op !== "select")
+      .map((request) => request.table);
+    expect(writes).toEqual(["list_items"]);
+    expect(L.lists.value.map((list) => list.title)).toEqual(["Boodschappen"]);
+    expect(parked.value).toEqual([]);
   });
 
   it("weggooien tijdens een lopende sync: daarna volgt een nieuwe", async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 
 import type { SyncStatus } from "../composables/useSync";
@@ -29,19 +29,7 @@ vi.mock("../composables/useSync", async () => {
     useSync: () => ({ status, lastSyncedAt, queueLength, parked, syncNow }),
   };
 });
-// Het venster zelf staat in ParkedChangesDialog.spec.ts.
-vi.mock("./ParkedChangesDialog.vue", async () => {
-  const { defineComponent, h } = await import("vue");
-  return {
-    default: defineComponent({
-      name: "ParkedChangesDialog",
-      emits: ["close"],
-      setup: () => () => h("dialog"),
-    }),
-  };
-});
-
-import ParkedChangesDialog from "./ParkedChangesDialog.vue";
+import { useParkedDialog } from "../composables/useParkedDialog";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
 
@@ -311,6 +299,12 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
 });
 
 describe("SyncIndicator met een geparkeerde wijziging (LST-0070)", () => {
+  // Het venster zelf staat in App.vue; zie App.spec.ts.
+  const { showParked } = useParkedDialog();
+  afterEach(() => {
+    showParked.value = false;
+  });
+
   async function mountParked(): Promise<ReturnType<typeof mount>> {
     await mountPill("error").then((pill) => pill.unmount());
     holder.refs!.parked.value = [{}];
@@ -328,15 +322,12 @@ describe("SyncIndicator met een geparkeerde wijziging (LST-0070)", () => {
       "Fout bij synchroniseren. Bekijk niet verstuurde wijzigingen. " +
         "Laatste synchronisatie: nog niet gesynchroniseerd.",
     );
-    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
+    expect(showParked.value).toBe(false);
 
     await pill.trigger("click");
 
     expect(syncNow).not.toHaveBeenCalled();
-    const dialog = wrapper.findComponent(ParkedChangesDialog);
-    expect(dialog.exists()).toBe(true);
-    // Niet in de `aria-live`-zone van de pill.
-    expect((dialog.element as Element).closest("[aria-live]")).toBeNull();
+    expect(showParked.value).toBe(true);
     wrapper.unmount();
   });
 
@@ -346,7 +337,7 @@ describe("SyncIndicator met een geparkeerde wijziging (LST-0070)", () => {
     expect(pill.attributes("aria-haspopup")).toBeUndefined();
     await pill.trigger("click");
     expect(syncNow).toHaveBeenCalledTimes(1);
-    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
+    expect(showParked.value).toBe(false);
   });
 
   it("na het sluiten komt de focus terug op de pill, ook als die eerst nog synchroniseert", async () => {
@@ -355,14 +346,24 @@ describe("SyncIndicator met een geparkeerde wijziging (LST-0070)", () => {
     await pill.trigger("click");
     holder.refs!.parked.value = [];
     holder.refs!.status.value = "syncing";
-    wrapper.findComponent(ParkedChangesDialog).vm.$emit("close");
+    showParked.value = false;
     await flushPromises();
-    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
     expect(document.activeElement).toBe(document.body);
 
     holder.refs!.status.value = "synced";
     await flushPromises();
     expect(document.activeElement).toBe(pill.element);
     wrapper.unmount();
+  });
+
+  it("verdwijnt de pagina achter het venster, dan krijgt een andere pill de focus", async () => {
+    const opened = await mountParked();
+    const other = mount(SyncIndicator, { attachTo: document.body });
+    await opened.get("button").trigger("click");
+    opened.unmount();
+    showParked.value = false;
+    await flushPromises();
+    expect(document.activeElement).toBe(other.get("button").element);
+    other.unmount();
   });
 });

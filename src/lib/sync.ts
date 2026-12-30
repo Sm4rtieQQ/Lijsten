@@ -104,8 +104,8 @@ export interface FlushResult {
 interface FlushOptions {
   /**
    * Ook de geparkeerde operaties opnieuw proberen (#10), elk één keer. Bij
-   * een volledige sync (de pill `Probeer opnieuw`, de swipe, terugkeren naar
-   * de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
+   * een volledige sync (`Probeer opnieuw` in het venster, de swipe, terugkeren
+   * naar de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
    */
   retryParked?: boolean;
   /**
@@ -292,7 +292,22 @@ export async function flushOutbox(
     syncedCount += entries.length;
   };
 
+  /**
+   * Wat de gebruiker intussen weggooide (LST-0070) gaat de deur niet meer uit;
+   * wat daardoor veranderde, gaat in zijn nieuwe vorm. Is de opslag gewist
+   * (uitloggen), dan maakt de run af wat hij al had.
+   */
+  const dropDiscarded = (): void => {
+    if (backend.getItem(store.key(userId)) === null) return;
+    const stored = new Map(
+      store.load(userId, backend).map((entry) => [entry.opId, entry]),
+    );
+    const left = pending.flatMap((entry) => stored.get(entry.opId) ?? []);
+    pending.splice(0, pending.length, ...left);
+  };
+
   for (;;) {
+    dropDiscarded();
     // Opeenvolgende creates/deletes gaan samen in één request (§7.3); wat
     // achter een geparkeerde operatie wacht, slaan we over (#10).
     const batch = nextBatch(readyEntries(pending, blocked));
