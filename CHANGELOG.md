@@ -18,6 +18,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Weigert de server een wijziging, dan opent een tik op de rode sync-pill het venster
   `Niet verstuurd`. Daar zie je welke wijzigingen niet verstuurd zijn, probeer je het opnieuw of
   gooi je een wijziging weg. Na `Weggooien` staat de versie van de server er weer.
+- De tooltip van de sync-pill bestaat uit zinnen, zonder punten ertussen:
+  `In wachtrij. Laatste sync: 08/12/2026, 14:05. 2 in de wachtrij.`
 
 ## [1.6.0] — 2026-12-08
 

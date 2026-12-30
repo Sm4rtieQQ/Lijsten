@@ -5,7 +5,7 @@ export interface ParkedChange {
   opId: string;
   /** De naam van het item, de taak of de lijst; anders `Een item` e.d. */
   name: string;
-  /** Wat er gebeurde en waar, bv. `Item toegevoegd · Boodschappen`. */
+  /** Wat er gebeurde en waar, bv. `Item toegevoegd aan Boodschappen`. */
   detail: string;
   /** Wat er nog meer weggaat; te tonen na de eerste tik op `Weggooien`. */
   warning: string | null;
@@ -34,19 +34,23 @@ export function describeParked(
       ? "Gooit ook latere wijzigingen hiervan weg."
       : null,
   ): ParkedChange => ({ opId: entry.opId, name, detail, warning });
-  const within = (what: string, title: string | undefined): string =>
-    title ? `${what} · ${title}` : what;
+  /** `<wat> aan <lijst>`; zonder lijst alleen wat er gebeurde. */
+  const within = (
+    what: string,
+    preposition: "aan" | "in",
+    title: string | undefined,
+  ): string => (title ? `${what} ${preposition} ${title}` : what);
 
   switch (entry.type) {
     case "item.create":
       return line(
         entry.item.text,
-        within("Item toegevoegd", listTitle(entry.item.listId)),
+        within("Item toegevoegd", "aan", listTitle(entry.item.listId)),
       );
     case "item.update":
       return line(
         entry.item.text,
-        within("Item gewijzigd", listTitle(entry.item.listId)),
+        within("Item gewijzigd", "in", listTitle(entry.item.listId)),
       );
     case "item.delete": {
       const title = listTitle(entry.listId);
@@ -75,12 +79,12 @@ export function describeParked(
     case "task.create":
       return line(
         entry.task.name,
-        within("Taak toegevoegd", todoListTitle(entry.task.todoListId)),
+        within("Taak toegevoegd", "aan", todoListTitle(entry.task.todoListId)),
       );
     case "task.update":
       return line(
         entry.task.name,
-        within("Taak gewijzigd", todoListTitle(entry.task.todoListId)),
+        within("Taak gewijzigd", "in", todoListTitle(entry.task.todoListId)),
       );
     case "task.delete":
       return line("Een taak", "Taak verwijderd");

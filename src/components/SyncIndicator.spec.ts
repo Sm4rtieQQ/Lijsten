@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { nextTick } from "vue";
 
 import type { SyncStatus } from "../composables/useSync";
 
@@ -153,10 +154,41 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
   it("zet status en tijdstip in de tooltip", async () => {
     holder.refs!.queueLength.value = 0;
     const wrapper = await mountPill("synced");
-    const title = wrapper.get("button").attributes("title");
-    expect(title).toContain("Gesynchroniseerd");
-    expect(title).toContain("laatste sync: nog niet gesynchroniseerd");
+    expect(wrapper.get("button").attributes("title")).toBe(
+      "Gesynchroniseerd. Laatste sync: nog niet gesynchroniseerd.",
+    );
   });
+
+  // LST-0094: hele zinnen, geen scheidingsteken.
+  it.each([
+    [
+      "pending",
+      2,
+      "In wachtrij. Laatste sync: 08/12/2026, 14:05. 2 in de wachtrij.",
+    ],
+    [
+      "error",
+      1,
+      "Fout bij synchroniseren. Laatste sync: 08/12/2026, 14:05. 1 in de wachtrij.",
+    ],
+    ["syncing", 0, "Synchroniseren… Laatste sync: 08/12/2026, 14:05."],
+  ] as const)(
+    "%s met %i in de wachtrij: de tooltip bestaat uit zinnen",
+    async (status, queued, title) => {
+      const wrapper = await mountPill(status);
+      holder.refs!.queueLength.value = queued;
+      holder.refs!.lastSyncedAt.value = new Date(
+        2026,
+        11,
+        8,
+        14,
+        5,
+      ).toISOString();
+      await nextTick();
+      expect(wrapper.get("button").attributes("title")).toBe(title);
+      holder.refs!.queueLength.value = 0;
+    },
+  );
 
   it("is tijdens het synchroniseren niet klikbaar", async () => {
     const wrapper = await mountPill("syncing");

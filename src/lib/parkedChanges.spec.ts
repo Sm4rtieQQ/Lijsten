@@ -42,14 +42,14 @@ describe("describeParked (LST-0070)", () => {
     [
       { type: "item.create", item },
       "Havermelk",
-      "Item toegevoegd · Boodschappen",
+      "Item toegevoegd aan Boodschappen",
       null,
       "Item toegevoegd",
     ],
     [
       { type: "item.update", item },
       "Havermelk",
-      "Item gewijzigd · Boodschappen",
+      "Item gewijzigd in Boodschappen",
       null,
       "Item gewijzigd",
     ],
@@ -91,14 +91,14 @@ describe("describeParked (LST-0070)", () => {
     [
       { type: "task.create", task },
       "Tandarts bellen",
-      "Taak toegevoegd · Klussen",
+      "Taak toegevoegd aan Klussen",
       null,
       "Taak toegevoegd",
     ],
     [
       { type: "task.update", task },
       "Tandarts bellen",
-      "Taak gewijzigd · Klussen",
+      "Taak gewijzigd in Klussen",
       null,
       "Taak gewijzigd",
     ],
