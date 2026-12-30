@@ -52,6 +52,8 @@ const taskSyncMetaKey = (userId: string): string =>
  */
 const todoListsKey = (userId: string): string =>
   `lijstjes:todo-lists:${userId}`;
+/** De versie waarvan "Wat is er nieuw" hier het laatst gezien is (LST-0082). */
+const whatsNewKey = (userId: string): string => `lijstjes:whats-new:${userId}`;
 
 export interface SyncMeta {
   /** ISO-tijdstip van de laatste succesvolle sync, of null als nog nooit. */
@@ -307,9 +309,25 @@ export function releaseFlushLease(
   }
 }
 
+/** De laatst geziene versie zoals opgeslagen; `null` = nog nooit. */
+export function loadSeenVersion(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): string | null {
+  return backend.getItem(whatsNewKey(userId));
+}
+
+export function saveSeenVersion(
+  userId: string,
+  version: string,
+  backend: StorageBackend = browserStorage,
+): void {
+  backend.setItem(whatsNewKey(userId), version);
+}
+
 /**
  * Wist alle per-user keys (data + outbox + sync-meta + pagina + lease, de
- * drie taakkeys en de takenlijsten). Wordt aangeroepen bij uitloggen.
+ * drie taakkeys, de takenlijsten en de laatst geziene versie). Wordt aangeroepen bij uitloggen.
  */
 export function clearUserData(
   userId: string,
@@ -324,6 +342,7 @@ export function clearUserData(
   backend.removeItem(taskQueueKey(userId));
   backend.removeItem(taskSyncMetaKey(userId));
   backend.removeItem(todoListsKey(userId));
+  backend.removeItem(whatsNewKey(userId));
 }
 
 export {
@@ -336,4 +355,5 @@ export {
   taskQueueKey,
   taskSyncMetaKey,
   todoListsKey,
+  whatsNewKey,
 };

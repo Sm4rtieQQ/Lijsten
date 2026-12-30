@@ -10,6 +10,7 @@ import ResetPasswordView from "./components/ResetPasswordView.vue";
 import SplashView from "./components/SplashView.vue";
 import TodoListDetailView from "./components/TodoListDetailView.vue";
 import VerifyEmailView from "./components/VerifyEmailView.vue";
+import WhatsNewDialog from "./components/WhatsNewDialog.vue";
 import { useAuth, wasLastSignOutUserInitiated } from "./composables/useAuth";
 import {
   disposeBackButton,
@@ -24,6 +25,7 @@ import {
   flushNow,
   syncWithServerIfStale,
 } from "./composables/useSync";
+import { prepareWhatsNew } from "./composables/useWhatsNew";
 
 const {
   user,
@@ -138,6 +140,8 @@ watch(
       reset();
       bindSyncUser(null);
     }
+    // Vóór de pull van hydrate: die vult de cache waar dit naar kijkt (§8.21).
+    prepareWhatsNew(nextId);
     // Eerst de sync binden: hydrate synchroniseert via useSync (§7.4).
     bindSyncUser(nextId);
     beginHydrate(hydrate(nextId));
@@ -249,6 +253,8 @@ onBeforeUnmount(() => {
       <TodoListDetailView v-show="!!activeTodoListId" />
       <!-- Swipe omlaag synchroniseert, op elk scherm (§8.14). -->
       <PullToRefresh />
+      <!-- Buiten de views: in een verborgen view toont een dialoog niets (§8.21). -->
+      <WhatsNewDialog />
     </template>
     <VerifyEmailView
       v-else-if="verificationEmail"
