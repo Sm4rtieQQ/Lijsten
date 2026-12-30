@@ -1,0 +1,80 @@
+# device-tests.md §5 "Taken", deel 3 (LST-0088, AGENTS.md §8.13 en §8.18): de
+# keuze `Overzicht | Per dag` op de pagina van een takenlijst. Start op het
+# takenoverzicht (einde van tasks-drag) met drie taken op vandaag. De namen van
+# de dagvakken hangen van de datum af; daarom kiest de flow op het aantal
+# (`…, 3 open taken` is vandaag, `…, geen taken` een lege dag in deze week).
+# Eindigt op het takenoverzicht, met Per dag als laatst gebruikte weergave.
+appId: com.lijstjes.app.debug
+name: "§5 Overzicht van een takenlijst"
+---
+- assertVisible: "Takenlijst ${TASK_LIST} openen"
+- tapOn: "Takenlijst ${TASK_LIST} openen"
+- extendedWaitUntil:
+    notVisible: "Takenlijst .* openen"
+    timeout: 10000
+
+# De eerste keer opent een takenlijst op Per dag.
+- assertVisible: "Volgende dag"
+- tapOn: "Overzicht"
+- extendedWaitUntil:
+    visible: "Vijf weken later"
+    timeout: 10000
+- assertNotVisible: "Volgende dag"
+- assertVisible: "[a-z]+ [0-9]+ [a-z]+, 3 open taken"
+- takeScreenshot: taken-10-overzicht-kalender
+
+# Een lege dag in de eerste week kiezen en openen in Per dag.
+- tapOn:
+    text: "[a-z]+ [0-9]+ [a-z]+( [0-9]+)?, geen taken"
+    index: 0
+- scrollUntilVisible:
+    element: "Open deze dag"
+    direction: DOWN
+- assertVisible: "Niets gepland."
+- tapOn: "Open deze dag"
+- extendedWaitUntil:
+    visible: "Terug naar vandaag"
+    timeout: 10000
+- assertVisible: "Volgende dag"
+- takeScreenshot: taken-11-open-deze-dag
+
+# Terugknop op Per dag: eerst naar vandaag, de pagina blijft open.
+- pressKey: back
+- extendedWaitUntil:
+    visible: "Drie"
+    timeout: 10000
+- assertNotVisible: "Terug naar vandaag"
+
+# Terugknop op het Overzicht: eerst deze week met vandaag, dan de lijst uit.
+- tapOn: "Overzicht"
+- extendedWaitUntil:
+    visible: "Vijf weken later"
+    timeout: 10000
+- tapOn: "Vijf weken later"
+- extendedWaitUntil:
+    notVisible: "[a-z]+ [0-9]+ [a-z]+, 3 open taken"
+    timeout: 10000
+- pressKey: back
+- extendedWaitUntil:
+    visible: "[a-z]+ [0-9]+ [a-z]+, 3 open taken"
+    timeout: 10000
+- pressKey: back
+- extendedWaitUntil:
+    visible: "Takenlijst ${TASK_LIST} openen"
+    timeout: 10000
+
+# De laatst gebruikte weergave blijft; daarna terug naar Per dag voor de flows
+# hierna.
+- tapOn: "Takenlijst ${TASK_LIST} openen"
+- extendedWaitUntil:
+    visible: "Vijf weken later"
+    timeout: 10000
+- takeScreenshot: taken-12-overzicht-onthouden
+- tapOn: "Per dag"
+- extendedWaitUntil:
+    visible: "Volgende dag"
+    timeout: 10000
+- tapOn: "Mijn taken"
+- extendedWaitUntil:
+    visible: "Takenlijst ${TASK_LIST} openen"
+    timeout: 10000
