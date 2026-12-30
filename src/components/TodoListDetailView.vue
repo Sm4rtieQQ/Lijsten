@@ -3,7 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
+import { useTasks } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
+import { countOpenTasks, openTasksText } from "../lib/openTasks";
 import EditableTitle from "./EditableTitle.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import TasksSection from "./TasksSection.vue";
@@ -13,13 +15,21 @@ import UiButton from "./ui/UiButton.vue";
  * De pagina van één takenlijst (LST-0051), zoals de pagina van een lijst
  * (`ListDetailView`): de naam als titel (hernoemen zoals een lijst), dan
  * `< Mijn taken` op de plek van `< Alle lijstjes`, dan de dagweergave en
- * Niet ingepland van deze lijst (`TasksSection`). Geen sectieknop.
+ * Niet ingepland van deze lijst (`TasksSection`). Geen sectieknop. Boven de
+ * pill staat het aantal open taken, zoals op de kaart (LST-0074).
  */
 const { activeTodoListId, setActiveTodoList } = useLists();
 const { todoLists, todoListsKnown, renameTodoList } = useTodoLists();
 
 const todoList = computed(() =>
   todoLists.value.find((list) => list.id === activeTodoListId.value),
+);
+
+const { tasks } = useTasks();
+const openText = computed(() =>
+  openTasksText(
+    countOpenTasks(tasks.value).get(activeTodoListId.value ?? "") ?? 0,
+  ),
 );
 
 /** Leeg of ongeldig: `EditableTitle` zet de oude titel terug. */
@@ -83,7 +93,18 @@ onBeforeUnmount(() => {
           </template>
           Mijn taken
         </UiButton>
-        <SyncIndicator />
+        <!-- Het aantal ligt los boven de pill, zodat niets verschuift; het
+             klikvlak van de pill eronder blijft heel. -->
+        <div class="relative">
+          <p
+            v-if="todoList"
+            class="pointer-events-none absolute right-0 bottom-full mb-0.5 text-sm whitespace-nowrap text-muted"
+            data-testid="open-count"
+          >
+            {{ openText }}
+          </p>
+          <SyncIndicator />
+        </div>
       </header>
 
       <!-- `key`: een andere takenlijst begint weer op vandaag, zonder open

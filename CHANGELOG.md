@@ -3,6 +3,13 @@
 Alle noemenswaardige wijzigingen aan Lijstjes, nieuwste bovenaan.
 Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
+## [Nog niet uitgebracht]
+
+### Taken
+
+- De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
+  kaart in het overzicht.
+
 ## [1.6.0] — 2026-12-08
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)
