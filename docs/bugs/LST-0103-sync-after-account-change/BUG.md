@@ -13,7 +13,7 @@ A sync of account A is running. Sign out and sign in with B before it ends: B ge
 **Failing test (3a):** `src/composables/useSync.account.spec.ts`
 Run with: `npx --no-install vitest run src/composables/useSync.account.spec.ts`
 
-The specs for the defect fail on the base (`5b6576d`). The same-account spec, and the ones under "een item dat al onderweg was" where the item was changed before the switch, guard behaviour that must stay. The first and four of those six pass there too.
+The specs for the defect fail on the base (`5b6576d`). The same-account spec, and the ones under "een item dat al onderweg was" where the item was changed before the switch, guard behaviour that must stay. The first and six of those eight pass there too.
 
 ## Root Cause
 
@@ -52,8 +52,8 @@ A run belongs to one sign-in, counted by a number that goes up on every real cha
 ## Verification
 
 **Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** ceb37bd
-**Score:** 8 / 10
+**Reviewed against commit:** d24d016
+**Score:** 9 / 10
 **Verdict:** PASS
 
 ### Reproduction
@@ -62,33 +62,31 @@ A run belongs to one sign-in, counted by a number that goes up on every real cha
 
 ```
  Test Files  3 passed (3)
-      Tests  132 passed (132)
+      Tests  136 passed (136)
 ```
 
-Cross-checks in a scratch copy:
+Cross-checks on the account spec (20 tests) in a scratch copy:
 
-- With `useSync.ts` and `sync.ts` of `5b6576d`: 13 of the 16 account specs fail. The three that pass are the same-account guard and the two "nieuw item dat al onderweg was" cases; those two guard against the first version of the fix, not against the original defect.
-- With `sync.ts` of `eb7d500`: the two "nieuw item" cases, the "bundel die los opnieuw gaat" case and two dropped specs fail; all pass on HEAD.
+- With `useSync.ts` and `sync.ts` of `5b6576d`: 15 fail, 5 pass (the same-account guard and four "item dat al onderweg was" cases).
+- With `useSync.ts` of `ceb37bd`: both "terug naar hetzelfde account vóór het antwoord" cases fail (edit and delete). This is the lease case of the earlier pass; it passes on HEAD, so it is gone.
+- With `sync.ts` of `ceb37bd`: both "er komt geen antwoord" cases fail; they pass on HEAD.
 
-Full suite on HEAD: 1177 tests passed (reported by the caller, not rerun). `vue-tsc -b` and `eslint src` reported nothing.
+Full suite on d24d016: 1181 tests passed (reported by the caller, not rerun).
 
-The changes in `useSync.dropped.spec.ts` against the base are justified: the new LST-0126 cases, and A, B, A now expects a new sync instead of the old spinner.
+**Added after this pass** (`f180141`, specs and the fake server only): two cases in which the connection drops, which supabase-js reports as an error without a code. Both fail when that error does not count as "no answer". The account spec now has 22 tests, 15 of which fail on `5b6576d`; the full suite has 1183, all passing.
 
 ### Regression scan
 
 | File | Change | Note |
 |------|--------|------|
-| src/lib/sync.ts (`stopped`) | OK | After a switch only a create that succeeded (or already exists) leaves the queue; update, delete and reorder stay; no meta is written. |
-| src/lib/sync.ts with the lease | MINOR | An edit can get lost without Web Locks, see below. Also in eb7d500, missed in that pass. |
-| src/composables/useSync.ts | OK | Unchanged since eb7d500. |
-| src/composables/useSync.account.spec.ts, dropped spec | OK | Specs added and made independent of the create marker; no expectation weakened without a reason under Fix. |
-| AGENTS.md | MINOR | The reorder exception is now listed. It sits before "Blijft de wachtrij bewaard, dan gaat die wijziging ...", so "die wijziging" now reads as the reorder. |
-
-**The lease case**, reproduced with a temporary spec in the scratch copy (the test environment has no Web Locks): A's create is on its way, A edits that item, the session ends with the queue kept, B signs in and A signs in again before the request ends. A's new run passes the lease and `compactOutbox` folds the edit into the create that is still on its way. The old answer then removes it: the server keeps "melk" instead of "karnemelk" and the queue is empty. On `5b6576d` the edit arrives. By the same path a delete would be folded away too (not run). With Web Locks the new run waits for the old one before it reads the queue (from the code, not run). It takes a browser without Web Locks and A, B, A within one request (at most 10 s), so it does not block the PR.
+| src/composables/useSync.ts (`running`) | OK | A new run waits for the previous run of the same account only; another account does not wait. No run calls `lockedFlush` from inside itself, so it cannot wait on itself. |
+| src/lib/sync.ts (`unanswered`, `stopped`) | OK | Set only when the request was sent and the error has no code, as the installed postgrest-js reports network errors (read in its source). A request that never left gets no attempt. |
+| src/composables/useSync.account.spec.ts | OK | Cases added and one stricter assertion; nothing weakened. |
+| AGENTS.md, BUG.md | OK | Match the code; the reorder sentence no longer splits the one about the next sign-in. |
 
 ### Required fixes before PR
 
-None required. Optional: add the lease case to Notes (or check that #136 closes it, not checked here), and move the reorder sentence in `AGENTS.md` after the "volgende login" sentence. The session behaviour of supabase-js against a real server was not tried; the specs use a fake client.
+None. The session behaviour of supabase-js against a real server was not tried; the specs use a fake client.
 
 ## Notes / Follow-ups
 
