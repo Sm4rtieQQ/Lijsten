@@ -25,7 +25,12 @@ import {
   normalizeTaskName,
 } from "../lib/taskValidation";
 import type { Task } from "../types/app";
-import type { OutboxEntry, TaskOpPayload } from "../types/sync";
+import {
+  PULL_DROPPED,
+  type OutboxEntry,
+  type PullResult,
+  type TaskOpPayload,
+} from "../types/sync";
 import { todoLists } from "./todoListState";
 import { createId } from "../lib/utils";
 import {
@@ -522,21 +527,21 @@ const isInt4 = (value: number): boolean =>
  * houden alleen hun eigen sleutels lokaal (`pinnedKeys`, LST-0059). Bestaat de `tasks`-tabel nog niet, dan
  * stil overslaan: geen fout, de pill blijft groen.
  */
-async function pullFromServer(): Promise<string | null> {
+async function pullFromServer(): Promise<PullResult> {
   const user = boundUser;
   if (!user || !supabase) return null;
   const pinnedBefore = pinnedKeys(loadTaskQueue(user, browserStorage));
-  if (pinnedBefore === null) return null;
+  if (pinnedBefore === null) return PULL_DROPPED;
   const token = bindToken;
   const mutationsBefore = mutationCount;
 
   const result = await pullTasksFromServer(user, supabase, localDateString());
-  if (token !== bindToken) return null; // gebruiker gewisseld
+  if (token !== bindToken) return PULL_DROPPED; // gebruiker gewisseld
   if (result.missingTable) return null;
   if (result.error) return result.error;
   const pinnedAfter = pinnedKeys(loadTaskQueue(user, browserStorage));
   if (mutationCount !== mutationsBefore || pinnedAfter === null) {
-    return null; // lokale state blijft leidend; de volgende sync haalt in
+    return PULL_DROPPED; // lokale state blijft leidend; `useSync` haalt later in
   }
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
   const merged = mergeTasks(

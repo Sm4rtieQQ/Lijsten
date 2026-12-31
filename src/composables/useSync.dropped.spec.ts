@@ -1,0 +1,493 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { watch } from "vue";
+
+import {
+  fakeSupabase,
+  type PgError,
+  type Row,
+} from "../lib/testing/fakeSupabase";
+
+/**
+ * Een weggegooide pull is geen sync (LST-0080), met de echte `useSync`,
+ * `useLists`, `useTasks` en `useTodoLists` tegen een nep-Supabase. Een lokale
+ * wijziging tijdens de pull gooit het antwoord terecht weg (§7.4), maar dan is
+ * er niets binnengekomen: geen nieuw tijdstip, en de gegevens komen later
+ * vanzelf alsnog.
+ */
+
+const mocks = vi.hoisted(() => ({ client: null as unknown }));
+
+vi.mock("../lib/supabase", () => ({
+  get supabase() {
+    return mocks.client;
+  },
+  isSupabaseConfigured: true,
+}));
+
+// Eén instantie: het slot over tabbladen heen staat in useSync.multitab.spec.ts.
+vi.mock("../lib/flushLock", () => ({
+  withFlushLock: (_userId: string, fn: () => Promise<unknown>) => fn(),
+}));
+
+import {
+  browserStorage,
+  loadQueue,
+  loadSyncMeta,
+  saveQueue,
+  saveSyncMeta,
+} from "../lib/storage";
+import { useLists } from "./useLists";
+import {
+  AUTO_PULL_MIN_INTERVAL_MS,
+  FLUSH_DEBOUNCE_MS,
+  MAX_FLUSH_WAIT_MS,
+  bindSyncUser,
+  flushNow,
+  registerPuller,
+  syncWithServer,
+  syncWithServerIfStale,
+  useSync,
+} from "./useSync";
+import { useTasks } from "./useTasks";
+import { useTodoLists } from "./useTodoLists";
+
+const USER = "00000000-0000-4000-8000-0000000000e1";
+const L1 = "6f1e2d3c-4b5a-4968-8776-655443322110";
+const T1 = "7f1e2d3c-4b5a-4968-8776-655443322110";
+const EARLIER = "2026-12-30T08:00:00.000Z";
+const START = new Date("2026-12-30T10:00:00.000Z");
+
+const { status, lastSyncedAt, queueLength } = useSync();
+const L = useLists();
+const T = useTasks();
+const TL = useTodoLists();
+
+const row = (id: string, title: string): Row => ({
+  id,
+  owner_id: USER,
+  title,
+  position: 0,
+  created_at: EARLIER,
+  updated_at: EARLIER,
+});
+
+type Table = "lists" | "tasks" | "todo_lists";
+/** Wat er lokaal gebeurt terwijl de server deze tabel beantwoordt (één keer). */
+let during: Partial<Record<Table, () => void>> = {};
+/** Hoe vaak de lijsten zijn opgehaald (elke ronde pullt ze precies één keer). */
+let pulls = 0;
+/** Wat er lokaal gebeurt terwijl de server iets opslaat (één keer). */
+let duringWrite: (() => void) | null = null;
+/** De server geeft op elk request van dit soort een (tijdelijke) fout. */
+let failing: "select" | "write" | null = null;
+/** Houdt de pull vast tussen de lijsten en de taken, tot `release()`. */
+let release: (() => void) | null = null;
+let gate: Promise<void> | null = null;
+const holdPull = () => {
+  gate = new Promise((resolve) => {
+    release = () => {
+      gate = null;
+      resolve();
+    };
+  });
+};
+/** Elke stand van de pill sinds `watchPill()`. */
+let seen: string[] = [];
+let stopWatching: (() => void) | null = null;
+const watchPill = () => {
+  seen = [];
+  stopWatching = watch(status, (value) => seen.push(value), { flush: "sync" });
+};
+const setOnline = (value: boolean) => {
+  Object.defineProperty(window.navigator, "onLine", {
+    configurable: true,
+    value,
+  });
+  window.dispatchEvent(new Event(value ? "online" : "offline"));
+};
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const SERVER_ERROR: PgError = { code: "57014", message: "timeout" };
+// Telt de pull-rondes en kan er een vasthouden.
+registerPuller(async () => {
+  pulls += 1;
+  await gate;
+  return null;
+});
+
+const addItem = () => void L.addItem(L1, "melk");
+const addTask = () => void T.addTask({ name: "Bellen", todoListId: T1 });
+const cases: Array<[string, Table, () => void]> = [
+  ["lijsten", "lists", addItem],
+  ["taken", "tasks", addTask],
+  ["takenlijsten", "todo_lists", addTask],
+];
+
+const titles = () => [L.lists.value[0]?.title, TL.todoLists.value[0]?.title];
+
+beforeEach(async () => {
+  vi.useFakeTimers({ now: START });
+  localStorage.clear();
+  during = {};
+  pulls = 0;
+  failing = null;
+  duringWrite = null;
+  gate = null;
+  const server = fakeSupabase({
+    errorFor: ({ op }) => {
+      if (op !== "select") {
+        const change = duringWrite;
+        duringWrite = null;
+        change?.();
+      }
+      return failing === (op === "select" ? "select" : "write")
+        ? SERVER_ERROR
+        : null;
+    },
+    alterSelect: (answer, { table }) => {
+      const change = during[table as Table];
+      delete during[table as Table];
+      change?.();
+      return answer;
+    },
+  });
+  server.seed("lists", row(L1, "Lijst"));
+  server.seed("todo_lists", row(T1, "Takenlijst"));
+  mocks.client = server.client;
+  bindSyncUser(USER);
+  await L.hydrate(USER);
+  expect(titles()).toEqual(["Lijst", "Takenlijst"]);
+
+  // De vorige sync is van eerder; intussen wijzigde een ander apparaat alles.
+  saveSyncMeta(
+    USER,
+    { lastSyncedAt: EARLIER, lastError: null },
+    browserStorage,
+  );
+  bindSyncUser(USER);
+  server.rows("lists")[0]!.title = "Nieuw";
+  server.rows("todo_lists")[0]!.title = "Nieuw";
+  pulls = 0;
+});
+
+afterEach(() => {
+  stopWatching?.();
+  stopWatching = null;
+  setOnline(true);
+  L.reset();
+  bindSyncUser(null);
+  mocks.client = null;
+  vi.useRealTimers();
+});
+
+describe("useSync — een weggegooide pull telt niet als sync (LST-0080)", () => {
+  it("zonder wijziging tijdens de pull: nieuw tijdstip en alles binnen", async () => {
+    await syncWithServer();
+    expect(lastSyncedAt.value).toBe(START.toISOString());
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it.each(cases)(
+    "%s: een wijziging tijdens de pull geeft geen nieuw tijdstip",
+    async (_name, table, change) => {
+      during[table] = change;
+      await syncWithServer();
+      expect(during).toEqual({}); // de wijziging viel echt in de pull
+      expect(status.value).toBe("pending");
+      expect(lastSyncedAt.value).toBe(EARLIER);
+    },
+  );
+
+  it.each(cases)(
+    "%s: de gegevens komen daarna vanzelf binnen",
+    async (_name, table, change) => {
+      during[table] = change;
+      await syncWithServer();
+      expect(titles()).not.toEqual(["Nieuw", "Nieuw"]);
+      await vi.advanceTimersByTimeAsync(2 * FLUSH_DEBOUNCE_MS);
+      expect(status.value).toBe("synced");
+      expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    },
+  );
+
+  it("een wijziging tijdens het versturen houdt de pull ook open", async () => {
+    addItem();
+    duringWrite = addItem;
+    await syncWithServer();
+    expect(duringWrite).toBeNull();
+    expect(pulls).toBe(0);
+    expect(lastSyncedAt.value).toBe(EARLIER);
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    expect(status.value).toBe("synced");
+  });
+});
+
+/** Een weggegooide pull waarvan de wijziging al tijdens de pull vertrok. */
+async function dropWithNothingLeft(): Promise<void> {
+  during.lists = () => {
+    addItem();
+    void flushNow();
+  };
+  await syncWithServer();
+  await wait(0);
+  expect(status.value).toBe("synced");
+  expect(queueLength.value).toBe(0);
+  expect(lastSyncedAt.value).toBe(EARLIER);
+  expect(titles()[0]).toBe("Lijst");
+  pulls = 0;
+}
+
+describe("useSync — de stille inhaalpull (LST-0080)", () => {
+  it("komt ook als er niets meer te versturen is, zonder dat de pill iets toont", async () => {
+    await dropWithNothingLeft();
+    watchPill();
+    const counts: number[] = [];
+    const stop = watch(queueLength, (n) => counts.push(n), { flush: "sync" });
+    await wait(FLUSH_DEBOUNCE_MS);
+    stop();
+    expect(pulls).toBe(1);
+    expect(seen).toEqual([]);
+    expect(counts).toEqual([]);
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    expect(lastSyncedAt.value).toBe(new Date().toISOString());
+    expect(loadSyncMeta(USER).lastSyncedAt).toBe(lastSyncedAt.value);
+  });
+
+  it("de pill loopt met een open pull precies zoals zonder", async () => {
+    await syncWithServer();
+    addItem();
+    watchPill();
+    await wait(FLUSH_DEBOUNCE_MS);
+    const without = seen;
+    stopWatching?.();
+
+    during.lists = addItem;
+    await syncWithServer();
+    expect(queueLength.value).toBe(1);
+    watchPill();
+    pulls = 0;
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(pulls).toBe(1);
+    expect(seen).toEqual(without);
+  });
+
+  it("een wijziging uit een ander tabblad: ook dan komt de pull alsnog", async () => {
+    during.lists = () => {
+      addItem();
+      const queue = loadQueue(USER);
+      void flushNow();
+      // Het andere tabblad verstuurt dezelfde wachtrij; hier staat geen timer.
+      saveQueue(USER, queue);
+    };
+    await syncWithServer();
+    await wait(2 * FLUSH_DEBOUNCE_MS);
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    expect(status.value).toBe("synced");
+  });
+
+  it.each<[string, () => Promise<void> | void]>([
+    ["een tik op de pill", () => syncWithServer()],
+    [
+      "terugkeren naar de app",
+      () => {
+        vi.setSystemTime(Date.now() + AUTO_PULL_MIN_INTERVAL_MS);
+        return syncWithServerIfStale();
+      },
+    ],
+    [
+      "weer online",
+      () => {
+        setOnline(false);
+        setOnline(true);
+      },
+    ],
+  ])("%s haalt alles binnen: daarna geen tweede pull", async (_name, act) => {
+    await dropWithNothingLeft();
+    await act();
+    await wait(0);
+    expect(pulls).toBe(1);
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    expect(lastSyncedAt.value).not.toBe(EARLIER);
+    await wait(2 * MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(1);
+  });
+
+  it.each([
+    ["uitloggen", null],
+    ["een ander account", "00000000-0000-4000-8000-0000000000e2"],
+  ])("%s wist de open pull en zijn timer", async (_name, next) => {
+    await dropWithNothingLeft();
+    expect(vi.getTimerCount()).toBe(1);
+    bindSyncUser(next);
+    expect(vi.getTimerCount()).toBe(0);
+    await wait(2 * MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(0);
+  });
+
+  it("een antwoord van na het wisselen telt niet voor het andere account", async () => {
+    await dropWithNothingLeft();
+    holdPull();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(pulls).toBe(1);
+    bindSyncUser("00000000-0000-4000-8000-0000000000e2");
+    release?.();
+    await wait(2 * MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(1);
+    expect(lastSyncedAt.value).toBeNull();
+    expect(status.value).toBe("synced");
+    expect(TL.todoLists.value).toEqual([]);
+  });
+
+  it("offline: geen poging; zodra de verbinding terug is alsnog", async () => {
+    await dropWithNothingLeft();
+    setOnline(false);
+    await wait(2 * MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(0);
+    expect(lastSyncedAt.value).toBe(EARLIER);
+
+    watchPill();
+    setOnline(true);
+    await wait(0);
+    expect(pulls).toBe(1);
+    expect(seen).not.toContain("error");
+    expect(status.value).toBe("synced");
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it("valt de verbinding tijdens de inhaalpull weg, dan blijft hij open zonder pull-fout", async () => {
+    await dropWithNothingLeft();
+    holdPull();
+    await wait(FLUSH_DEBOUNCE_MS);
+    failing = "select";
+    setOnline(false);
+    release?.();
+    await wait(MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(1);
+
+    failing = null;
+    watchPill();
+    setOnline(true);
+    await wait(0);
+    expect(seen).not.toContain("error");
+    expect(pulls).toBe(2);
+    expect(status.value).toBe("synced");
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it("doorlopend typen: hooguit één inhaalpull per verzending, elke 2 min", async () => {
+    during.lists = addItem;
+    await syncWithServer();
+    expect(pulls).toBe(1);
+    pulls = 0;
+    let sent = 0;
+    const step = 10_000;
+    const rounds = 5;
+    for (let t = 0; t < rounds * MAX_FLUSH_WAIT_MS; t += step) {
+      during.lists = addItem; // ook elke inhaalpull wordt weggegooid
+      const before = queueLength.value;
+      await wait(step);
+      if (queueLength.value < before) sent += 1;
+      addItem();
+    }
+    expect(sent).toBe(rounds);
+    expect(pulls).toBe(rounds);
+    expect(lastSyncedAt.value).toBe(EARLIER);
+
+    during = {};
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(pulls).toBe(rounds + 1);
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    await wait(2 * MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(rounds + 1);
+  });
+
+  it("alleen de taken weggegooid: het tijdstip blijft oud tot alles binnen is", async () => {
+    addItem(); // deze sync verstuurt ook echt iets
+    during.tasks = addTask;
+    await syncWithServer();
+    expect(titles()[0]).toBe("Nieuw"); // de lijsten kwamen wel binnen
+    expect(lastSyncedAt.value).toBe(EARLIER);
+    expect(loadSyncMeta(USER).lastSyncedAt).toBe(EARLIER);
+
+    // Naar de achtergrond: wel verstuurd, maar de inhaalpull wordt weggegooid.
+    during.tasks = addTask;
+    await flushNow();
+    await wait(0);
+    expect(during).toEqual({});
+    expect(lastSyncedAt.value).toBe(EARLIER);
+
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(lastSyncedAt.value).toBe(new Date().toISOString());
+    expect(loadSyncMeta(USER).lastSyncedAt).toBe(lastSyncedAt.value);
+  });
+
+  it("mislukt het versturen, dan wacht de pull op de bestaande retry", async () => {
+    during.lists = addItem;
+    await syncWithServer();
+    pulls = 0;
+    failing = "write";
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(status.value).toBe("error");
+    await wait(MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(0);
+    expect(lastSyncedAt.value).toBe(EARLIER);
+
+    failing = null;
+    await wait(10 * MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(1);
+    expect(status.value).toBe("synced");
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it("een echte fout in de inhaalpull: rood zoals elke pull-fout, zonder eigen lus", async () => {
+    await dropWithNothingLeft();
+    failing = "select";
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(status.value).toBe("error");
+    expect(pulls).toBe(1);
+    await wait(2 * MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(1);
+
+    failing = null;
+    await syncWithServer();
+    expect(status.value).toBe("synced");
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it("na een fout in de inhaalpull haalt de volgende verzending hem alsnog in", async () => {
+    await dropWithNothingLeft();
+    failing = "select";
+    await wait(FLUSH_DEBOUNCE_MS);
+    failing = null;
+    addItem();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(pulls).toBe(2);
+    expect(status.value).toBe("synced");
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it("een tik tijdens de inhaalpull: meteen de spinner, daarna een volledige sync", async () => {
+    watchPill();
+    await syncWithServer();
+    const ordinary = seen;
+    stopWatching?.();
+    bindSyncUser(USER);
+    lastSyncedAt.value = EARLIER;
+    L.lists.value[0]!.title = "Lijst";
+
+    await dropWithNothingLeft();
+    holdPull();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(pulls).toBe(1);
+    expect(status.value).toBe("synced");
+
+    watchPill();
+    const sync = syncWithServer();
+    expect(seen).toEqual(["syncing"]);
+    release?.();
+    await sync;
+    expect(seen).toEqual(ordinary);
+    expect(pulls).toBe(2);
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+});

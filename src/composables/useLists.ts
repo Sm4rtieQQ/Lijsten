@@ -19,7 +19,12 @@ import {
 } from "../lib/storage";
 import { pullListsFromServer } from "../lib/sync";
 import { supabase } from "../lib/supabase";
-import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
+import {
+  PULL_DROPPED,
+  type OutboxEntry,
+  type OutboxOpPayload,
+  type PullResult,
+} from "../types/sync";
 import {
   createList,
   createListItem,
@@ -165,7 +170,7 @@ function refreshData(): Promise<void> {
  * gewijzigd, dan wordt het antwoord weggegooid. Het antwoord kan van vóór die
  * wijziging zijn, dus het zou haar van het scherm halen tot de volgende sync.
  */
-async function pullFromServer(): Promise<string | null> {
+async function pullFromServer(): Promise<PullResult> {
   const user = boundUser;
   if (!user) return null;
   if (!supabase) {
@@ -174,15 +179,15 @@ async function pullFromServer(): Promise<string | null> {
   }
   const token = hydrateToken.value;
   const pinnedBefore = pinnedKeys(loadQueue(user, browserStorage));
-  if (pinnedBefore === null) return null;
+  if (pinnedBefore === null) return PULL_DROPPED;
   const mutationsBefore = mutationCount;
 
   const { data, error } = await pullListsFromServer(user, supabase);
-  if (token !== hydrateToken.value) return null; // gebruiker gewisseld
+  if (token !== hydrateToken.value) return PULL_DROPPED; // gebruiker gewisseld
   if (error) return error;
   const pinnedAfter = pinnedKeys(loadQueue(user, browserStorage));
   if (mutationCount !== mutationsBefore || pinnedAfter === null) {
-    return null; // lokale state blijft leidend; de volgende sync haalt in
+    return PULL_DROPPED; // lokale state blijft leidend; `useSync` haalt later in
   }
   // Vóór én na: een ander tabblad kan een geparkeerde operatie intussen
   // verstuurd hebben, terwijl het antwoord nog van daarvoor is.
