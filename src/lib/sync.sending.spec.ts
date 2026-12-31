@@ -21,10 +21,14 @@ import {
   loadLists,
   loadQueue,
   loadTaskQueue,
+  loadTasks,
+  loadTodoLists,
   queueKey,
   saveLists,
   saveQueue,
   saveTaskQueue,
+  saveTasks,
+  saveTodoLists,
   type StorageBackend,
 } from "./storage";
 import { backoffMs, flushOutbox } from "./sync";
@@ -473,6 +477,76 @@ describe("volle opslag: een mislukte poging telt altijd (LST-0119)", () => {
     expect(
       await flushOutbox(USER, failWith(refused), mem.backend),
     ).toMatchObject({ ok: true, parkedCount: 1 });
+  });
+
+  it("past parkeren niet, dan krijgt de volgende create toch haar merkteken", async () => {
+    const mem = memory();
+    const [refusedDelete, create] = entries(...deletes(2, 2), {
+      type: "list.create",
+      listId: uuid(50),
+      title: "Nieuw",
+    });
+    saveQueue(
+      USER,
+      [
+        { ...refusedDelete!, attempts: 2, rejections: 2, lastError: "x" },
+        create!,
+      ],
+      mem.backend,
+    );
+    mem.limit = mem.used();
+    let during: OutboxEntry[] = [];
+    const { client } = fakeSupabase({
+      errorFor: ({ op }) => {
+        if (op === "delete") return refused;
+        during = loadQueue(USER, mem.backend);
+        return null;
+      },
+    });
+
+    await flushOutbox(USER, client, mem.backend);
+
+    expect(during.map((e) => [e.attempts, e.lastError])).toEqual([
+      [3, "x"],
+      [0, SENDING.lastError],
+    ]);
+  });
+
+  it("taken: het verstuurde staat in allebei de kopieën, bij elke vrije ruimte", async () => {
+    const renamed = { ...todoList, title: "Huis en tuin" };
+    const changed = task(1, "Dakgoot schoonmaken ".repeat(5).trim());
+    const { client } = fakeSupabase({
+      errorFor: ({ op }) => (op === "update" ? null : refused),
+    });
+    const old: string[] = [];
+    // Bij deze aantallen past de eerste kopie soms wel en de tweede niet.
+    for (let waiting = 11; waiting <= 17; waiting++)
+      for (let free = 0; free <= 300; free += 20) {
+        const mem = memory();
+        saveTodoLists(USER, [todoList], mem.backend);
+        saveTasks(USER, [task(1)], mem.backend);
+        saveTaskQueue(
+          USER,
+          entries(
+            { type: "todo_list.update", todoList: renamed },
+            { type: "task.update", task: changed },
+            ...Array.from({ length: waiting }, (_, n) => ({
+              type: "task.create" as const,
+              task: task(n + 2),
+            })),
+          ),
+          mem.backend,
+        );
+        mem.limit = mem.used() + free;
+
+        await flushOutbox(USER, client, mem.backend, { queue: "tasks" });
+
+        const title = loadTodoLists(USER, mem.backend)?.[0]?.title;
+        const name = loadTasks(USER, mem.backend)?.[0]?.name;
+        if (title !== renamed.title) old.push(`lijst ${waiting}/${free}`);
+        if (name !== changed.name) old.push(`taak ${waiting}/${free}`);
+      }
+    expect(old).toEqual([]);
   });
 
   it("past bij elke stand, en van 9 naar 10 blijft de backoff maximaal", async () => {

@@ -136,15 +136,16 @@ type FailureState = Pick<
  * De stand na een mislukte poging als de volledige niet past (LST-0119): nooit
  * langer dan wat er al staat, dus dit past altijd. De poging telt (van 9 naar
  * 10 niet: de backoff is dan al maximaal) en `rejections` gaat alleen terug.
- * Tekst en code blijven zoals ze waren; een lege `lastError` in plaats van
- * `null` is de veilige kant (`mayHaveArrived`).
+ * Tekst en code blijven zoals ze waren. Het merkteken `SENDING` past altijd,
+ * het weghalen (`NOT_SENT`) niet: dan blijft het staan, de veilige kant.
  */
 function shortState(
   stored: OutboxEntry,
   next: Partial<FailureState> = {},
 ): OutboxEntry {
   const { attempts, rejections = 0 } = next;
-  if (attempts === undefined) return stored;
+  if (attempts === undefined)
+    return next.lastError === "" ? { ...stored, ...SENDING } : stored;
   const longer = String(attempts).length > String(stored.attempts).length;
   const short: OutboxEntry = {
     ...stored,
@@ -281,8 +282,9 @@ export async function flushOutbox(
    *
    * Loopt de kopie achter (volle opslag), dan blijft het verstuurde tot het
    * eind staan (creates met hun merkteken): de kopie bijwerken zou de ruimte
-   * innemen die `finish` nodig heeft om te bewaren wat er mislukt is. Past ook deze
-   * wachtrij niet, dan blijft de vorige staan en gaat het versturen door.
+   * innemen die `finish` nodig heeft om te bewaren wat er mislukt is. Past de
+   * wachtrij niet, dan de korte stand (LST-0119), zodat het merkteken er staat;
+   * past ook die niet, dan blijft de vorige staan en gaat het versturen door.
    *
    * Geeft `false` als de opslag gewist is: dan gaat er niets meer weg.
    */
@@ -293,7 +295,9 @@ export async function flushOutbox(
     );
     for (const entry of creates) updated.set(entry.opId, SENDING);
     if (creates.length === 0 && takenOut === done.length) return true;
-    const { before, leaving, after } = currentQueue();
+    const stored = store.load(userId, backend);
+    const full = currentQueue(stored);
+    const { leaving, after } = full;
     const inCopy = isInCopy(
       userId,
       kind,
@@ -301,10 +305,12 @@ export async function flushOutbox(
       backend,
     );
     if (creates.length === 0 && !inCopy) return true;
-    storageWasFull(() => {
-      store.save(userId, inCopy ? after : before, backend);
+    const save = (queues: typeof full): void => {
+      store.save(userId, inCopy ? queues.after : queues.before, backend);
       if (inCopy) takenOut = done.length;
-    });
+    };
+    if (storageWasFull(() => save(full)))
+      storageWasFull(() => save(currentQueue(stored, shortState)));
     return true;
   };
 

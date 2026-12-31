@@ -49,14 +49,61 @@ never longer than what is already stored. Update the copy before the sync time. 
   storage is full does it save the short state, built from the same read of the queue. Any other error still comes out.
 - `src/lib/sync.ts`: `finish` saves the sync time after the copy. If parking did not fit, the refusal counts as the
   error that stopped the run, so a retry with backoff follows and no pull overwrites the local change.
+- `src/lib/sync.ts`: `prepare` also falls back to the short state just before a request, so a create always gets its
+  marker. Without it, a create sent after a parking that did not fit went out unmarked, and closing the app at that
+  moment could lose the next change to it.
 - `src/lib/sentCopy.ts`: `keepInCopy` tells whether everything that leaves is in every copy.
 
 ## Verification
 
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** c372d14
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/lib/sync.sending.spec.ts` and `src/composables/fullStorage.spec.ts`, run with
+`npx vitest run src/lib/sync.sending.spec.ts src/composables/fullStorage.spec.ts`. Result: **PASS**, 29 of 29 tests.
+Neither LST-0119 nor LST-0122 reproduces.
+
+The same specs in a scratchpad copy with `src/lib/sync.ts` and `src/lib/sentCopy.ts` from
+`origin/fix/lst-0109-closed-while-sending`: 15 failed, 14 passed. All new tests fail there except
+`een andere opslagfout dan vol komt gewoon naar buiten`, which guards behaviour that did not change. The failures show
+both defects:
+
+- waits `[2, 2, 2, 2, 2]` instead of `[4, 8, 16, 32, 60]`, and `StorageFullError` out of `flushOutbox` (LST-0119);
+- the old value sent over the new one at free space 0-80 (refusal) and from 80 up (network error) (LST-0122).
+
+Full suite on HEAD: 1280 passed, 1 timed out (`restart.spec.ts`, the random LST-0089 test, 5000 ms) on a machine with a
+load average above 20. That file alone passed 7 of 7 twice, on HEAD and with the base sources. `vue-tsc` and prettier
+are clean.
+
+### Regression scan
+
+| File                                            | Change | Note                                                          |
+| ----------------------------------------------- | ------ | ------------------------------------------------------------- |
+| `src/lib/sync.ts` (`shortState`, `takeOutSent`) | OK     | Never longer than stored; other errors still come out.        |
+| `src/lib/sync.ts` (`finish`)                    | OK     | Sync time after the copy; an unstored park gives `ok: false`. |
+| `src/lib/sentCopy.ts` (`keepInCopy`)            | OK     | Returns a boolean; every copy is still tried.                 |
+| `src/lib/sync.ts` (`lastCode`)                  | MINOR  | See below; inside the documented limit.                       |
+| `AGENTS.md`, `CHANGELOG.md`, specs              | OK     | No existing test removed or weakened; no debug logs.          |
+
+MINOR: the short state keeps the old `lastCode`, so `isBatchable` (`src/lib/outbox.ts`) does not see a new refusal. A
+refused bundle of creates or deletes is sent as the same bundle again while the storage stays full, instead of one by
+one. The rows that would be accepted then wait too, until there is room. This follows from the code; no test covers it.
+
+### Required fixes before PR
+
+None. Optional: mention the bundle case with the first known limit below.
+
 ## Notes / Follow-ups
 
-- **Known limit:** while the full state does not fit, refusals are not counted. A change the server keeps refusing is
-  not parked and holds up what is behind it until there is room (AGENTS.md 7.5).
+- **Known limit:** while the full state does not fit, refusals are not counted and the error code is not stored. A
+  change the server keeps refusing is not parked, and its bundle is sent again as a whole instead of row by row. What is
+  behind it and the other rows of that bundle wait until there is room (AGENTS.md 7.5).
+- After a refusal the marker of a create may stay in the short state: writing `null` back does not fit. That is the safe
+  side; it costs at most an extra request.
 - **Known limit:** if the storage refuses the copy even after the short state, the sent change is out of the queue and
   the copy keeps the old value until the next pull. After a restart without a connection the old value is on screen,
   and changing that item again can still send it back. The space the sent change frees is always enough for the copy, so
