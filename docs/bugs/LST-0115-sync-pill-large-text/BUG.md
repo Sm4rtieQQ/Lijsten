@@ -65,12 +65,14 @@ It is CSS only. The root of the pill is a size container that fills the free roo
 
 ## Verification
 
-**Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** 93b9a5d
+**Verified:** 2027-01-01 by bug-fix-verifier
+**Reviewed against commit:** 89cf809 (after a PASS on 93b9a5d, 8 / 10, and a FAIL on 9c972cf, 5 / 10, see "Changes after the branch review")
 **Score:** 8 / 10
 **Verdict:** PASS
 
 ### Reproduction
+
+The numbers in this section are from the run on 93b9a5d.
 
 **Diagnosis evidence (3b):** verified that the cited causes (fixed 120px time box, `flex-none` text with a pill as wide as its text, `min-h-11`/`min-w-11` in rem) match the Fix in `src/components/SyncIndicator.vue`, `HomeView.vue`, `TodoListDetailView.vue` and `tokens.css`.
 
