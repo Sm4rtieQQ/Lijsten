@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** [LST-0110](https://tinkerberg.kendo.dev) (Kendo, project LST)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -15,7 +15,7 @@ Expected (d30, decided by the user on 2026-12-31): until the tasks have come in 
 **Failing test (3a):** `src/components/TodoListsOverview.spec.ts::verwijderen vóór de eerste keer ophalen noemt geen aantal, ook niet met eigen taken (LST-0110)`
 Run with: `npx vitest run src/components/TodoListsOverview.spec.ts src/components/ConfirmDeleteDialog.spec.ts -t "LST-0110"`
 
-Before the fix 3 of the new specs fail: the line is missing when no tasks are known. The others guard what must stay the same (offline with known tasks, the window of a shopping list) and the change to a number while the window is open.
+Before the fix 5 of the new specs fail: the line is missing when no tasks are known, or names the one task of this device. The other 2 guard what must stay the same: the number after an offline start with fetched tasks, and the window of a shopping list.
 
 ## Root Cause
 
@@ -33,4 +33,38 @@ Approved by the commander on 2026-12-31: `openTasks` of the dialog may be `null`
 
 ## Verification
 
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 161a97b
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/components/TodoListsOverview.spec.ts` (with `ConfirmDeleteDialog.spec.ts`) → ran with `npx vitest run src/components/TodoListsOverview.spec.ts src/components/ConfirmDeleteDialog.spec.ts -t "LST-0110"`. Result: **PASS**.
+
+```
+ Test Files  2 passed (2)
+      Tests  6 passed | 15 skipped (21)
+```
+
+Both spec files without the filter: 21 / 21 passed.
+
+Red check: in a scratch copy with the two `.vue` files taken from `origin/fix/lst-0077-tasks-not-fetched-yet`, the same command gave `3 failed | 3 passed`, as BUG.md states. The failures include the named repro (the delete line is missing when no tasks are known).
+
+### Regression scan
+
+| File                                                   | Change | Note                                                                                                     |
+| ------------------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------- |
+| src/components/ConfirmDeleteDialog.vue:19,41-49        | OK     | `null` gives the d30 text; 0, 1 and N behave as before; a shopping list never has the line               |
+| src/components/TodoListsOverview.vue:38-40,105,128,190 | OK     | `openTasksOf` replaces `cardOpenTasks`; card, ghost card and dialog get the same value; no other callers |
+| src/components/*.spec.ts                               | OK     | only additions, plus a wider parameter type in the `open` helper                                         |
+| AGENTS.md §8.3, §8.18; CHANGELOG.md                    | OK     | match the behaviour                                                                                      |
+
+### Required fixes before PR
+
+None.
+
 ## Notes / Follow-ups
+
+- After the verdict only specs and this file changed. The branch review found that the offline spec could not fail, so it now starts offline from the stored cache, once fetched and once never fetched. Red check repeated with the components of the base branch: 5 failed, 2 passed. With the fix: 7 passed.
+- After the first fetch the window still names the number this device knows (d30: nothing changes then). If another device added tasks that have not come in here yet, for example offline, that number is too low as well. Older behaviour, reported to the commander.
