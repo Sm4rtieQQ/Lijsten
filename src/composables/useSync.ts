@@ -553,6 +553,14 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
   } catch (err) {
     if (boundUser !== userId) return NOT_FLUSHED;
     // Onverwerkte fout (vangnet): status op error, leesbare tekst, retry.
+    // Alleen het soort fout in de console: in de melding kan inhoud van de
+    // gebruiker staan (LST-0126).
+    if (import.meta.env.DEV) {
+      console.warn(
+        "useSync: onverwachte fout bij het versturen",
+        err instanceof Error ? err.name : typeof err,
+      );
+    }
     lastError.value = toUserFacingError(err);
     flushCrashed = true;
     const queue = loadAllQueues(userId);
