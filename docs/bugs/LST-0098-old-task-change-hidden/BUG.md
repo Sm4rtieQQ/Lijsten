@@ -60,9 +60,14 @@ outbox during the request. Otherwise the day is asked for again:
 
 - at most three requests; then the day stays as it was on the screen, local changes included, with
   the existing text for a failed sync;
-- not when the user switched or another day is shown (`useTaskDay` passes that check); nothing of
-  the old answer is applied;
-- an operation that keeps waiting, offline or parked, is not a change and costs no extra request.
+- not when the user switched, another day is shown or the screen is closed (`useTaskDay` passes that
+  check); nothing of the old answer is applied;
+- an operation that keeps waiting, offline or parked, is not a change and costs no extra request, also
+  when waiting operations are merged just before sending (`compactOutbox`).
+
+`useTaskDay` now judges a result by visit instead of by date. Leaving a day and coming back while the
+first load still runs would otherwise end the new loading state early. This also removes an older
+defect: a failed first load left its message on the day although the second load succeeded.
 
 ## Verification
 

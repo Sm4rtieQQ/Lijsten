@@ -2,7 +2,7 @@ import { ref, type Ref } from "vue";
 
 import { NETWORK_ERROR, SYNC_GENERIC_ERROR } from "../lib/errorMessages";
 import { addDays, isLocalDate, localDateString } from "../lib/localDate";
-import { createOutboxEntry, pinnedKeys } from "../lib/outbox";
+import { compactOutbox, createOutboxEntry, pinnedKeys } from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
 import { replayTasks } from "../lib/replayQueue";
 import {
@@ -500,7 +500,8 @@ async function loadTasksForDay(
     ) {
       return { ok: false, error: NETWORK_ERROR };
     }
-    const waitingBefore = loadTaskQueue(user, browserStorage);
+    // Samenvoegen vlak voor het versturen telt niet als verstuurd.
+    const waitingBefore = compactOutbox(loadTaskQueue(user, browserStorage));
     const mutationsBefore = mutationCount;
     const result = await pullTasksForDay(user, supabase, date);
     if (token !== bindToken) return { ok: true }; // gebruiker gewisseld

@@ -437,6 +437,23 @@ describe.each([
 );
 
 describe("wachten is geen wijziging tijdens het laden (LST-0107)", () => {
+  it("samenvoegen vlak voor het versturen telt niet als verstuurd", async () => {
+    refuse = TEMPORARY;
+    T.updateTask(A, { name: "Ramen lappen" });
+    T.updateTask(A, { name: "Ramen boven" });
+    mocks.duringLoad = [
+      async () => {
+        await syncWithServer();
+        expect(loadTaskQueue(USER)).toHaveLength(1);
+      },
+    ];
+
+    await open(OLD);
+
+    expect(mocks.dayRequests).toBe(1);
+    expect(names(OLD)).toEqual(["Dweilen", "Ramen boven"]);
+  });
+
   it.each([
     ["wachtend", TEMPORARY, false],
     ["geparkeerd", PERMANENT, true],
