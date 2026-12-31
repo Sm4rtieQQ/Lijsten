@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issues:** LST-0103, with LST-0128 (the rest of the queue leaves with another session) and LST-0126 (the unexpected error is logged) (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -45,6 +45,46 @@ A run belongs to one sign-in, counted by a number that goes up on every real cha
 - The same account again (`SIGNED_IN` or `TOKEN_REFRESHED` on return to the app) is not a change: the running sync goes on and no second one starts.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** eb7d500
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/useSync.account.spec.ts` -> ran with `npx --no-install vitest run src/composables/useSync.account.spec.ts`. Result: **PASS**.
+
+```
+ Test Files  1 passed (1)
+      Tests  12 passed (12)
+```
+
+Cross-check in a scratch copy with `useSync.ts` and `sync.ts` of `5b6576d`, running the account and dropped specs: 15 failed, 104 passed. 11 of the failures are account specs (the same-account guard passes, as stated above); the other 4 are the two changed specs and the two new LST-0126 cases.
+
+Full suite on HEAD: 89 files, 1173 tests passed. `vue-tsc -b` and `eslint src` reported nothing.
+
+**The two changed specs in `useSync.dropped.spec.ts` are justified:**
+
+- Switching account during a send now expects A's operation to stay queued (was: empty). This is the "answer does not count" rule under Fix.
+- A, B and back to A now expects the old run to leave the spinner alone and a new sync to send the queue (was: the old spinner runs on). This follows from "a run belongs to one sign-in" under Chosen Approach. The test still checks the spinner and now also the empty queue.
+
+During this pass `useSync.account.spec.ts` got an uncommitted edit that the verifier did not make (queue assertions now compare type, attempts and error). The results above are for eb7d500; with the edit the file also passes, 12 of 12.
+
+### Regression scan
+
+| File | Change | Note |
+|------|--------|------|
+| src/composables/useSync.ts | OK | Every former user-id check now uses `currentSignIn()`; rebinding the same account changes nothing in flight. Stale pulls after A, B, A are dropped by the existing bind tokens in `useLists`, `useTasks` and `useTodoLists`. |
+| src/lib/sync.ts | OK | `isCurrent` defaults to true; batches confirmed before the switch are still removed from the queue; meta is not written after a switch. |
+| src/lib/sync.ts (per-row reorder fallback) | MINOR | Later rows of the fallback can still leave after a switch. Already listed under Notes; `AGENTS.md` states "no write request leaves" without this exception. |
+| src/composables/useSync.park.spec.ts | OK | `toEqual` became `toMatchObject` only because the options now carry `isCurrent`; `retryParked` is still asserted. |
+| src/lib/testing/fakeSupabase.ts | OK | Test helper: adds `hold`. |
+| AGENTS.md, CHANGELOG.md, LST-0121 BUG.md | OK | Match the code, apart from the note above. |
+
+### Required fixes before PR
+
+None. Optional: mention the per-row reorder exception in the new `AGENTS.md` bullet. The session behaviour of supabase-js against a real server was not tried (see Root Cause); the specs use a fake client.
 
 ## Notes / Follow-ups
 

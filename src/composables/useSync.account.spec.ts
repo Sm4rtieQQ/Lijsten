@@ -94,6 +94,13 @@ const addItem = (user: string, text = "melk") =>
   void L.addItem(listOf(user), text);
 const addTask = (user: string) =>
   void T.addTask({ name: "Bellen", todoListId: todoListOf(user) });
+/** Wat er in beide wachtrijen wacht, met de pogingen en de fout. */
+const waitingFor = (user: string) =>
+  [...loadQueue(user), ...loadTaskQueue(user)].map((entry) => [
+    entry.type,
+    entry.attempts,
+    entry.lastError || null,
+  ]);
 const titles = () => [L.lists.value[0]?.title, TL.todoLists.value[0]?.title];
 
 beforeEach(async () => {
@@ -239,7 +246,6 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
     addItem(A);
     holding = isWrite;
     failing = true;
-    const waiting = loadQueue(A);
     const old = syncWithServer();
     await wait(0);
     failing = false;
@@ -253,8 +259,7 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
     expect(lastError.value).toBeNull();
     expect(loadQueue(B)).toEqual([]);
     // Voor A geen poging, geen fout en geen nieuw tijdstip: het telt niet.
-    expect(loadQueue(A)).toEqual(waiting);
-    expect(waiting).toHaveLength(1);
+    expect(waitingFor(A)).toEqual([["item.create", 0, null]]);
     expect(loadSyncMeta(A)).toEqual({ lastSyncedAt: EARLIER, lastError: null });
   });
 
@@ -267,7 +272,6 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
       addItem(A);
       L.renameList(listOf(A), "Nieuwe naam");
       addTask(A);
-      const waiting = [loadQueue(A), loadTaskQueue(A)];
       holding = isWrite;
       const old = syncWithServer();
       await wait(0);
@@ -278,7 +282,11 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
       expect(writes).toEqual([{ table: "list_items", session: A }]);
       // Ook wat onderweg was blijft: dat request kan zonder sessie vertrokken
       // zijn, en dan raakt een update niets zonder dat de server een fout geeft.
-      expect([loadQueue(A), loadTaskQueue(A)]).toEqual(waiting);
+      expect(waitingFor(A)).toEqual([
+        ["item.create", 0, null],
+        ["list.update", 0, null],
+        ["task.create", 0, null],
+      ]);
       expect(loadSyncMeta(A).lastSyncedAt).toBe(EARLIER);
 
       signOut();
