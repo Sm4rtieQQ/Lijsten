@@ -141,6 +141,49 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
     expect(Number(value?.[1])).toBeGreaterThan(ch);
     expect(pill).toContain(`max-w-${name.replace("--spacing-", "")}`);
   });
+
+  /** De klassen van een deel (`pill`, `label`, `time`) in `room`, per vorm. */
+  function hides(form: string, part: string): string {
+    const room = pill.slice(pill.indexOf("const room"));
+    const entry = new RegExp(`\\n  "?${form}"?: \\{([^}]*)\\}`).exec(room)?.[1];
+    return new RegExp(`\\b${part}:\\s*"([^"]*)"`).exec(entry ?? "")?.[1] ?? "";
+  }
+
+  // Eerst verdwijnt het minst belangrijke deel; het laatste deel laat zijn
+  // regelhoogte staan, zodat de pill met alleen de dot even hoog blijft.
+  it.each([
+    ["synced-time", "label", "synced-time", "time", "time"],
+    ["synced-date", null, null, "time", "date"],
+    ["synced-never", "time", "synced-never", "label", "synced"],
+    ["pending-time", "time", "pending-time", "label", "pending"],
+    ["pending", null, null, "label", "pending"],
+  ])(
+    "%s: eerst weg is %s onder %s, dan %s onder %s",
+    (form, first, firstLimit, last, lastLimit) => {
+      if (first)
+        expect(hides(form, first)).toBe(`@max-pill-${firstLimit}:hidden`);
+      const at = `@max-pill-${lastLimit}:`;
+      expect(hides(form, last)).toBe(`${at}invisible ${at}ml-0 ${at}w-0`);
+      expect(hides(form, "pill")).toBe(
+        `${at}min-w-touch-grow ${at}justify-center ${at}p-0`,
+      );
+    },
+  );
+
+  it("een fout houdt zijn woorden en eindigt op …", () => {
+    expect(hides("error", "label")).toContain("@max-pill-error:text-ellipsis");
+    expect(hides("error", "label")).not.toMatch(/:hidden|:invisible/);
+    expect(hides("error", "pill")).toBe("");
+  });
+
+  it("de klikzone krimpt niet mee met een kleine tekstgrootte van de browser (LST-0125)", () => {
+    expect(token(tokensCss, "--spacing-touch-grow")).toBe(
+      "max(var(--spacing-touch), 2.75rem)",
+    );
+    expect(pill).toContain(" min-h-touch-grow ");
+    expect(pill).toContain("group-data-[collapsed=true]:min-w-touch-grow");
+    expect(pill).not.toMatch(/min-[hw]-[1-9]/);
+  });
 });
 
 /** De inhoud van het eerste blok `<selector> {` … `}` (zonder geneste blokken). */

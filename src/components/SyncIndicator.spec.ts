@@ -137,14 +137,6 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
     }
   });
 
-  it("de klikzone krimpt niet mee met een kleine tekstgrootte van de browser (LST-0125)", async () => {
-    const wrapper = await mountPill("synced");
-    const classes = wrapper.get("button").classes();
-    expect(classes).toContain("min-h-touch-grow");
-    expect(classes).toContain("group-data-[collapsed=true]:min-w-touch-grow");
-    expect(classes.filter((c) => /min-[hw]-\d/.test(c))).toEqual(["min-w-0"]);
-  });
-
   // LST-0115, LST-0124: elke vorm heeft in de stijl zijn eigen kortere vorm.
   // De tekst staat er altijd heel; de stijl verbergt wat niet past.
   it.each([

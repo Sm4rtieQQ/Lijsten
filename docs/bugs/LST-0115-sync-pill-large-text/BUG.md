@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issues:** LST-0115, LST-0124, LST-0125 (Kendo tinkerberg, Lijsten)
-**Status:** Fixed, not verified yet
+**Status:** Fixed
 
 ## Problem
 
@@ -65,9 +65,55 @@ It is CSS only. The root of the pill is a size container that fills the free roo
 
 ## Verification
 
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 93b9a5d
+**Score:** 8 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Diagnosis evidence (3b):** verified that the cited causes (fixed 120px time box, `flex-none` text with a pill as wide as its text, `min-h-11`/`min-w-11` in rem) match the Fix in `src/components/SyncIndicator.vue`, `HomeView.vue`, `TodoListDetailView.vue` and `tokens.css`.
+
+Base and new build, measured in headless Chromium at 360 px against a fake server. The Android font size was imitated by scaling the `--text-*` tokens.
+
+| Setting     | Date cut off, base / new | Pill over the arrow, lists and tasks, base / new | Off the screen on list pages, base / new |
+| ----------- | ------------------------ | ------------------------------------------------ | ---------------------------------------- |
+| Minimum 14  | 12.5 / 0 px              | 14.9 and 20.3 / 0 px                             | 0 / 0                                    |
+| Minimum 16  | 31.4 / 0 px              | 48.6 and 54.7 / 0 px                             | 0 / 0                                    |
+| Minimum 20  | 69.2 / 0 px              | 116 and 124 / 0 px                               | 66.5 and 63 / 0 px                       |
+| Android 1.3 | 27.5 / 0 px              | 54.6 and 61.6 / 0 px                             | 4.8 and 1.6 / 0 px                       |
+| Android 1.5 | 50.3 / 0 px              | 97 and 105 / 0 px                                | 47.8 and 44.2 / 0 px                     |
+| Android 2.0 | 107 / 0 px               | 190 and 201 / 0 px                               | 142 and 137 / 0 px                       |
+
+The overlap here is the widest of all states, measured from the arrow; the table under Reproduction Steps measures to the button box, about 7 px more.
+
+- LST-0125, default 12: tap area of the folded pill 33x42 px on base, 44x44 px new; visible width 5 and 16 px.
+- The new specs fail on the base code (22 failed, 70 passed). `npm test` on the new code: **PASS** (1192).
+- Normal size and minimum 12: 64 of 64 cases identical in picture and geometry. Fold animation at normal size: identical frames.
+- 18 browser settings, 864 cases: at least 0.9 px from the arrow or button, no date or time cut, nothing off the screen.
+- Narrowing the row in 0.05 px steps changes each form once per step down. The pill follows a change of width and of text size while the app is open.
+
+Not rechecked: the Android emulator or a phone, the installed app, Firefox and Safari, the web font loading late, a change of section name while open.
+
+### Regression scan
+
+| File                                        | Change | Note                                                                                    |
+| ------------------------------------------- | ------ | --------------------------------------------------------------------------------------- |
+| `src/components/SyncIndicator.vue`          | OK     | Forms match the table in Chosen Approach                                                |
+| `src/components/HomeView.vue:92`            | OK     | The right edge of the section button is still clickable                                 |
+| `src/components/TodoListDetailView.vue:102` | OK     | Wrapper fills the row                                                                   |
+| `src/styles/tokens.css`                     | MINOR  | As intended, but below a default of 16 px the visible pill is 2 px higher               |
+| Specs                                       | MINOR  | Nothing checked which part each form hides. Added after this check, in `tokens.spec.ts` |
+
+### Required fixes before PR
+
+The sentence about a default of 12 in the measurements below was wrong. Corrected.
+
+### Measurements during the fix
+
 Measured in headless Chromium and on an Android 16 emulator, with made-up data.
 
-- **Normal text size:** position and picture are the same before and after in all 64 cases (4 pages, 8 states, 360 and 1280 px). The same with a minimum of 12 and a default of 12. The fold animation has the same frames, every 20 ms, for time, date and error.
+- **Normal text size:** position and picture are the same before and after in all 64 cases (4 pages, 8 states, 360 and 1280 px). The same with a minimum of 12. With a default of 12 the pill is 2 px higher (18 instead of 16, the height it has at normal size) and the dot is whole, both from LST-0125. The fold animation has the same frames, every 20 ms, for time, date and error.
 - **Android 1.0, 1.3, 1.5 and 2.0** (4 pages, 6 states): no date or time is cut, the pill never lies over the arrow or off the screen, and the page below never moves.
 - **Other browser sizes** (18 settings, 1152 cases): the pill stays at least 0.9 px away from the arrow or the button. Two cases show less although the long text just fitted, with 0.1 and 0.5 px to spare: `Gesynchroniseerd —` at a minimum of 15, and `Gesynchroniseerd 00:00` at a default of 19.
 - **Default font size 20, tasks page, 360 px:** `Gesynchroniseerd 00:00` became `00:00`. It did not fit before: the pill lay 0.5 px over the arrow.
