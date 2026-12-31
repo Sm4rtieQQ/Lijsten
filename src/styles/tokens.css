@@ -120,8 +120,9 @@
 
   --spacing-touch: 44px;
 
-  /* Ruimte voor het tijdstip in de sync-pill. In px: de tekst is altijd 12px,
-     dus de ruimte mag niet krimpen met de lettergrootte van de browser. */
+  /* Ruimte voor het tijdstip in de sync-pill. In px, net als
+     de tekst (12px): de ruimte mag niet krimpen als iemand in de browser een
+     kleinere lettergrootte kiest. */
   --spacing-sync-time: 120px;
 }
 
