@@ -379,6 +379,8 @@ export async function flushBeforeSignOut(): Promise<boolean> {
   // Laatste kans: ook de geparkeerde operaties nog één keer (#10). Blijven ze
   // geparkeerd, dan tellen ze als niet-verstuurde wijzigingen.
   await runFlush(true);
+  // Gaat het uitloggen niet door, dan komt een open pull alsnog (LST-0080).
+  if (boundUser === userId) planOpenPull();
   return loadAllQueues(userId).length === 0;
 }
 
@@ -594,7 +596,10 @@ function keepSyncedAt(userId: string): void {
 
 function scheduleRetry(attempts: number): void {
   if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = setTimeout(() => void flushAndCatchUp(), backoffMs(attempts));
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void flushAndCatchUp();
+  }, backoffMs(attempts));
 }
 
 /**
@@ -712,6 +717,15 @@ function planCatchUp(): void {
 }
 
 /**
+ * Staat er nog een pull open terwijl er geen retry meer loopt die hem inhaalt?
+ * Dan alsnog plannen. Na een echte pull-fout niet: die wacht op de volgende
+ * verzending of sync.
+ */
+function planOpenPull(): void {
+  if (owedPulls.size > 0 && !retryTimer && !pullError) planCatchUp();
+}
+
+/**
  * Volledige sync: outbox pushen en daarna de server binnenhalen (alleen als
  * de outbox niets meer kan versturen; geparkeerde operaties houden hun eigen
  * sleutels lokaal, LST-0059). Eén tegelijk:
@@ -770,6 +784,7 @@ async function doSync(): Promise<void> {
   recordSync(userId, flushed.clean);
   refreshStatus();
   if (dropped) planCatchUp();
+  else planOpenPull();
 }
 
 export function useSync() {

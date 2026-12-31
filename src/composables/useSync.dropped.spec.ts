@@ -46,6 +46,7 @@ import {
   FLUSH_DEBOUNCE_MS,
   MAX_FLUSH_WAIT_MS,
   bindSyncUser,
+  flushBeforeSignOut,
   flushNow,
   registerPuller,
   syncWithServer,
@@ -622,6 +623,41 @@ describe("useSync — de stille inhaalpull (LST-0080)", () => {
     expect(loadQueue(USER)).toEqual([]);
     expect(status.value).toBe("error");
     expect(loadSyncMeta(USER).lastSyncedAt).toBe(EARLIER);
+  });
+
+  it("slaagt de retry al tijdens een volledige sync: de open pull komt daarna nog", async () => {
+    during.todo_lists = addTask;
+    await syncWithServer();
+    expect(titles()).toEqual(["Nieuw", "Takenlijst"]);
+    failing = "write tasks";
+    holdPull();
+    const sync = syncWithServer(); // de taak mislukt, de lijsten pullen nog
+    await wait(0);
+    failing = null;
+    await wait(MAX_FLUSH_WAIT_MS); // intussen slaagt de retry
+    expect(queueLength.value).toBe(0);
+    release?.();
+    await sync;
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    expect(status.value).toBe("synced");
+    expect(lastSyncedAt.value).not.toBe(EARLIER);
+  });
+
+  it("toch niet uitgelogd: de open pull blijft gepland", async () => {
+    refusing = true;
+    addTask();
+    await wait(5 * MAX_FLUSH_WAIT_MS);
+    during.lists = () => {
+      addItem();
+      void flushNow();
+    };
+    await syncWithServer();
+    await wait(0);
+    expect(titles()[0]).toBe("Lijst");
+    expect(await flushBeforeSignOut()).toBe(false); // de geparkeerde taak
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(titles()[0]).toBe("Nieuw");
   });
 
   it("elders uitgelogd tijdens het versturen: de sync-meta komt niet terug", async () => {

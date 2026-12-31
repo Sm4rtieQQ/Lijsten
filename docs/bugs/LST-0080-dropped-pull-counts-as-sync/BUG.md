@@ -92,7 +92,9 @@ The branch review (against 33bc993) found six gaps in the catch-up pull. Each go
 - Signed out in another tab during a full sync: the stored sync time was written back.
 - An unexpected error halfway through a send left the new time in storage.
 
-All specs in `src/composables` pass (355).
+A second look at those fixes found two ways a pull could stay open with nothing planned to get it, also fixed with a spec that failed first: a retry that succeeds while a full sync is still running, and tapping sign out without going through with it.
+
+All specs in `src/composables` pass (357).
 
 ## Notes / Follow-ups
 
@@ -100,4 +102,5 @@ All specs in `src/composables` pass (355).
 - **Unchanged:** a send with an empty outbox (app to the background, back online) still records a new time when no pull is owed.
 - **Separate, not fixed here:** a full sync whose pull really fails (not thrown away) after a clean send still records a new time, next to a red pill. Same on the base branch.
 - **Separate, not fixed here:** a full sync whose send fails skips the pull; the retry then sends and records a new time, but nothing is fetched until the next full sync. Same on the base branch.
+- **Unchanged:** during a full sync the stored time is already new while the pull runs, and is put back afterwards. If the app closes in between, the new time stays until the full sync at the next start. Same on the base branch.
 - **Unchanged:** the owed pull is kept per tab and in memory. After a restart the app does a full sync anyway. A sync in another tab still updates the time shown in this tab, also while this tab owes a pull.
