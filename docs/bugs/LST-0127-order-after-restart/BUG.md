@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0127 (Kendo tinkerberg, Lijsten)
-**Status:** Diagnosed
+**Status:** Fixing
 
 ## Problem
 
@@ -31,8 +31,27 @@ array order differs, but every view sorts by `position` (`src/lib/taskSelectors.
 
 ## Chosen Approach
 
+Place a list that is missing from the copy by its creation time. Approved by the commander on 2026-12-31.
+
 ## Fix
+
+`putNew` in `src/lib/replayQueue.ts` replaces "always at the front" for lists and task lists. The missing list goes on
+top, but below the unbroken run of lists at the top that were made later. Those were sent before it, so they were above
+it on screen.
+
+- Only the missing list gets a place; the others keep their order. A waiting reorder is replayed after it and decides.
+- Times are compared as moments, because the server writes `+00:00` and the device `Z`. An unreadable time is never
+  "later", so the list goes on top, as before.
+- With equal times, the later one in the queue goes on top.
+- A complete copy gives the same result as before: nothing is missing, so nothing is placed.
+- Nothing extra is stored. Queues from older versions already hold the creation time.
 
 ## Verification
 
 ## Notes / Follow-ups
+
+**Known limits.** The place depends on the clock. Both cases need a restart while the copy is behind; nothing is lost.
+
+- The device clock runs behind the server, and the copy has a list with a server time later than the time of the new
+  list. The new list goes below it.
+- The device clock is set back between making two lists that both still wait. The second one goes below the first.
