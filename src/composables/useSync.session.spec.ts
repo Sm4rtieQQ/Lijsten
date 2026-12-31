@@ -74,6 +74,8 @@ const json = (body: unknown, status = 200, headers = {}) =>
 /** Zoveel loopt de klok van de server achter op die van het apparaat. */
 let serverBehind = 0;
 let loginServerDown = false;
+/** Antwoordt iets anders in plaats van de database, zoals een proxy? */
+let proxy: ((request: Request, url: URL) => Response) | null = null;
 /** Kent de database de reorder-functies voor taken (`tasks.sql`)? */
 let taskFunctions = true;
 let tokens = 0;
@@ -171,6 +173,7 @@ beforeEach(async () => {
   serverBehind = 0;
   answer.hangs = false;
   loginServerDown = false;
+  proxy = null;
   taskFunctions = true;
   answer.to = (request) => {
     const url = new URL(request.url);
@@ -178,7 +181,7 @@ beforeEach(async () => {
     expect(request.headers.get("apikey")).toBe(PUBLIC_KEY);
     return url.pathname.startsWith("/auth/")
       ? loginServer(url)
-      : database(request, url);
+      : (proxy ?? database)(request, url);
   };
   const { error } = await auth.signInWithPassword({
     email: "nep@example.test",
@@ -206,6 +209,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   loginServerDown = false;
+  proxy = null;
   answer.hangs = false;
   await wait(2 * MAX_FLUSH_WAIT_MS);
   L.reset();
@@ -231,6 +235,85 @@ const CHANGES: Array<[string, () => unknown]> = [
   ["todo_list.delete", () => TL.deleteTodoList(TODO_LISTS[1]!)],
   ["todo_list.reorder", () => TL.reorderTodoLists([...TODO_LISTS].reverse())],
 ];
+
+// Vóór LST-0130: daarna onthoudt de client dat een reorder-functie ontbreekt.
+describe.each<[string, () => Response]>([
+  ["een 404 zonder inhoud", () => new Response(null, { status: 404 })],
+  ["een 200 zonder inhoud", () => new Response(null, { status: 200 })],
+  ["een 404 met een lege lijst", () => json([], 404)],
+])("useSync — %s komt niet van de database (LST-0135)", (_name, answered) => {
+  it.each(CHANGES)(
+    "%s: blijft in de wachtrij en gaat later alsnog weg",
+    async (type, change) => {
+      proxy = answered;
+      change();
+      const changed = onDevice();
+      void syncWithServer();
+      await wait(5 * 60_000);
+      expect(waiting()).toEqual([type]);
+      const [entry] = [...loadQueue(USER), ...loadTaskQueue(USER)];
+      expect(entry).toMatchObject({ rejections: 0 });
+      expect(entry?.parkedAt).toBeUndefined();
+      expect(onDevice()).toEqual(changed);
+      expect(status.value).toBe("error");
+
+      proxy = null;
+      await wait(MAX_FLUSH_WAIT_MS);
+      expect(writes()).toHaveLength(1);
+      expect(queueLength.value).toBe(0);
+      expect(status.value).toBe("synced");
+    },
+  );
+});
+
+describe("useSync — antwoorden zonder inhoud (LST-0135)", () => {
+  it.each<[string, () => Response]>([
+    ["een 404 zonder inhoud", () => new Response(null, { status: 404 })],
+    ["een 200 zonder inhoud", () => new Response(null, { status: 200 })],
+    ["een 204", () => new Response(null, { status: 204 })],
+    ["een 404 met een lege lijst", () => json([], 404)],
+    ["een object in plaats van een lijst", () => json({})],
+  ])(
+    "ophalen, %s: wat op het apparaat staat blijft staan",
+    async (_name, answered) => {
+      const before = onDevice();
+      const syncedAt = lastSyncedAt.value;
+      proxy = answered;
+      void syncWithServer();
+      await wait(60_000);
+      expect(onDevice()).toEqual(before);
+      expect(status.value).toBe("error");
+      expect(lastSyncedAt.value).toBe(syncedAt);
+
+      proxy = null;
+      await syncWithServer();
+      expect(onDevice()).toEqual(before);
+      expect(status.value).toBe("synced");
+    },
+  );
+
+  it("ophalen, een lege lijst van de database: alles is weg", async () => {
+    proxy = () => json([], 200, { "content-range": "*/0" });
+    await syncWithServer();
+    expect(onDevice()).toEqual([[], [], []]);
+    expect(status.value).toBe("synced");
+  });
+
+  it.each(CHANGES)(
+    "%s: een lege 200 terwijl de database er is, telt als verstuurd",
+    async (_type, change) => {
+      proxy = (request, url) => {
+        const real = database(request, url);
+        return request.method === "GET" ? real : new Response(null);
+      };
+      change();
+      await flushNow();
+      expect(writes()).toHaveLength(1);
+      expect(queueLength.value).toBe(0);
+      expect(status.value).toBe("synced");
+    },
+  );
+});
 
 describe("useSync — de sessie is even niet te verversen (LST-0130)", () => {
   it.each(CHANGES)(

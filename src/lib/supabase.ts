@@ -143,6 +143,35 @@ async function isRefusal(answer: Response): Promise<boolean> {
   }
 }
 
+/** Is dit een lijst in JSON, ook een lege? */
+function isRows(body: string): boolean {
+  try {
+    return Array.isArray(JSON.parse(body));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Komt dit antwoord van de database (LST-0135)? supabase-js meldt een 404 zonder
+ * inhoud of met een lijst, en elk ander succes zonder inhoud, als gelukt. De
+ * database geeft bij een 404 altijd een object, en op een pull altijd een lijst.
+ * Een geslaagde wijziging is een lege 201 of 204; bij een andere lege 2xx is het
+ * niet zeker, en dan beslist `ask`. Leest een kopie, net als `isRefusal`.
+ */
+async function isFromDatabase(
+  answer: Response,
+  ask: (() => Promise<Response>) | null,
+): Promise<boolean> {
+  const { ok, status } = answer;
+  if (ok ? status === 201 || status === 204 : status !== 404) return true;
+  const body = await answer.clone().text();
+  if (!ok) return body !== "" && !isRows(body);
+  if (body !== "") return true;
+  const check = await ask?.();
+  return check?.ok === true && isRows(await check.text());
+}
+
 /**
  * De `fetch` van de client: zonder de eigen sessie van de gebruiker vertrekt er
  * niets naar de database (LST-0130, AGENTS.md §7.3). Lukt verversen even niet,
@@ -151,20 +180,34 @@ async function isRefusal(answer: Response): Promise<boolean> {
  * terug, allebei zonder fout. Een `TypeError`, zoals bij een weggevallen
  * verbinding: tijdelijk, dus de wijziging blijft staan en gaat later alsnog.
  * Alleen de inlogserver werkt zonder sessie. Lukt lezen van de URL of de headers
- * niet, dan gooit dat ook en vertrekt er niets.
+ * niet, dan gooit dat ook en vertrekt er niets. Een antwoord dat niet van de
+ * database komt, geeft dezelfde fout (LST-0135).
  */
 export const fetchWithSession: typeof fetch = async (input, init) => {
   const request = input instanceof Request ? input : null;
   const url = new URL(request?.url ?? String(input));
   // Zoals supabase-js: een pad in de URL van het project blijft staan.
-  const loginServer = new URL("auth/v1/", supabaseUrl?.replace(/\/?$/, "/"));
+  const project = supabaseUrl?.replace(/\/?$/, "/");
+  const loginServer = new URL("auth/v1/", project);
   if (!url.href.startsWith(loginServer.href)) {
     // Net als `fetch` zelf: headers in `init` vervangen die van het request.
     const headers = new Headers(init?.headers ?? request?.headers);
-    const token = headers.get("Authorization")?.replace(/^Bearer\s*/i, "");
-    if (!token || token === supabaseAnonKey) {
+    const own = headers.get("Authorization");
+    const token = own?.replace(/^Bearer\s*/i, "");
+    if (!own || !token || token === supabaseAnonKey) {
       throw new TypeError("Failed to fetch: no session");
     }
+    const answer = await fetch(input, init);
+    // Rechtstreeks met `fetch`: één keer vragen, nooit in een kring.
+    const ask = () =>
+      fetch(new URL("rest/v1/lists?select=id&limit=1", project), {
+        headers: { apikey: supabaseAnonKey ?? "", Authorization: own },
+        signal: init?.signal ?? request?.signal ?? null,
+        cache: "no-store",
+      });
+    const pull = (init?.method ?? request?.method ?? "GET") === "GET";
+    if (await isFromDatabase(answer, pull ? null : ask)) return answer;
+    throw new TypeError("Failed to fetch: not from the database");
   }
   if (url.pathname === `${loginServer.pathname}logout`) {
     return fetch(input, { ...init, signal: logoutSignal ?? null });
