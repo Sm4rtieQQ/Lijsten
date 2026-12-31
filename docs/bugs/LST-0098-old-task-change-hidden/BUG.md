@@ -56,7 +56,8 @@ LST-0089) and keeps the tasks that are completed on that day and are not in the 
 is stored.
 
 An answer only counts when no local change was made (`mutationCount`) and no operation left the
-outbox during the request. Otherwise the day is asked for again:
+outbox during the request, unless another operation of the same task still waits and goes over the
+answer. Otherwise the day is asked for again:
 
 - at most three requests; then the day stays as it was on the screen, local changes included, with
   the existing text for a failed sync;
@@ -64,7 +65,8 @@ outbox during the request. Otherwise the day is asked for again:
   check); nothing of the old answer is applied;
 - an operation that keeps waiting, offline or parked, is not a change and costs no extra request, also
   when waiting operations of a task are merged just before sending: while a later operation of
-  the same task still waits, that one is leading. An unreadable operation in the queue is skipped, as
+  the same task still waits, that one is leading. Merged reorders and task list changes, and a task
+  made and deleted before it was sent, can cost an extra request. An unreadable operation in the queue is skipped, as
   the replay already does.
 
 `useTaskDay` now judges a result by visit instead of by date. Leaving a day and coming back while the
@@ -74,33 +76,32 @@ defect: a failed first load left its message on the day although the second load
 ## Verification
 
 **Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** f11f867
+**Reviewed against commit:** 3253752
 **Score:** 9 / 10
 **Verdict:** PASS
 
 ### Reproduction
 
-**Failing test (3a):** `src/composables/useTasks.olderDays.spec.ts` -> ran with `npx vitest run src/composables/useTasks.olderDays.spec.ts`. Result: **PASS** (33/33, LST-0098 and LST-0107).
+**Failing test (3a):** `src/composables/useTasks.olderDays.spec.ts` -> ran with `npx vitest run src/composables/useTasks.olderDays.spec.ts`. Result: **PASS** (36/36, LST-0098 and LST-0107). `useTaskDay.spec.ts`: 20/20. Full suite, run on its own: 93 files, 1166 tests passed. `vue-tsc -b`, `eslint .` and Prettier on the changed files are clean.
 
-With the base versions of `useTasks.ts` and `useTaskDay.ts` put in place temporarily: 15 failed, 18 passed, including the named repro:
+The failure without the fix was measured at f11f867, with the base versions of `useTasks.ts` and `useTaskDay.ts` put in place temporarily: 15 of the 33 tests at that commit failed, including the named repro:
 
 ```
 toont de gewijzigde taak op zijn dag, en bewaart hem niet in de kopie
 AssertionError: expected [ 'Dweilen' ] to deeply equal [ 'Dweilen', 'Ramen lappen' ]
 ```
 
-The HEAD versions were restored and `git status` was clean. Full suite at HEAD, run on its own: 93 files, 1160 tests passed. `vue-tsc -b`, `eslint .` and Prettier on the changed files are clean.
-
 ### Regression scan
 
-| File                                                             | Change | Note                                                                                                                                                                                                                                   |
-| ---------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/composables/useTasks.ts` `loadTasksForDay` / `showOlderDay` | OK     | Replays the outbox over the answer; an answer counts only without a local mutation or a departed operation; at most three requests; user switch still drops the answer.                                                                |
-| `src/composables/useTasks.ts` `loadTasksForDay`                  | MINOR  | A change made and sent within one load by another browser tab is in neither read and does not raise this tab's `mutationCount`, so that day can show the old version until it is opened again. Web only; found by reading, not tested. |
-| `src/composables/useTasks.ts` `taskIdOf`                         | OK     | Removed; no other references.                                                                                                                                                                                                          |
-| `src/composables/useTaskDay.ts`                                  | OK     | Only passes the "is this day still shown" check.                                                                                                                                                                                       |
-| `useTaskDay.spec.ts`, `useTasks.olderDays.spec.ts`               | OK     | Assertions added; none deleted or weakened.                                                                                                                                                                                            |
-| `AGENTS.md`, `CHANGELOG.md`                                      | OK     | Describe the fix. No debug instrumentation in `src`.                                                                                                                                                                                   |
+| File                                               | Change | Note                                                                                                                                                                                                      |
+| -------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useTasks.ts` `loadTasksForDay` / `showOlderDay`   | OK     | Replays the outbox over the answer; at most three requests; a user switch still drops the answer. A task operation that left counts as covered only while another operation of the same task still waits. |
+| `useTasks.ts` `loadTasksForDay`                    | MINOR  | Merged `task.reorder` and `todo_list.*` operations, and a never-sent create and delete pair, can cost one extra request. No wrong data. Found by reading, not tested.                                     |
+| `useTasks.ts` `loadTasksForDay`                    | MINOR  | A change made and sent within one load by another browser tab is not seen (see Notes). Found by reading, not tested.                                                                                      |
+| `useTaskDay.ts`                                    | OK     | A result is judged per visit instead of per date, also when the screen is closed.                                                                                                                         |
+| `replayQueue.ts` `isReadable`                      | OK     | Only exported; the logic is unchanged.                                                                                                                                                                    |
+| `useTaskDay.spec.ts`, `useTasks.olderDays.spec.ts` | OK     | Tests added. The one assertion removed from the "go to today" test is covered by the new visit test.                                                                                                      |
+| `AGENTS.md`, `CHANGELOG.md`                        | OK     | Describe the fix. No debug instrumentation in `src`.                                                                                                                                                      |
 
 ### Required fixes before PR
 
