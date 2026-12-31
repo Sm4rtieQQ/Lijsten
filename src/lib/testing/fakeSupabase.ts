@@ -50,8 +50,11 @@ export interface FakeSupabaseOptions {
   missingFunctions?: string[];
   /** Eigen fout voor dit request (de server slaat dan niets op). */
   errorFor?: (request: FakeRequest) => PgError | null;
-  /** Houdt het antwoord op dit request vast; de server heeft het dan al verwerkt. */
-  hold?: (request: FakeRequest) => Promise<void> | null;
+  /**
+   * Houdt het antwoord op dit request vast; de server heeft het dan al verwerkt.
+   * Komt er een fout uit, dan is dat het antwoord (bv. de verbinding viel weg).
+   */
+  hold?: (request: FakeRequest) => Promise<PgError | void> | null;
   /** Geen verbinding: elk request gooit `TypeError: Failed to fetch`. */
   offline?: () => boolean;
   /**
@@ -339,7 +342,11 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       ) {
         const answer = execute(request);
         const held = options.hold?.(request);
-        return (held ? held.then(() => answer) : answer).then(resolve, reject);
+        return (
+          held
+            ? held.then((error) => (error ? { data: null, error } : answer))
+            : answer
+        ).then(resolve, reject);
       },
     };
     return chain;

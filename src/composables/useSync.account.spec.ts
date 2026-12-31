@@ -4,6 +4,7 @@ import { watch } from "vue";
 import {
   fakeSupabase,
   type FakeRequest,
+  type PgError,
   type Row,
 } from "../lib/testing/fakeSupabase";
 
@@ -65,9 +66,12 @@ let session: string | null = null;
 let server: ReturnType<typeof fakeSupabase>;
 /** Elke wijziging die vertrok: `tabel`, van wie hij is en met welke sessie. */
 let writes: Array<{ table: string; session: string | null }> = [];
-/** Houdt het antwoord op het eerste request dat past vast, tot `release()`. */
+/**
+ * Houdt het antwoord op het eerste request dat past vast, tot `release()`; met
+ * een fout is die het antwoord.
+ */
 let holding: ((request: FakeRequest) => boolean) | null = null;
-let release: (() => void) | null = null;
+let release: ((error?: PgError) => void) | null = null;
 let failing = false;
 /** Weigert de server een bundel, zoals bij één rij die er al staat? */
 let refusesBundles = false;
@@ -371,10 +375,16 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
       expectArrived();
     });
 
-    it("er komt geen antwoord", async () => {
+    // Zo meldt supabase-js een weggevallen verbinding: een fout zonder code.
+    const lost = { message: "TypeError: Failed to fetch", code: "" };
+
+    it.each([
+      ["een timeout", 10_000, undefined],
+      ["de verbinding valt weg", 0, lost],
+    ])("er komt geen antwoord: %s", async (_, ms, error) => {
       const own = signIn(B);
-      await wait(10_000);
-      release?.();
+      await wait(ms);
+      release?.(error);
       await Promise.all([old, own]);
       expect(waitingFor(A)[0]).toEqual(["item.create", 1, expect.any(String)]);
       signOut();
