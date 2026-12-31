@@ -51,7 +51,7 @@ interface OutboxEntryBase {
   opId: string;
   createdAt: string;
   attempts: number;
-  /** Ook het merkteken van een create die verstuurd wordt (`SENDING`). */
+  /** Ook het merkteken van een create of verhuizing die weggaat (`SENDING`). */
   lastError: string | null;
   /**
    * Postgres/PostgREST-foutcode van de laatste mislukte poging (bv. `23503`),
@@ -208,15 +208,16 @@ export type TaskOpPayload =
   | Omit<ReorderTodoListsOp, keyof OutboxEntryBase>;
 
 /**
- * Een create die verstuurd wordt (LST-0109). Het staat in de opgeslagen
- * wachtrij vóórdat het request weggaat: gaat de app dan dicht, dan is niet
- * bekend of de create is aangekomen. Een lege `lastError`, omdat die korter is
- * dan `null`: het merkteken past dus ook als de opslag vol is. Geen fout; lees
- * het alleen via `hasFailed` en `mayHaveArrived`.
+ * Een create, of een taak die van lijst wisselt (LST-0118), die verstuurd wordt
+ * (LST-0109). Het staat in de opgeslagen wachtrij vóórdat het request weggaat:
+ * gaat de app dan dicht, dan is niet bekend of de operatie is aangekomen. Een
+ * lege `lastError`, omdat die korter is dan `null`: het merkteken past dus ook
+ * als de opslag vol is. Geen fout; lees het alleen via `hasFailed` en
+ * `mayHaveArrived`.
  */
 export const SENDING: Pick<OutboxEntry, "lastError"> = { lastError: "" };
 
-/** Haalt `SENDING` weer weg: de server heeft de create zeker niet. */
+/** Haalt `SENDING` weer weg: de server heeft de operatie zeker niet. */
 export const NOT_SENT: Pick<OutboxEntry, "lastError"> = { lastError: null };
 
 /** Bepaalt of een entry gefaald is en dus in de UI als "fout" telt. */
@@ -226,8 +227,8 @@ export function hasFailed(entry: OutboxEntry): boolean {
 
 /**
  * Kan deze operatie al op de server staan: gefaald (bv. een timeout), of een
- * create die verstuurd werd toen de app dichtging? Dan nooit samenvoegen of
- * schrappen (§7.3).
+ * create of verhuizing die verstuurd werd toen de app dichtging? Dan nooit
+ * samenvoegen of schrappen (§7.3).
  */
 export function mayHaveArrived(entry: OutboxEntry): boolean {
   return entry.attempts > 0 || entry.lastError !== null;

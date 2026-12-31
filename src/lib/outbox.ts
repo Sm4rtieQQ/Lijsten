@@ -38,8 +38,8 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  *
  * Alleen operaties die **nog nooit geprobeerd** zijn worden samengevoegd of
  * geschrapt. Een gefaalde operatie kan na een timeout tóch op de server zijn
- * aangekomen, en een create die verstuurd werd toen de app dichtging ook
- * (LST-0109); die blijft daarom ongemoeid en niets wordt erin opgevouwen.
+ * aangekomen, en een create of verhuizing die verstuurd werd toen de app
+ * dichtging ook (LST-0109, LST-0118); die blijft daarom ongemoeid en niets wordt erin opgevouwen.
  * Alleen zijn plek kan veranderen: een `todo_list.delete` schuift ook dan mee
  * naar achteren (LST-0092).
  * Puur: de invoer wordt niet gewijzigd.

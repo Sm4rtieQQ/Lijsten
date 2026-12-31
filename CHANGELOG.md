@@ -34,6 +34,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Wat al verstuurd is, blijft ook staan als daarna iets anders niet verstuurd kan worden en je opslag
   bijna vol is. Eerder kon je na heropenen de oude stand zien, en zette je volgende aanpassing die
   oude stand terug (LST-0122).
+- Sluit je de app terwijl hij een taak naar een andere takenlijst verstuurt, zet je de taak daarna terug
+  en verwijder je die lijst, dan blijft de taak weg. Eerder kon hij na het synchroniseren terugkomen in
+  de andere lijst (LST-0118).
 
 ## [1.6.0] — 2026-12-08
 
