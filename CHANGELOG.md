@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan Lijstjes, nieuwste bovenaan.
 Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
+## [Nog niet uitgebracht]
+
+### Inloggen
+
+- Op het scherm `Nieuw wachtwoord` heeft ook het veld `Wachtwoord herhalen` een oog-knop om het
+  wachtwoord te tonen, net als bij het aanmaken van een account.
+- Het scherm na het registreren zegt nu `je account` en `e-mail` in plaats van `uw account` en
+  `email`, net als de rest van de app.
+
 ## [1.6.0] — 2026-12-08
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)
