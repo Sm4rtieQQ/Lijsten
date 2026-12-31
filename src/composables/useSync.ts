@@ -624,12 +624,15 @@ function scheduleRetry(attempts: number): void {
 /**
  * Haalt de pulls binnen van elke wachtrij die dat na de flush toelaat (elke
  * wachtrij laat alleen zijn eigen pull wachten, LST-0039) en houdt bij welke
- * open blijven: weggegooid of mislukt (LST-0104). Reject nooit.
+ * open blijven: weggegooid of mislukt (LST-0104). Valt bij een inhaalpull
+ * (`quiet`) de verbinding weg, dan blijft hij open zonder fout. Reject nooit.
  */
 async function runPulls(
   userId: string,
   flushed: FlushOutcome,
+  quiet = false,
 ): Promise<{ error: string | null; dropped: boolean }> {
+  const drops = connectionDrops;
   let error: string | null = null;
   let anyDropped = false;
   for (const kind of ["lists", "tasks"] as const) {
@@ -647,8 +650,10 @@ async function runPulls(
       // Gebruiker gewisseld: niets bijhouden voor de nieuwe.
       if (boundUser !== userId) return { error: null, dropped: false };
     }
-    if (failed !== null) failedPulls.set(kind, failed);
-    else if (!dropped) failedPulls.delete(kind);
+    if (failed !== null) {
+      const lost = connectionDrops !== drops || offlineMode;
+      if (!quiet || !lost) failedPulls.set(kind, failed);
+    } else if (!dropped) failedPulls.delete(kind);
     error = failed ?? error;
     if (dropped || failed !== null) owedPulls.add(kind);
     else owedPulls.delete(kind);
@@ -697,7 +702,7 @@ function canCatchUp(flushed: FlushOutcome | null): boolean {
 
 async function doCatchUp(userId: string, flushed: FlushOutcome): Promise<void> {
   const drops = connectionDrops;
-  const { error, dropped } = await runPulls(userId, flushed);
+  const { error, dropped } = await runPulls(userId, flushed, true);
   // Gewisseld, of er wacht een volledige sync: die doet alles opnieuw.
   if (boundUser !== userId || syncInFlight) return;
   // Intussen verstuurd: die ronde haalt meteen op wat nog open staat.
@@ -797,19 +802,22 @@ async function doSync(): Promise<void> {
   // Mislukte een pull al eerder en kwam hij nu ook niet binnen: nog steeds rood.
   // Niet als hij op de ontbrekende `tasks`-tabel wacht (deploy-gat) of de opslag
   // gewist is: dan komt er geen pull die het rood weer weghaalt.
+  let waits = false;
   for (const kind of failedPulls.keys()) {
     const comes =
       flushed[kind] ||
       flushed.overtaken.includes(kind) ||
       flushed.unsent.includes(kind);
-    if (!comes) failedPulls.delete(kind);
+    if (comes) continue;
+    failedPulls.delete(kind);
+    waits = true;
   }
   pullError ??= [...failedPulls.values()][0] ?? null;
   lastError.value ??= pullError;
   recordSync(userId, flushed.clean);
   refreshStatus();
   if (dropped) planCatchUp();
-  else planOpenPull();
+  else if (!waits) planOpenPull();
 }
 
 export function useSync() {

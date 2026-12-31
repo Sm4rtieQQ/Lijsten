@@ -826,6 +826,31 @@ describe("useSync — ophalen mislukt: het oude tijdstip blijft (LST-0104)", () 
     await syncWithServer();
     expect(status.value).toBe("pending");
     expect(times()).toEqual(OLD);
+    expect(vi.getTimerCount()).toBe(0); // geen extra verzending
+  });
+
+  it("viel in de inhaalpull alleen de verbinding weg, dan is een volgende sync die niet kan versturen niet rood", async () => {
+    during.lists = addItem;
+    await syncWithServer(); // weggegooid: de pull staat open
+    holdPull();
+    await wait(FLUSH_DEBOUNCE_MS);
+    failing = "select";
+    setOnline(false);
+    release?.();
+    await wait(0);
+    addItem();
+    await syncWithServer(); // offline: niets verstuurd
+    failing = null;
+    holdPull();
+    watchPill();
+    setOnline(true);
+    await wait(0);
+    expect(seen).not.toContain("error");
+    expect(times()).toEqual(OLD);
+    release?.();
+    await wait(0);
+    expect(status.value).toBe("synced");
+    expect(times()).toEqual([now(), now()]);
   });
 
   it("daarna een weggegooide pull: rood tot de inhaalpull binnen is", async () => {
