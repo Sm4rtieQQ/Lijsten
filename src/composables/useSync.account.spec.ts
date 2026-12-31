@@ -411,7 +411,8 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
     release?.();
     await Promise.all([first, second, own]);
     expect(writes.filter((write) => write.session !== A)).toEqual([]);
-    expect(loadQueue(B)).toHaveLength(1); // gaat mee als B weer inlogt
+    // Nooit verstuurd, dus geen poging; gaat mee als B weer inlogt.
+    expect(waitingFor(B)).toEqual([["item.create", 0, null]]);
     expect(loadQueue(A)).toEqual([]);
   });
 
