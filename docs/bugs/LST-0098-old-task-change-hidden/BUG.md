@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0098, also fixes LST-0107 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 **Source:** Found by reading while working on LST-0089
 
 ## Problem
@@ -66,8 +66,40 @@ outbox during the request. Otherwise the day is asked for again:
 
 ## Verification
 
-Pending.
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** f11f867
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/useTasks.olderDays.spec.ts` -> ran with `npx vitest run src/composables/useTasks.olderDays.spec.ts`. Result: **PASS** (33/33, LST-0098 and LST-0107).
+
+With the base versions of `useTasks.ts` and `useTaskDay.ts` put in place temporarily: 15 failed, 18 passed, including the named repro:
+
+```
+toont de gewijzigde taak op zijn dag, en bewaart hem niet in de kopie
+AssertionError: expected [ 'Dweilen' ] to deeply equal [ 'Dweilen', 'Ramen lappen' ]
+```
+
+The HEAD versions were restored and `git status` was clean. Full suite at HEAD, run on its own: 93 files, 1160 tests passed. `vue-tsc -b`, `eslint .` and Prettier on the changed files are clean.
+
+### Regression scan
+
+| File                                                             | Change | Note                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/composables/useTasks.ts` `loadTasksForDay` / `showOlderDay` | OK     | Replays the outbox over the answer; an answer counts only without a local mutation or a departed operation; at most three requests; user switch still drops the answer.                                                                |
+| `src/composables/useTasks.ts` `loadTasksForDay`                  | MINOR  | A change made and sent within one load by another browser tab is in neither read and does not raise this tab's `mutationCount`, so that day can show the old version until it is opened again. Web only; found by reading, not tested. |
+| `src/composables/useTasks.ts` `taskIdOf`                         | OK     | Removed; no other references.                                                                                                                                                                                                          |
+| `src/composables/useTaskDay.ts`                                  | OK     | Only passes the "is this day still shown" check.                                                                                                                                                                                       |
+| `useTaskDay.spec.ts`, `useTasks.olderDays.spec.ts`               | OK     | Assertions added; none deleted or weakened.                                                                                                                                                                                            |
+| `AGENTS.md`, `CHANGELOG.md`                                      | OK     | Describe the fix. No debug instrumentation in `src`.                                                                                                                                                                                   |
+
+### Required fixes before PR
+
+None.
 
 ## Notes / Follow-ups
 
-None.
+- Known limit: a change that another browser tab both makes and sends within one load of the day is
+  not seen by this tab, so the old version can show until the day is opened again.
