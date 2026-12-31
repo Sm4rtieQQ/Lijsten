@@ -12,6 +12,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Wijzig je iets terwijl de app gegevens ophaalt, dan komen de wijzigingen van je andere
   apparaten nu vanzelf alsnog binnen. Het tijdstip naast de pill verspringt dan pas als ze er
   zijn; voorheen telde zo'n sync als gelukt terwijl er niets was opgehaald.
+- Mislukt het ophalen of het versturen, dan blijft het tijdstip van de laatste volledig gelukte
+  sync staan. De ontbrekende gegevens komen vanzelf alsnog zodra versturen weer lukt of de
+  verbinding terug is; daarna wordt de pill weer groen.
 
 ## [1.6.0] — 2026-12-08
 

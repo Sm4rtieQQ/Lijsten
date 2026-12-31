@@ -42,12 +42,15 @@ type Puller = () => Promise<PullResult>;
  * LST-0039, tellen niet als fout).
  * `overtaken`: wachtrijen die goed verstuurd zijn, maar waar tijdens het
  * versturen alweer iets bij kwam. Hun pull kan niet doorgaan (LST-0080).
+ * `unsent`: wachtrijen waarvan het versturen mislukte of offline niet kon; hun
+ * pull komt na de retry of `online` (LST-0105).
  */
 interface FlushOutcome {
   lists: boolean;
   tasks: boolean;
   clean: boolean;
   overtaken: QueueKind[];
+  unsent: QueueKind[];
 }
 
 const NOT_FLUSHED: FlushOutcome = {
@@ -55,6 +58,13 @@ const NOT_FLUSHED: FlushOutcome = {
   tasks: false,
   clean: false,
   overtaken: [],
+  unsent: [],
+};
+
+/** Offline of een onverwachte fout: beide wachtrijen moeten nog. */
+const SEND_FAILED: FlushOutcome = {
+  ...NOT_FLUSHED,
+  unsent: ["lists", "tasks"],
 };
 
 /**
@@ -81,10 +91,10 @@ const NOT_FLUSHED: FlushOutcome = {
  *   wat de gebruiker als "synchroniseren" ziet: de pill, terugkeren naar de
  *   app, het opstarten en de swipe omlaag.
  *
- * Gooit een pull zijn antwoord weg (lokale wijziging tijdens de pull), dan is
- * er niets binnengekomen: geen nieuw tijdstip, en de pull blijft **open**
- * (`owedPulls`). Hij gaat stil mee met de volgende verzending (`catchUp`,
- * LST-0080).
+ * Gooit een pull zijn antwoord weg (lokale wijziging tijdens de pull), mislukt
+ * hij, of gaat hij niet door omdat het versturen mislukte, dan is er niets
+ * binnengekomen: geen nieuw tijdstip, en de pull blijft **open** (`owedPulls`).
+ * Hij gaat stil mee met de volgende verzending (`catchUp`, LST-0080/0104/0105).
  */
 const status: Ref<SyncStatus> = ref("synced");
 const lastSyncedAt: Ref<string | null> = ref(null);
@@ -113,7 +123,7 @@ let flushInFlight: Promise<FlushOutcome> | null = null;
 /** Probeert de lopende flush ook de geparkeerde operaties opnieuw (#10)? */
 let flushInFlightRetriesParked = false;
 let syncInFlight: Promise<void> | null = null;
-/** Wachtrijen waarvan een pull is weggegooid en nog niet is ingehaald (LST-0080). */
+/** Wachtrijen waarvan een pull nog moet: weggegooid, mislukt of niet gestart. */
 const owedPulls = new Set<QueueKind>();
 /** Wachtrijen waarvan de laatste pull een echte fout gaf (`pullError`). */
 const failedPulls = new Set<QueueKind>();
@@ -347,6 +357,7 @@ function readyWithoutFlush(userId: string): FlushOutcome | null {
     tasks: pinnedKeys(tasks) !== null,
     clean,
     overtaken: [],
+    unsent: [],
   };
   return [...owedPulls].every((kind) => ready[kind]) ? ready : null;
 }
@@ -457,7 +468,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     offlineMode = true;
     status.value = "error";
     lastError.value = NETWORK_ERROR;
-    return NOT_FLUSHED;
+    return SEND_FAILED;
   }
   const userId = boundUser;
   flushing = true;
@@ -482,6 +493,9 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     if (boundUser !== userId) return NOT_FLUSHED;
     cleared = Boolean(lists.cleared);
     if (cleared) return NOT_FLUSHED;
+    // `flushOutbox` schreef al een nieuw tijdstip, maar er moet nog een pull:
+    // meteen terugzetten, ook voor andere tabbladen en als de app nu sluit.
+    if (syncInFlight || owedPulls.size > 0) keepSyncedAt(userId);
     const tasks =
       loadTaskQueue(userId, browserStorage).length > 0
         ? await flushOutbox(userId, supabase, browserStorage, {
@@ -527,11 +541,15 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     const overtaken: QueueKind[] = [];
     if (lists.ok && !listsDone) overtaken.push("lists");
     if (tasks.ok && !tasksDone && !tasks.missingTable) overtaken.push("tasks");
+    const unsent: QueueKind[] = [];
+    if (!lists.ok) unsent.push("lists");
+    if (!tasks.ok) unsent.push("tasks");
     return {
       lists: lists.ok && listsDone,
       tasks: tasks.ok && tasksDone,
       clean,
       overtaken,
+      unsent,
     };
   } catch (err) {
     if (boundUser !== userId) return NOT_FLUSHED;
@@ -541,7 +559,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     recordSync(userId, false); // de lijsten kunnen al verstuurd zijn
     const queue = loadAllQueues(userId);
     scheduleRetry(nextRetryAttempt(queue));
-    return NOT_FLUSHED;
+    return SEND_FAILED;
   } finally {
     flushing = false;
     // Gewiste opslag, zelfde gebruiker: de status opnieuw afleiden, anders
@@ -605,8 +623,7 @@ function scheduleRetry(attempts: number): void {
 /**
  * Haalt de pulls binnen van elke wachtrij die dat na de flush toelaat (elke
  * wachtrij laat alleen zijn eigen pull wachten, LST-0039) en houdt bij welke
- * open blijven. Een fout laat `owedPulls` ongemoeid: die heeft zijn eigen
- * afhandeling (rood). Reject nooit.
+ * open blijven: weggegooid of mislukt (LST-0104). Reject nooit.
  */
 async function runPulls(
   userId: string,
@@ -635,8 +652,8 @@ async function runPulls(
     }
     if (failed) failedPulls.add(kind);
     else if (!dropped) failedPulls.delete(kind);
-    if (dropped) owedPulls.add(kind);
-    else if (!failed) owedPulls.delete(kind);
+    if (dropped || failed) owedPulls.add(kind);
+    else owedPulls.delete(kind);
     anyDropped ||= dropped;
   }
   return { error, dropped: anyDropped };
@@ -685,8 +702,6 @@ async function doCatchUp(userId: string, flushed: FlushOutcome): Promise<void> {
   const { error, dropped } = await runPulls(userId, flushed);
   // Gewisseld, of er wacht een volledige sync: die doet alles opnieuw.
   if (boundUser !== userId || syncInFlight) return;
-  // Pas ingehaald als alles binnen is: ook wat nu mislukte staat open.
-  if (error) for (const kind of failedPulls) owedPulls.add(kind);
   // Intussen verstuurd: die ronde haalt meteen op wat nog open staat.
   if (canCatchUp(flushedMeanwhile)) return;
   if (error) {
@@ -768,6 +783,8 @@ async function doSync(): Promise<void> {
   // Al tijdens het versturen ingehaald door een wijziging: die pull gaat nu
   // niet door en blijft dus ook open (LST-0080).
   for (const kind of flushed.overtaken) owedPulls.add(kind);
+  // Versturen mislukt: de retry of `online` haalt deze pull in (LST-0105).
+  for (const kind of flushed.unsent) owedPulls.add(kind);
   let dropped = flushed.overtaken.length > 0;
   if (flushed.lists || flushed.tasks) {
     pulling = true;
