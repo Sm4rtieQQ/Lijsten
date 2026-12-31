@@ -224,7 +224,7 @@ const label = [
   "group-data-[form=error]:@max-pill-error:min-w-0 group-data-[form=error]:@max-pill-error:shrink group-data-[form=error]:@max-pill-error:overflow-hidden group-data-[form=error]:@max-pill-error:text-ellipsis",
 ];
 const time = [
-  `${fades} max-w-sync-time overflow-hidden text-xs text-muted`,
+  `${fades} relative max-w-sync-time overflow-hidden text-xs text-muted`,
   "group-data-[form=synced-never]:@max-pill-synced-never:sr-only",
   "group-data-[form=pending-time]:@max-pill-pending-time:sr-only",
   "group-data-[form=synced-time]:@max-pill-time:ml-0 group-data-[form=synced-time]:@max-pill-time:w-0",

@@ -163,6 +163,7 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
         }[when];
         await vi.advanceTimersByTimeAsync(0);
         expect(wrapper.attributes("data-form")).toBe(form);
+        expect(wrapper.attributes("aria-live")).toBe("polite");
         expect(wrapper.get("button").text()).toBe(text);
       } finally {
         vi.useRealTimers();

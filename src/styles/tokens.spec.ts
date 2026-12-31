@@ -194,6 +194,18 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
     expect(pill).not.toMatch(/:(?:hidden|invisible)\b/);
   });
 
+  // `sr-only` is `absolute`: zonder `relative` op het tijdstip knipt zijn
+  // `overflow-hidden` het deel `, 14:05` niet af. Dat staat dan naast het scherm
+  // en maakt de pagina breder dan de telefoon.
+  it("de verborgen klok blijft binnen het tijdstip", () => {
+    const time = pill.slice(pill.indexOf("const time = ["));
+    expect(time.split("\n")[1]).toMatch(/ relative .*overflow-hidden /);
+  });
+
+  it("de wortel is de container waar de grenzen naar kijken", () => {
+    expect(pill).toMatch(/class="group @container flex min-w-0 flex-1 /);
+  });
+
   it("de klikzone krimpt niet mee met een kleine tekstgrootte van de browser (LST-0125)", () => {
     expect(token(tokensCss, "--spacing-touch-grow")).toBe(
       "max(var(--spacing-touch), 2.75rem)",

@@ -116,7 +116,9 @@ The review of 14c691b found two things in the pill itself, both fixed after it:
 - `hidden` and `invisible` also took the text away from the screen reader. In the accessibility tree of Chromium the live region was empty when only the dot fitted, so `In wachtrij` was no longer announced. Now every form keeps its text there.
 - In a browser that gives a container its own layer (imitated with `contain: layout`), the pill took 5 to 8% of the points of the section button. Now 0, with and without it.
 
-Nothing changed on the screen: position and picture are the same as in 14c691b in all browser cases below (1152 cases, 1008 pictures). The Android emulator was not run again. TalkBack itself was not tried.
+The first version of this (9c972cf) made the page wider than the screen: `sr-only` is `absolute`, so the hidden `, 09:30` lay beside the screen when an older date was folded or did not fit. The verifier found it (42 of 640 cases, a layout of up to 479 px on a 360 px screen). The pictures did not show it, because they were compared at a fixed size. `relative` on the time fixes it: 0 of 640 cases, measured as `innerWidth` against the width of the device (8 font settings, 320 and 360 px, 4 pages, 6 states, open and folded).
+
+Position and picture are the same as in 14c691b in all browser cases below (1152 cases, 1008 pictures). The Android emulator was not run again. TalkBack itself was not tried.
 
 ### Measurements during the fix
 
