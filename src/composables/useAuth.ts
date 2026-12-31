@@ -13,7 +13,12 @@ import type { AuthLinkKind } from "../lib/urlParams";
 
 /** Waarom een e-maillink niet werkte: het soort link, of een verbindingsfout. */
 export type DeepLinkProblem = AuthLinkKind | "network";
-import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import {
+  endSession,
+  isSupabaseConfigured,
+  storedUser,
+  supabase,
+} from "../lib/supabase";
 import { EMAIL_REQUIRED, passwordLengthError } from "../lib/validation";
 
 /**
@@ -162,11 +167,13 @@ export function useAuth() {
   const configured = isSupabaseConfigured;
 
   // Eénmalige init-guard: zolang de sessie nog niet bekend is, blijft
-  // `initialized` false zodat App.vue het laadscherm toont (§8.7/C3). De
-  // splash verdwijnt dus pas zodra `getSession()` antwoord heeft.
+  // `initialized` false zodat App.vue het laadscherm toont (§8.7/C3). Staat er
+  // een sessie op dit apparaat, dan is de gebruiker meteen bekend; anders
+  // verdwijnt de splash pas zodra `getSession()` antwoord heeft.
   let initStarted = false;
 
-  async function init() {
+  /** `onRenewed`: de sessie is ververst, requests kunnen weer (LST-0132). */
+  async function init(onRenewed?: () => void) {
     if (initStarted) return;
     initStarted = true;
     exposeAuthLog();
@@ -174,12 +181,22 @@ export function useAuth() {
       initialized.value = true;
       return;
     }
+    // Niet wachten op het verversen van een verlopen sessie: dat duurt zonder
+    // inlogserver zo'n 25 s (LST-0132, §7.1).
+    user.value = storedUser();
+    if (user.value) initialized.value = true;
     try {
       supabase.auth.onAuthStateChange((event, session) => {
         // Diagnose voor onverwacht uitloggen: alleen eventnaam, tijdstip en
         // of de gebruiker het zelf deed (geen tokens/e-mail, zie lib/authLog).
         appendAuthLog(event, signOutRequested);
-        if (!session) lastSignOutUserInitiated = signOutRequested;
+        // Geen sessie gekregen, maar ze staat er nog: verversen lukte even niet.
+        // Alleen `SIGNED_OUT` of een lege opslag is uitgelogd (§7.1).
+        const next =
+          session?.user ?? (event === "SIGNED_OUT" ? null : storedUser());
+        // Een laat event na het uitloggen verandert dit oordeel niet meer.
+        if (user.value && !next) lastSignOutUserInitiated = signOutRequested;
+        user.value = next;
         if (
           import.meta.env?.DEV &&
           event === "SIGNED_OUT" &&
@@ -191,13 +208,14 @@ export function useAuth() {
             readAuthLog().slice(-5),
           );
         }
-        user.value = session?.user ?? null;
         if (session) deepLinkProblem.value = null;
+        // Niet op wachten: supabase-js wacht op deze listener.
+        if (event === "TOKEN_REFRESHED") onRenewed?.();
       });
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      user.value = session?.user ?? null;
+      user.value = session?.user ?? storedUser();
     } finally {
       initialized.value = true;
     }
@@ -293,7 +311,8 @@ export function useAuth() {
     signOutRequested = true;
     lastSignOutUserInitiated = true;
     try {
-      await supabase?.auth.signOut();
+      // Wiste supabase-js de sessie niet zelf, dan kwam er ook geen event.
+      if (await endSession()) appendAuthLog("SIGNED_OUT", true);
     } finally {
       signOutRequested = false;
     }

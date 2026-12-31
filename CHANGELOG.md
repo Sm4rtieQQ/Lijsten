@@ -30,6 +30,13 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Kan de app je sessie even niet verlengen, dan blijven je wijzigingen in de wachtrij staan en
   gaan ze later vanzelf alsnog weg. Voorheen kon er een kwijtraken, en konden je takenlijsten tot
   de volgende sync van het scherm verdwijnen (LST-0130).
+- Open je de app zonder verbinding nadat je sessie is verlopen, dan zie je meteen je lijstjes en
+  taken. Voorheen kwam na zo'n 25 seconden laden het inlogscherm (LST-0132).
+- Log je uit zonder verbinding, dan ben je op dit apparaat ook echt uitgelogd. Voorheen was je
+  bij de volgende start weer ingelogd (LST-0133).
+- Kreeg de app bij het verlengen van je sessie te horen dat het te druk was, of een webpagina van
+  een wifi-netwerk als antwoord, dan werd je uitgelogd. Nu probeert ze het later opnieuw
+  (LST-0134).
 
 ## [1.6.0] — 2026-12-08
 

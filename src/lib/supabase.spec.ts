@@ -2,19 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Wat er met en zonder sessie vertrekt (LST-0130); `fetch` is nep. */
 
-const { URL_BASE, KEY, sent } = vi.hoisted(() => {
+const { URL_BASE, KEY, sent, server } = vi.hoisted(() => {
   const URL_BASE = "https://nep.example";
   const KEY = "sb_publishable_nep";
   vi.stubEnv("VITE_SUPABASE_URL", URL_BASE);
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", KEY);
   const sent: Array<{ url: string; init: RequestInit | undefined }> = [];
+  const server = { answer: () => new Response("{}") };
+  // Anders horen de clients elkaar, als waren het tabbladen.
+  vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("fetch", async (input: RequestInfo, init?: RequestInit) => {
     sent.push({ url: input instanceof Request ? input.url : input, init });
-    return new Response("{}");
+    return server.answer();
   });
-  return { URL_BASE, KEY, sent };
+  return { URL_BASE, KEY, sent, server };
 });
 
+import { createClient } from "@supabase/supabase-js";
 import { fetchWithSession, supabase } from "./supabase";
 
 const REST = `${URL_BASE}/rest/v1/lists`;
@@ -23,6 +27,21 @@ const paths = () => sent.map(({ url }) => new URL(url).pathname);
 
 beforeEach(() => {
   sent.length = 0;
+  server.answer = () => new Response("{}");
+  localStorage.clear();
+});
+
+/** De module opnieuw, zoals bij een start met deze instellingen. */
+const load = async (url = URL_BASE, key = KEY) => {
+  vi.stubEnv("VITE_SUPABASE_URL", url);
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", key);
+  vi.resetModules();
+  return import("./supabase");
+};
+
+afterEach(() => {
+  vi.stubEnv("VITE_SUPABASE_URL", URL_BASE);
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", KEY);
 });
 
 describe("fetchWithSession", () => {
@@ -102,18 +121,6 @@ describe("de inlogserver zonder sessie", () => {
 });
 
 describe("andere instellingen", () => {
-  const load = async (url: string, key: string) => {
-    vi.stubEnv("VITE_SUPABASE_URL", url);
-    vi.stubEnv("VITE_SUPABASE_ANON_KEY", key);
-    vi.resetModules();
-    return (await import("./supabase")).supabase!;
-  };
-
-  afterEach(() => {
-    vi.stubEnv("VITE_SUPABASE_URL", URL_BASE);
-    vi.stubEnv("VITE_SUPABASE_ANON_KEY", KEY);
-  });
-
   it.each([
     ["een pad", `${URL_BASE}/pad`, KEY, "/pad"],
     ["een pad met een /", `${URL_BASE}/pad/`, KEY, "/pad"],
@@ -122,11 +129,170 @@ describe("andere instellingen", () => {
   ])(
     "%s: inloggen vertrekt, een request zonder sessie niet",
     async (_name, url, key, path) => {
-      const client = await load(url, key);
+      const client = (await load(url, key)).supabase!;
       const { error } = await client.from("lists").update({ title: "x" });
       expect(error?.message).toContain("no session");
       await client.auth.resetPasswordForEmail("nep@example.test");
       expect(paths()).toEqual([`${path}/auth/v1/recover`]);
     },
   );
+});
+
+const json = (status: number, body: unknown) => () =>
+  new Response(JSON.stringify(body), { status });
+
+const session = (seconds = 3600) => ({
+  access_token: `${btoa('{"alg":"HS256"}')}.${btoa('{"exp":9999999999}')}.c2ln`,
+  refresh_token: "ververs",
+  token_type: "bearer",
+  expires_in: seconds,
+  expires_at: Math.floor(Date.now() / 1000) + seconds,
+  user: { id: "gebruiker", email: "nep@example.test" },
+});
+
+/**
+ * De app leest en wist de sessie van supabase-js rechtstreeks. Verandert een
+ * update de sleutel of de vorm, dan is iedereen na die update uitgelogd: dan
+ * faalt dit.
+ */
+describe("de sessie van supabase-js op dit apparaat (LST-0132, LST-0133)", () => {
+  it.each([
+    ["gewoon", URL_BASE],
+    ["een / aan het eind", `${URL_BASE}/`],
+    ["een regeleinde", `${URL_BASE}\n`],
+    ["een pad", `${URL_BASE}/pad`],
+    ["een eigen domein", "https://api.lijstjes.example.test"],
+    ["een poort", "http://localhost:54321"],
+    ["een IP-adres", "http://127.0.0.1:54321"],
+    ["hoofdletters", "https://NEP.example"],
+  ])(
+    "%s: een client zonder eigen sleutel bewaart haar op dezelfde plek",
+    async (_name, url) => {
+      server.answer = json(200, session());
+      const options = { detectSessionInUrl: false, autoRefreshToken: false };
+      const before = createClient(url, KEY, { auth: options });
+      await before.auth.signInWithPassword({
+        email: "a@x.test",
+        password: "x",
+      });
+      expect(localStorage).toHaveLength(1);
+
+      const app = await load(url);
+      expect(app.storedUser()?.id).toBe("gebruiker");
+      const { data } = await app.supabase!.auth.getSession();
+      expect(data.session?.refresh_token).toBe("ververs");
+
+      server.answer = () => new Response(null, { status: 503 });
+      expect(await app.endSession()).toBe(true);
+      expect(localStorage).toHaveLength(0);
+    },
+  );
+
+  it("wissen neemt alles van de sessie mee, en niets anders", async () => {
+    const keep = [
+      "lijstjes:theme",
+      "sb-ander-auth-token",
+      "sb-nep-auth-token2",
+    ];
+    const app = await load();
+    for (const key of [
+      ...keep,
+      "sb-nep-auth-token-user",
+      "sb-nep-auth-token-code-verifier",
+      "sb-nep-auth-token-flows-code-verifier",
+      "sb-nep-auth-token-flow-1-code-verifier",
+    ])
+      localStorage.setItem(key, "x");
+    localStorage.setItem("sb-nep-auth-token", JSON.stringify(session()));
+    server.answer = () => new Response(null, { status: 503 });
+
+    expect(await app.endSession()).toBe(true);
+    expect(Object.keys(localStorage).sort()).toEqual(keep.sort());
+  });
+});
+
+describe("een geweigerde verversing (LST-0134)", () => {
+  const html = (status: number) => () =>
+    new Response("<html>Log in op de wifi</html>", { status });
+  const body = (start: (c: ReadableStreamDefaultController) => void) => () =>
+    new Response(new ReadableStream({ start }), { status: 400 });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  /** Start met een verlopen sessie en laat verversen 40 s proberen. */
+  async function renew(answer: () => Response) {
+    localStorage.setItem("sb-nep-auth-token", JSON.stringify(session(-3600)));
+    server.answer = answer;
+    const app = await load();
+    void app.supabase!.auth.getSession();
+    await vi.advanceTimersByTimeAsync(40_000);
+    return app;
+  }
+
+  const refusal = { error_code: "refresh_token_not_found", message: "Weg" };
+
+  it.each<[string, () => Response]>([
+    ["408", json(408, refusal)],
+    ["425", json(425, refusal)],
+    ["429", json(429, refusal)],
+    ["500", json(500, refusal)],
+    ["507", json(507, refusal)],
+    ["400 met een webpagina", html(400)],
+    ["403 met een webpagina", html(403)],
+    ["404 met een webpagina", html(404)],
+    ["511 met een webpagina", html(511)],
+    ["200 met een webpagina", html(200)],
+    ["400 zonder inhoud", () => new Response(null, { status: 400 })],
+    ["400 met alleen tekst", json(400, "Bad Request")],
+    ["400 die afbreekt", body((c) => c.error(new TypeError("weg")))],
+    ["400 waarvan de inhoud nooit komt", body(() => {})],
+  ])("%s: de sessie blijft staan", async (_name, answer) => {
+    const app = await renew(answer);
+
+    expect(paths()).toContain("/auth/v1/token");
+    expect(app.storedUser()?.id).toBe("gebruiker");
+  });
+
+  it.each([400, 401, 403, 404, 422])(
+    "%d van de inlogserver zelf beëindigt de sessie",
+    async (status) => {
+      const app = await renew(json(status, refusal));
+      expect(app.storedUser()).toBeNull();
+      expect(paths()).toEqual(["/auth/v1/token"]);
+
+      // supabase-js kan het antwoord nog lezen.
+      const url = `${URL_BASE}/auth/v1/token?grant_type=refresh_token`;
+      const answer = await fetchWithSession(url);
+      expect(await answer.json()).toEqual(refusal);
+    },
+  );
+
+  it("inloggen met een wachtwoord houdt zijn eigen antwoord", async () => {
+    const answer = json(429, {
+      error_code: "over_request_rate_limit",
+      message: "x",
+    });
+    server.answer = answer;
+    const { error } = await auth.signInWithPassword({
+      email: "nep@example.test",
+      password: "x",
+    });
+    expect(error).toMatchObject({
+      status: 429,
+      code: "over_request_rate_limit",
+    });
+  });
+
+  it("geeft het afbreeksignaal door", async () => {
+    const { signal } = new AbortController();
+    const url = `${URL_BASE}/auth/v1/token?grant_type=refresh_token`;
+    await fetchWithSession(url, { signal });
+    expect(sent[0]?.init?.signal).toBe(signal);
+  });
 });

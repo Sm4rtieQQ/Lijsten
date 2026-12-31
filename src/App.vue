@@ -22,6 +22,7 @@ import { startTheme } from "./composables/useTheme";
 import {
   bindSyncUser,
   flushNow,
+  resumeSync,
   syncWithServerIfStale,
 } from "./composables/useSync";
 
@@ -195,7 +196,7 @@ let stopTheme: (() => void) | null = null;
 onMounted(() => {
   stopTheme = startTheme();
   // Eén plek die de auth initialiseert (A2.2): de composable blijft testbaar.
-  void init();
+  void init(() => void resumeSync());
   void initBackButton(onUnhandledBack);
   // Deep link + webvariant van bevestiging en herstel (AGENTS.md §8.11).
   // `useDeepLink()` registreert de opruiming van de `appUrlOpen`-listener.
