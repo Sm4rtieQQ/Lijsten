@@ -52,8 +52,8 @@ it was replaced.
 ## Fix
 
 `loadTasksForDay` (`src/composables/useTasks.ts`) replays the outbox over the answer (`replayTasks`,
-LST-0089) and keeps the tasks that are completed on that day and are not in the copy. `taskIdOf` is
-gone. Nothing extra is stored.
+LST-0089) and keeps the tasks that are completed on that day and are not in the copy. Nothing extra
+is stored.
 
 An answer only counts when no local change was made (`mutationCount`) and no operation left the
 outbox during the request. Otherwise the day is asked for again:
@@ -63,7 +63,9 @@ outbox during the request. Otherwise the day is asked for again:
 - not when the user switched, another day is shown or the screen is closed (`useTaskDay` passes that
   check); nothing of the old answer is applied;
 - an operation that keeps waiting, offline or parked, is not a change and costs no extra request, also
-  when waiting operations are merged just before sending (`compactOutbox`).
+  when waiting operations of a task are merged just before sending: while a later operation of
+  the same task still waits, that one is leading. An unreadable operation in the queue is skipped, as
+  the replay already does.
 
 `useTaskDay` now judges a result by visit instead of by date. Leaving a day and coming back while the
 first load still runs would otherwise end the new loading state early. This also removes an older

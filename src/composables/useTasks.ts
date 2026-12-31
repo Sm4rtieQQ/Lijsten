@@ -2,9 +2,9 @@ import { ref, type Ref } from "vue";
 
 import { NETWORK_ERROR, SYNC_GENERIC_ERROR } from "../lib/errorMessages";
 import { addDays, isLocalDate, localDateString } from "../lib/localDate";
-import { compactOutbox, createOutboxEntry, pinnedKeys } from "../lib/outbox";
+import { createOutboxEntry, pinnedKeys } from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
-import { replayTasks } from "../lib/replayQueue";
+import { isReadable, replayTasks } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
@@ -500,18 +500,24 @@ async function loadTasksForDay(
     ) {
       return { ok: false, error: NETWORK_ERROR };
     }
-    // Samenvoegen vlak voor het versturen telt niet als verstuurd.
-    const waitingBefore = compactOutbox(loadTaskQueue(user, browserStorage));
+    const readQueue = (): OutboxEntry[] =>
+      loadTaskQueue(user, browserStorage).filter(isReadable);
+    const waitingBefore = readQueue();
     const mutationsBefore = mutationCount;
     const result = await pullTasksForDay(user, supabase, date);
     if (token !== bindToken) return { ok: true }; // gebruiker gewisseld
     if (result.error) return { ok: false, error: result.error };
-    const queue = loadTaskQueue(user, browserStorage);
+    const queue = readQueue();
     const waiting = new Set(queue.map((entry) => entry.opId));
-    if (
-      mutationsBefore === mutationCount &&
-      waitingBefore.every((entry) => waiting.has(entry.opId))
-    ) {
+    const waitingTasks = new Set(queue.flatMap(taskIdOf));
+    // Wacht er nog een latere operatie van dezelfde taak, dan is die leidend:
+    // de vorige kan er vlak voor het versturen mee zijn samengevoegd.
+    const nothingMissed = waitingBefore.every(
+      (entry) =>
+        waiting.has(entry.opId) ||
+        taskIdOf(entry).some((id) => waitingTasks.has(id)),
+    );
+    if (mutationsBefore === mutationCount && nothingMissed) {
       showOlderDay(date, result.data, queue);
       return { ok: true };
     }
@@ -537,6 +543,19 @@ function showOlderDay(
       (t) => onThisDay(t) && !inCache.has(t.id),
     ),
   };
+}
+
+/** De taak die een operatie schrijft (een reorder telt niet: alleen volgorde). */
+function taskIdOf(entry: OutboxEntry): string[] {
+  switch (entry.type) {
+    case "task.create":
+    case "task.update":
+      return [entry.task.id];
+    case "task.delete":
+      return [entry.taskId];
+    default:
+      return [];
+  }
 }
 
 const isInt4 = (value: number): boolean =>

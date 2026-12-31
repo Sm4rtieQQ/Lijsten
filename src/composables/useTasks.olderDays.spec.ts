@@ -454,6 +454,29 @@ describe("wachten is geen wijziging tijdens het laden (LST-0107)", () => {
     expect(names(OLD)).toEqual(["Dweilen", "Ramen boven"]);
   });
 
+  it("gemaakt en verwijderd, en allebei verstuurd: wel opnieuw vragen", async () => {
+    const task = { ...T.olderDays.value[OLD]![0]!, id: C, name: "Stofzuigen" };
+    saveTaskQueue(USER, [
+      createOutboxEntry({ type: "task.create", task }),
+      createOutboxEntry({ type: "task.delete", taskId: C }),
+    ]);
+    mocks.duringLoad = [() => saveTaskQueue(USER, [])];
+
+    await open(OLD);
+
+    expect(mocks.dayRequests).toBe(2);
+  });
+
+  it("een onleesbare operatie houdt de dag niet tegen", async () => {
+    const broken = createOutboxEntry({ type: "task.delete", taskId: A });
+    saveTaskQueue(USER, [
+      { ...broken, type: "task.update" } as unknown as typeof broken,
+    ]);
+    await open(OLD);
+    expect(mocks.dayRequests).toBe(1);
+    expect(names(OLD)).toEqual(["Dweilen", "Ramen"]);
+  });
+
   it.each([
     ["wachtend", TEMPORARY, false],
     ["geparkeerd", PERMANENT, true],
