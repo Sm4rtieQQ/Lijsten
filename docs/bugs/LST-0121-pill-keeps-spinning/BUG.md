@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0121, and LST-0123 with it (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -59,6 +59,38 @@ All in `src/composables/useSync.ts`; no new status, text, colour, timer or send.
 **One run at a time:** `flushInFlight` and `syncInFlight` are not reset by a change of account, so a second send or full sync never overlaps the first. An old run can therefore not clear the flag of a new one. A send and a full sync can overlap, and have a flag each.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** c5064c3
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/useSync.dropped.spec.ts` and `src/composables/useSync.multitab.spec.ts`, run with `npx vitest run src/composables/useSync.dropped.spec.ts src/composables/useSync.multitab.spec.ts`. Result on HEAD: **PASS**.
+
+```
+Test Files  2 passed (2)
+     Tests  114 passed (114)
+```
+
+Counter-check: the same specs with the `useSync.ts` of `origin/fix/lst-0120-stored-sync-time` (scratch copy under `/tmp`) give 13 failed, 101 passed. The failures show the bug: the pill stays on `['syncing']` where `['syncing', 'pending']` is expected (LST-0121), and ends `'error', 'pending'` after an unexpected error (LST-0123). So both defects are reproduced on the old code and gone on HEAD.
+
+Also run on HEAD: full suite 1158 passed; `vue-tsc --noEmit -p tsconfig.app.json` clean; `eslint` on `useSync*.ts` and `prettier --check` on the touched files clean. No browser check.
+
+### Regression scan
+
+| File                                          | Change | Note                                                                                                                                                                         |
+| --------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/composables/useSync.ts`                  | OK     | `flushingFor` and `syncingFor` are cleared in `finally`, so every way out works the status out again. No error handling removed, no new catch, no debug logging.             |
+| `src/composables/useSync.ts` (`flushCrashed`) | MINOR  | After an unexpected error the pill stays red until the next attempt, also if another tab empties the queue in the meantime. A retry is always planned, so it ends by itself. |
+| `src/composables/useSync.dropped.spec.ts`     | OK     | Only new tests.                                                                                                                                                              |
+| `src/composables/useSync.multitab.spec.ts`    | OK     | Two new tests and one import; no test removed or weakened.                                                                                                                   |
+| `AGENTS.md`, `CHANGELOG.md`                   | OK     | Match the code.                                                                                                                                                              |
+
+### Required fixes before PR
+
+None.
 
 ## Notes / Follow-ups
 
