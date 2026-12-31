@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30
 **Issue:** LST-0096 (Kendo tinkerberg, Lijsten), with three more cases in comment #772
-**Status:** Fixing
+**Status:** Verified
 **Source:** Found by reading while working on LST-0089; reproduced here
 
 ## Problem
@@ -75,7 +75,7 @@ were made and deleted.
 ## Verification
 
 **Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** b0c5980
+**Reviewed against commit:** b7bb49a
 **Score:** 9 / 10
 **Verdict:** PASS
 
@@ -88,25 +88,26 @@ were made and deleted.
       Tests  7 passed (7)
 ```
 
-The same spec (with HEAD's `fakeSupabase.ts`) on a `git archive` copy of the base d7b894e fails all seven cases, each on an assertion about the reported defect (old value sent over the sent one, deleted row back, waiting row not visible): `Tests  7 failed (7)`.
+The same spec on a `git archive` copy with the source of the base d7b894e fails all seven cases, each on an assertion about the reported defect (old value sent over the sent one, deleted row back, waiting row not visible): `Tests  7 failed (7)`.
 
-Full suite on HEAD: 94 files, 1147 tests passed. `vue-tsc -b` and `eslint src` are clean.
+The sync meta spec in `src/lib/sentCopy.spec.ts` (`past alleen de sync-meta niet, dan komt het verstuurde toch in de kopie`), run with b0c5980's `src/lib/sync.ts`, fails on the content of the copy: `Tests  1 failed | 13 passed (14)`. It passes on HEAD.
+
+Full suite on HEAD: 94 files, 1148 tests passed. `vue-tsc -b` and `eslint src` are clean.
 
 ### Regression scan
 
-| File                                                         | Change | Note                                                                                                                                                                                                                |
-| ------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| src/lib/sync.ts                                              | OK     | `takeOutSent` keeps the old `settle` result (same filter and `updated` mapping). `keepInCopy` runs after the shorter outbox is saved and, at the end, after the meta. The cleared-storage return still comes first. |
-| src/lib/sentCopy.ts                                          | OK     | Writes only when a restart would differ, makes no copy where none exists, and catches only a full storage.                                                                                                          |
-| src/lib/taskWindow.ts, src/composables/useTasks.ts           | OK     | Window logic moved unchanged; `TASK_WINDOW_DAYS` is still exported from `sync.ts`.                                                                                                                                  |
-| src/composables/restart.spec.ts                              | OK     | Stronger: really sends, and the exclusion of made-and-deleted rows is gone. No test was removed or weakened.                                                                                                        |
-| src/lib/sentCopy.spec.ts, src/composables/sentChange.spec.ts | OK     | New specs; no debug instrumentation in the diff's source files that were checked.                                                                                                                                   |
-| AGENTS.md, CHANGELOG.md                                      | OK     | Describe the behaviour of the code.                                                                                                                                                                                 |
-| docs/bugs/.../BUG.md (Reproduction Steps)                    | MINOR  | Says "seven cases (first five)" and "On the base ... all five fail"; all seven fail on the base.                                                                                                                    |
+| File                                                         | Change | Note                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| src/lib/sync.ts                                              | OK     | `takeOutSent` keeps the old `settle` result. `keepInCopy` runs after the shorter outbox is saved and, at the end, after the meta. The cleared-storage return still comes first. Saving the meta now swallows only a full storage (`storageWasFull`), as described in Fix; the run still returns its error. |
+| src/lib/sentCopy.ts                                          | OK     | Writes only when a restart would differ, makes no copy where none exists, and catches only a full storage.                                                                                                                                                                                                 |
+| src/lib/taskWindow.ts, src/composables/useTasks.ts           | OK     | Window logic moved unchanged; `TASK_WINDOW_DAYS` is still exported from `sync.ts`.                                                                                                                                                                                                                         |
+| src/composables/restart.spec.ts                              | OK     | Stronger: really sends, and the exclusion of made-and-deleted rows is gone. No test was removed or weakened.                                                                                                                                                                                               |
+| src/lib/sentCopy.spec.ts, src/composables/sentChange.spec.ts | OK     | New specs; no debug instrumentation in the diff under `src`.                                                                                                                                                                                                                                               |
+| AGENTS.md, CHANGELOG.md                                      | OK     | Describe the behaviour of the code.                                                                                                                                                                                                                                                                        |
 
 ### Required fixes before PR
 
-None. Optionally correct the case count in Reproduction Steps.
+None.
 
 ## Notes / Follow-ups
 
