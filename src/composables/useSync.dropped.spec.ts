@@ -79,7 +79,7 @@ let pulls = 0;
 /** Wat er lokaal gebeurt terwijl de server iets opslaat (één keer). */
 let duringWrite: (() => void) | null = null;
 /** De server geeft op elk request van dit soort een (tijdelijke) fout. */
-let failing: "select" | "write" | null = null;
+let failing: "select" | "write" | "write tasks" | null = null;
 /** Houdt de pull vast tussen de lijsten en de taken, tot `release()`. */
 let release: (() => void) | null = null;
 let gate: Promise<void> | null = null;
@@ -133,13 +133,14 @@ beforeEach(async () => {
   duringWrite = null;
   gate = null;
   const server = fakeSupabase({
-    errorFor: ({ op }) => {
+    errorFor: ({ op, table }) => {
       if (op !== "select") {
         const change = duringWrite;
         duringWrite = null;
         change?.();
       }
-      return failing === (op === "select" ? "select" : "write")
+      const kind = op === "select" ? "select" : "write";
+      return failing === kind || failing === `${kind} ${table}`
         ? SERVER_ERROR
         : null;
     },
@@ -419,6 +420,24 @@ describe("useSync — de stille inhaalpull (LST-0080)", () => {
     await wait(FLUSH_DEBOUNCE_MS);
     expect(lastSyncedAt.value).toBe(new Date().toISOString());
     expect(loadSyncMeta(USER).lastSyncedAt).toBe(lastSyncedAt.value);
+  });
+
+  it("één wachtrij mislukt: ook in de opslag blijft het tijdstip oud", async () => {
+    during.lists = addItem;
+    await syncWithServer();
+    addTask();
+    failing = "write tasks";
+    await wait(FLUSH_DEBOUNCE_MS); // de lijsten gaan goed, de taken niet
+    expect(status.value).toBe("error");
+    expect(loadSyncMeta(USER).lastSyncedAt).toBe(EARLIER);
+
+    during.lists = addItem; // en hetzelfde bij een volledige sync
+    addItem();
+    await syncWithServer();
+    expect(during).toEqual({});
+    expect(status.value).toBe("error");
+    expect(lastSyncedAt.value).toBe(EARLIER);
+    expect(loadSyncMeta(USER).lastSyncedAt).toBe(EARLIER);
   });
 
   it("mislukt het versturen, dan wacht de pull op de bestaande retry", async () => {

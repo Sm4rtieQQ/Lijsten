@@ -480,10 +480,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
       !tasks.missingTable;
     // Bij een volledige sync beslist `doSync` na de pulls over het tijdstip;
     // staat er nog een pull open, dan blijft het oude staan (LST-0080).
-    if (clean && !syncInFlight) {
-      if (owedPulls.size === 0) markSynced(userId);
-      else keepSyncedAt(userId);
-    }
+    if (!syncInFlight) recordSync(userId, clean);
     // refreshStatus() leidt de status af uit de outbox; de fout zit erin
     // gemarkeerd, dus bij niet-ok wordt dit "error".
     refreshStatus();
@@ -542,6 +539,12 @@ function markSynced(userId: string): void {
   } catch {
     // Alleen het tijdstip in andere tabbladen loopt dan achter.
   }
+}
+
+/** Een nieuw tijdstip alleen na een schone sync zonder open pull (LST-0080). */
+function recordSync(userId: string, clean: boolean): void {
+  if (owedPulls.size > 0) keepSyncedAt(userId);
+  else if (clean) markSynced(userId);
 }
 
 /**
@@ -717,10 +720,7 @@ async function doSync(): Promise<void> {
 
   // Een fout uit de flush (bv. van de andere wachtrij) blijft staan.
   lastError.value = pullError ?? lastError.value;
-  if (flushed.clean) {
-    if (owedPulls.size === 0) markSynced(userId);
-    else keepSyncedAt(userId);
-  }
+  recordSync(userId, flushed.clean);
   refreshStatus();
   if (dropped) planCatchUp();
 }

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0080 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -13,7 +13,7 @@ When something changes on the device while a pull is running, the pull throws it
 **Failing test (3a):** `src/composables/useSync.dropped.spec.ts`
 Run with: `npx vitest run src/composables/useSync.dropped.spec.ts`
 
-The spec uses the real `useSync`, `useLists`, `useTasks` and `useTodoLists` against the fake server. The server holds newer titles than the device, and a local change is made while it answers the lists, tasks or task lists request. On the unfixed code 6 of the 7 tests fail (three times a new sync time, three times data that never comes in). The control without a local change passes.
+The spec uses the real `useSync`, `useLists`, `useTasks` and `useTodoLists` against the fake server. The server holds newer titles than the device, and a local change is made while it answers the lists, tasks or task lists request. On the unfixed code the first six tests fail (three times a new sync time, three times data that never comes in) and the control without a local change passes. The later tests cover the conditions under Chosen Approach.
 
 ## Root Cause
 
@@ -43,6 +43,43 @@ Conditions on the approval, each with a spec: the owed pull ends when everything
 - A tap during a catch-up pull shows the spinner at once, waits for that pull and then runs the normal full sync.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** fbb4839
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/useSync.dropped.spec.ts` -> ran with `npx vitest run src/composables/useSync.dropped.spec.ts`. Result: **PASS**.
+
+```
+ Test Files  1 passed (1)
+      Tests  25 passed (25)
+```
+
+The same spec against a throwaway copy of the base (`origin/fix/lst-0078-paged-pull`): `24 failed | 1 passed (25)`, including the "no new sync time" and "data still comes in" cases for lists, tasks and task lists.
+
+All specs in `src/composables`: 20 files, 348 tests passed.
+
+### Regression scan
+
+| File                                                                         | Change | Note                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| src/composables/useSync.ts                                                   | OK     | Owed pull is cleared on user switch, waits while offline, and does at most one catch-up per send or timer round.                                                                                                                                                                  |
+| src/composables/useLists.ts, useTasks.ts, useTodoLists.ts, src/types/sync.ts | OK     | Dropped pulls return `PULL_DROPPED`; the only consumer of the results is `runPulls`.                                                                                                                                                                                              |
+| src/composables/useSync.ts (`doSync`)                                        | MINOR  | The `!pullError` condition on `markSynced` is gone, so a full sync with a clean send and a failed (not dropped) pull records a new time. Behaviour equals the base, where `doFlush` had already recorded it before the pull. Not part of this defect.                             |
+| src/composables/useSync.ts (`doFlush`)                                       | MINOR  | By reading the code, not tested: with a pull owed, if one queue sends well and the other fails, `flushOutbox` writes a new time in the stored meta and `keepSyncedAt` does not run (`clean` is false). The shown time stays old; another tab or a restart could show the new one. |
+| src/composables/useLists.spec.ts                                             | OK     | Four expectations changed from `null` to `PULL_DROPPED`; not weakened.                                                                                                                                                                                                            |
+| AGENTS.md, CHANGELOG.md                                                      | OK     | Docs match the change.                                                                                                                                                                                                                                                            |
+
+### Required fixes before PR
+
+None. Optional: the Reproduction Steps still say "6 of the 7 tests fail"; the spec now has 25 tests, 24 of which fail on the base.
+
+### After the verification
+
+The second minor point (`doFlush`, the stored time) was real: a new spec, `één wachtrij mislukt: ook in de opslag blijft het tijdstip oud`, failed on fbb4839. Fixed with `recordSync`, which puts the old time back whenever a pull is owed, also when one of the queues failed. All specs in `src/composables` pass (349).
 
 ## Notes / Follow-ups
 
