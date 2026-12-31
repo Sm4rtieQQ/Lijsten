@@ -58,8 +58,8 @@ It is CSS only. The root of the pill is a size container that fills the free roo
 ## Fix
 
 - `tokens.css`: nine limits `--container-pill-*`. `--spacing-sync-time` went from 120px to `ch`; new are `--spacing-sync-label`, `--spacing-sync-pill` (both were loose px values) and `--spacing-touch-grow` (`max(44px, 2.75rem)`, LST-0125).
-- `SyncIndicator.vue`: the root is the container; a `Record` per form (`data-form`) says what goes away below which limit. The `, 09:30` behind a date is a part of its own. The 1.5 s folding and the tap are not touched.
-- `HomeView.vue`: the pill gets all room beside the section button. The empty strip in the icon, right of the arrow, counts as room.
+- `SyncIndicator.vue`: the root is the container; styles on `data-form` say per form what goes away below which limit. What goes away is only out of sight (`sr-only` or 0 px wide), so a screen reader still announces a new state. The `, 09:30` behind a date is a part of its own. The 1.5 s folding and the tap are not touched.
+- `HomeView.vue`: the pill gets all room beside the section button. The empty strip in the icon, right of the arrow, counts as room. Where the two meet the section button lies on top (`z-1`).
 - `TodoListDetailView.vue`: the wrapper of the pill fills its row.
 - AGENTS.md §7.4, the changelog and the device tests describe the rule.
 
@@ -108,6 +108,15 @@ Not rechecked: the Android emulator or a phone, the installed app, Firefox and S
 ### Required fixes before PR
 
 The sentence about a default of 12 in the measurements below was wrong. Corrected.
+
+### Changes after the branch review
+
+The review of 14c691b found two things in the pill itself, both fixed after it:
+
+- `hidden` and `invisible` also took the text away from the screen reader. In the accessibility tree of Chromium the live region was empty when only the dot fitted, so `In wachtrij` was no longer announced. Now every form keeps its text there.
+- In a browser that gives a container its own layer (imitated with `contain: layout`), the pill took 5 to 8% of the points of the section button. Now 0, with and without it.
+
+Nothing changed on the screen: position and picture are the same as in 14c691b in all browser cases below (1152 cases, 1008 pictures). The Android emulator was not run again. TalkBack itself was not tried.
 
 ### Measurements during the fix
 

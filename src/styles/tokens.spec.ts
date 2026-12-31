@@ -142,11 +142,23 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
     expect(pill).toContain(`max-w-${name.replace("--spacing-", "")}`);
   });
 
-  /** De klassen van een deel (`pill`, `label`, `time`) in `room`, per vorm. */
+  // De breedtes hierboven horen bij precies deze teksten.
+  it.each([
+    ["synced", "Gesynchroniseerd"],
+    ["pending", "In wachtrij"],
+    ["error", "Fout bij synchroniseren"],
+  ])("de tekst van %s is nog de gemeten tekst", (status, text) => {
+    expect(pill).toContain(`  ${status}: "${text}",`);
+  });
+
+  /** De stijl van een deel (`pill`, `label`, `time`) per vorm, zonder prefix. */
   function hides(form: string, part: string): string {
-    const room = pill.slice(pill.indexOf("const room"));
-    const entry = new RegExp(`\\n  "?${form}"?: \\{([^}]*)\\}`).exec(room)?.[1];
-    return new RegExp(`\\b${part}:\\s*"([^"]*)"`).exec(entry ?? "")?.[1] ?? "";
+    const from = pill.indexOf(`const ${part} = [`);
+    const list = pill.slice(from, pill.indexOf("\n];", from));
+    return [...list.matchAll(/group-data-\[form=([a-z-]+)\]:(\S+?)(?=[\s"])/g)]
+      .filter((match) => match[1] === form)
+      .map((match) => match[2])
+      .join(" ");
   }
 
   // Eerst verdwijnt het minst belangrijke deel; het laatste deel laat zijn
@@ -161,9 +173,9 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
     "%s: eerst weg is %s onder %s, dan %s onder %s",
     (form, first, firstLimit, last, lastLimit) => {
       if (first)
-        expect(hides(form, first)).toBe(`@max-pill-${firstLimit}:hidden`);
+        expect(hides(form, first)).toBe(`@max-pill-${firstLimit}:sr-only`);
       const at = `@max-pill-${lastLimit}:`;
-      expect(hides(form, last)).toBe(`${at}invisible ${at}ml-0 ${at}w-0`);
+      expect(hides(form, last)).toContain(`${at}ml-0 ${at}w-0`);
       expect(hides(form, "pill")).toBe(
         `${at}min-w-touch-grow ${at}justify-center ${at}p-0`,
       );
@@ -172,8 +184,14 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
 
   it("een fout houdt zijn woorden en eindigt op …", () => {
     expect(hides("error", "label")).toContain("@max-pill-error:text-ellipsis");
-    expect(hides("error", "label")).not.toMatch(/:hidden|:invisible/);
+    expect(hides("error", "label")).not.toMatch(/:sr-only|:w-0/);
     expect(hides("error", "pill")).toBe("");
+  });
+
+  // `hidden` en `invisible` halen de tekst ook weg bij de schermlezer: die leest
+  // een nieuwe stand dan niet meer voor (`aria-live`).
+  it("wat niet past blijft leesbaar voor de schermlezer", () => {
+    expect(pill).not.toMatch(/:(?:hidden|invisible)\b/);
   });
 
   it("de klikzone krimpt niet mee met een kleine tekstgrootte van de browser (LST-0125)", () => {

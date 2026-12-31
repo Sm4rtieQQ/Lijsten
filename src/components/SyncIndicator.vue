@@ -111,8 +111,8 @@ function isToday(iso: string): boolean {
 }
 
 /**
- * Welke tekst de pill toont als er ruimte genoeg is; `room` hieronder zegt per
- * vorm wat er weggaat als die ruimte er niet is. Een gesynchroniseerde pill met
+ * Welke tekst de pill toont als er ruimte genoeg is (`data-form`); de stijl
+ * hieronder haalt per vorm weg wat er niet past. Een gesynchroniseerde pill met
  * een datum (een sync van een andere dag) laat het woord weg: dot en datum
  * passen dan op één rij naast `Mijn taken >` op 360px (LST-0068). Bij een fout
  * staat er nooit een tijdstip, in de wachtrij alleen als de laatste sync
@@ -191,6 +191,12 @@ const pill = [
   "group-data-[status=error]:bg-negative-soft group-data-[status=error]:text-negative",
   // Ingeklapt: alleen de dot, in een pill van 16×18 zichtbaar.
   "group-data-[collapsed=true]:max-w-[46px] group-data-[collapsed=true]:min-w-touch-grow group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:p-0",
+  // Te weinig ruimte voor de laatste tekst: ook alleen de dot.
+  "group-data-[form=synced-time]:@max-pill-time:min-w-touch-grow group-data-[form=synced-time]:@max-pill-time:justify-center group-data-[form=synced-time]:@max-pill-time:p-0",
+  "group-data-[form=synced-date]:@max-pill-date:min-w-touch-grow group-data-[form=synced-date]:@max-pill-date:justify-center group-data-[form=synced-date]:@max-pill-date:p-0",
+  "group-data-[form=synced-never]:@max-pill-synced:min-w-touch-grow group-data-[form=synced-never]:@max-pill-synced:justify-center group-data-[form=synced-never]:@max-pill-synced:p-0",
+  "group-data-[form=pending-time]:@max-pill-pending:min-w-touch-grow group-data-[form=pending-time]:@max-pill-pending:justify-center group-data-[form=pending-time]:@max-pill-pending:p-0",
+  "group-data-[form=pending]:@max-pill-pending:min-w-touch-grow group-data-[form=pending]:@max-pill-pending:justify-center group-data-[form=pending]:@max-pill-pending:p-0",
 ];
 
 const dot =
@@ -199,52 +205,31 @@ const dot =
 const fades =
   "ml-[5px] flex-none whitespace-nowrap transition-[max-width,margin-left,opacity] duration-300 ease-[ease] group-data-[collapsed=true]:ml-0 group-data-[collapsed=true]:max-w-0 group-data-[collapsed=true]:opacity-0";
 
-const label = `${fades} max-w-sync-label`;
-const time = `${fades} max-w-sync-time overflow-hidden text-xs text-muted`;
-
 /*
  * Te weinig ruimte (LST-0115, LST-0124): de pill toont minder in plaats van
  * tekst af te knippen of over de knop ernaast te vallen. De wortel is een
  * container zo breed als de vrije ruimte in de rij, en elke grens is een token
  * in `ch`: de browser kiest de vorm zelf, bij elke lettergrootte en na elke
- * draai, zonder te meten in code. Zonder tekst is de pill gelijk aan de
- * ingeklapte: de laatste tekst wordt onzichtbaar en 0px breed in plaats van
- * `hidden`, want zijn regelhoogte houdt de pill even hoog. Een fout houdt zijn
- * woorden en eindigt op `…`.
+ * draai, zonder te meten in code. Wat niet past verdwijnt alleen uit beeld
+ * (`sr-only`), zodat de schermlezer een nieuwe stand nog voorleest. De laatste
+ * tekst wordt 0px breed: zijn regelhoogte houdt de pill met alleen de dot even
+ * hoog als de ingeklapte. Een fout houdt zijn woorden en eindigt op `…`.
  */
-const room: Record<Form, { pill?: string; label?: string; time?: string }> = {
-  "synced-time": {
-    pill: "@max-pill-time:min-w-touch-grow @max-pill-time:justify-center @max-pill-time:p-0",
-    label: "@max-pill-synced-time:hidden",
-    time: "@max-pill-time:invisible @max-pill-time:ml-0 @max-pill-time:w-0",
-  },
-  "synced-date": {
-    pill: "@max-pill-date:min-w-touch-grow @max-pill-date:justify-center @max-pill-date:p-0",
-    time: "@max-pill-date:invisible @max-pill-date:ml-0 @max-pill-date:w-0",
-  },
-  "synced-never": {
-    pill: "@max-pill-synced:min-w-touch-grow @max-pill-synced:justify-center @max-pill-synced:p-0",
-    label:
-      "@max-pill-synced:invisible @max-pill-synced:ml-0 @max-pill-synced:w-0",
-    time: "@max-pill-synced-never:hidden",
-  },
-  "pending-time": {
-    pill: "@max-pill-pending:min-w-touch-grow @max-pill-pending:justify-center @max-pill-pending:p-0",
-    label:
-      "@max-pill-pending:invisible @max-pill-pending:ml-0 @max-pill-pending:w-0",
-    time: "@max-pill-pending-time:hidden",
-  },
-  pending: {
-    pill: "@max-pill-pending:min-w-touch-grow @max-pill-pending:justify-center @max-pill-pending:p-0",
-    label:
-      "@max-pill-pending:invisible @max-pill-pending:ml-0 @max-pill-pending:w-0",
-  },
-  error: {
-    label:
-      "@max-pill-error:min-w-0 @max-pill-error:shrink @max-pill-error:overflow-hidden @max-pill-error:text-ellipsis",
-  },
-  syncing: {},
-};
+const label = [
+  `${fades} max-w-sync-label`,
+  "group-data-[form=synced-time]:@max-pill-synced-time:sr-only",
+  "group-data-[form=synced-never]:@max-pill-synced:ml-0 group-data-[form=synced-never]:@max-pill-synced:w-0 group-data-[form=synced-never]:@max-pill-synced:overflow-hidden",
+  "group-data-[form=pending-time]:@max-pill-pending:ml-0 group-data-[form=pending-time]:@max-pill-pending:w-0 group-data-[form=pending-time]:@max-pill-pending:overflow-hidden",
+  "group-data-[form=pending]:@max-pill-pending:ml-0 group-data-[form=pending]:@max-pill-pending:w-0 group-data-[form=pending]:@max-pill-pending:overflow-hidden",
+  "group-data-[form=error]:@max-pill-error:min-w-0 group-data-[form=error]:@max-pill-error:shrink group-data-[form=error]:@max-pill-error:overflow-hidden group-data-[form=error]:@max-pill-error:text-ellipsis",
+];
+const time = [
+  `${fades} max-w-sync-time overflow-hidden text-xs text-muted`,
+  "group-data-[form=synced-never]:@max-pill-synced-never:sr-only",
+  "group-data-[form=pending-time]:@max-pill-pending-time:sr-only",
+  "group-data-[form=synced-time]:@max-pill-time:ml-0 group-data-[form=synced-time]:@max-pill-time:w-0",
+  "group-data-[form=synced-date]:@max-pill-date:ml-0 group-data-[form=synced-date]:@max-pill-date:w-0",
+];
 
 const ariaLabel = computed(
   () =>
@@ -263,7 +248,7 @@ const ariaLabel = computed(
   >
     <button
       ref="pillEl"
-      :class="[pill, room[form()].pill]"
+      :class="pill"
       type="button"
       :disabled="isSyncing"
       :title="tooltip"
@@ -278,18 +263,15 @@ const ariaLabel = computed(
         <span :class="dot" data-testid="sync-dot" aria-hidden="true" />
         <span
           v-if="form() !== 'synced-date'"
-          :class="[label, room[form()].label]"
+          :class="label"
           data-testid="sync-label"
           >{{ statusLabel }}</span
         >
-        <span
-          v-if="visibleTime()"
-          :class="[time, room[form()].time]"
-          data-testid="sync-time"
+        <span v-if="visibleTime()" :class="time" data-testid="sync-time"
           >{{ visibleTime()
           }}<span
             v-if="form() === 'synced-date'"
-            class="@max-pill-date-time:hidden"
+            class="@max-pill-date-time:sr-only"
             data-testid="sync-clock"
             >{{ visibleClock() }}</span
           ></span

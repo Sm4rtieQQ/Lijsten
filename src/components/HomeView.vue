@@ -86,12 +86,13 @@ onBeforeUnmount(() => {
            staat de streep op dezelfde hoogte als onder de titel van een lijst
            (het titelveld daar is 5px hoger dan dit h1). De pill krijgt alle
            ruimte naast de knop; `-mr-1.5` telt het lege stuk achter de pijl mee
-           (LST-0124). -->
+           (LST-0124). `z-1`: waar de twee elkaar raken wint de knop, ook in een
+           browser die een container een eigen laag geeft. -->
       <div
         class="mt-[5px] flex h-[3px] items-center gap-px"
         data-testid="rule-row"
       >
-        <div class="-mr-1.5 flex items-center gap-3">
+        <div class="relative z-1 -mr-1.5 flex items-center gap-3">
           <UiAccentLine class="flex-none" data-testid="home-rule" />
           <UiButton
             variant="text-muted"

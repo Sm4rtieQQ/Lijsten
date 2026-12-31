@@ -22,8 +22,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   `In wachtrij. Laatste sync: 08/12/2026, 14:05. 2 in de wachtrij.`
 - Heb je een grote letter ingesteld, op je telefoon of in je browser, dan knipt de sync-pill de
   datum niet meer af en valt hij niet meer over de knop ernaast. Is er te weinig ruimte, dan toont
-  hij minder: alleen de tijd, alleen de datum of alleen de stip. Met een gewone letter verandert er
-  niets.
+  hij minder: alleen de tijd, alleen de datum of alleen de stip. Dat geldt ook met een gewone letter
+  op een heel smal scherm; op andere schermen blijft de pill met een gewone letter zoals hij was.
 - Met een kleine letter in de browser blijft de sync-pill goed te raken met je vinger.
 
 ## [1.6.0] — 2026-12-08
