@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0098 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 **Source:** Found by reading while working on LST-0089
 
 ## Problem
@@ -47,6 +47,37 @@ was sent, and the answer can be older than that, so it is applied first; what st
 after it. `taskIdOf` is gone. Nothing extra is stored.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 379d230
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/useTasks.olderDays.spec.ts` -> ran with `npx vitest run src/composables/useTasks.olderDays.spec.ts`. Result: **PASS** (13/13).
+
+With the base version of `src/composables/useTasks.ts` put in place temporarily: 6 failed, 7 passed, including the named repro:
+
+```
+toont de gewijzigde taak op zijn dag, en bewaart hem niet in de kopie
+AssertionError: expected [ 'Dweilen' ] to deeply equal [ 'Dweilen', 'Ramen lappen' ]
+```
+
+The HEAD version was restored afterwards. Full suite at HEAD: 93 files, 1140 tests passed. `vue-tsc -b` and `eslint .` are clean; Prettier is clean on the changed TS and Markdown files.
+
+### Regression scan
+
+| File                                          | Change | Note                                                                                                                                                                                                                                 |
+| --------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| src/composables/useTasks.ts `loadTasksForDay` | OK     | Replays sent-during-load plus still-queued operations, then filters on this day and not in the cache. Ids that left the queue through compaction or list-delete pruning are covered by the newer create or delete that follows them. |
+| src/composables/useTasks.ts `taskIdOf`        | OK     | Removed; no other references.                                                                                                                                                                                                        |
+| src/composables/useTasks.olderDays.spec.ts    | OK     | New tests; none deleted or weakened.                                                                                                                                                                                                 |
+| AGENTS.md, CHANGELOG.md                       | OK     | Describe the fix.                                                                                                                                                                                                                    |
+
+### Required fixes before PR
+
+None. The limit under Notes / Follow-ups (a change both made and sent within one load) is not introduced by this fix: the base code also showed the server's version in that case.
 
 ## Notes / Follow-ups
 
