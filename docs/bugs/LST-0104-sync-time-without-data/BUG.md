@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0104 and LST-0105 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -38,40 +38,41 @@ All in `src/composables/useSync.ts`:
 - `runPulls` keeps a failed pull in `owedPulls`, like a thrown-away one. The line in `doCatchUp` that did this for the catch-up only is gone.
 - `doFlush` reports the queues it could not send (`unsent`: an error, offline, or an unexpected error). `doSync` marks their pull as open. A storage cleared elsewhere, another account and a missing tasks table are not in it.
 - Right after the lists are sent, `doFlush` puts the old time back in the storage when a pull still has to follow, and also when the user signed out or switched during the send.
-- `doSync` no longer forgets an earlier failed pull. If the next full sync cannot fetch that data either, the pill stays red until it is in. A pull that waits for a missing tasks table is the exception, as before.
+- `doSync` no longer forgets an earlier failed pull. If the next full sync cannot fetch that data either, the pill stays red until it is in. A pull that waits for a missing tasks table is the exception, as before; `doSync` also plans no extra send for it.
+- A connection that drops during the quiet catch-up pull is still not a pull error, as in LST-0080.
 
 ## Notes / Follow-ups
 
 - Between the write in `flushOutbox` and the write that puts the old time back there is no request or timer, only the end of an awaited call. Another tab that reads exactly then would show the new time until this sync ends.
 - After a full sync where only the sending failed, the pill is green with the old time during the short catch-up pull that follows the retry, as in LST-0080.
 - Each tab keeps its own open pulls. A second tab that sends successfully writes its own new time, which the first tab then shows.
+- With a missing tasks table, a cancelled sign-out can still be followed by one extra send. `flushBeforeSignOut` already did this for a thrown-away pull; it now also happens for a failed or skipped one. It does not repeat.
 - The open pull is kept in memory. After a restart the app does a full sync anyway.
 
 ## Verification
 
 **Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** 53a1c32
+**Reviewed against commit:** cf8be82
 **Score:** 9 / 10
 **Verdict:** PASS
 
 ### Reproduction
 
-**Failing test (3a):** `src/composables/useSync.dropped.spec.ts` with `npx vitest run src/composables/useSync.dropped.spec.ts`. Result: **PASS**, 70 of 70.
+**Failing test (3a):** `src/composables/useSync.dropped.spec.ts` with `npx vitest run src/composables/useSync.dropped.spec.ts`. Result: **PASS**, 74 of 74.
 
 The same specs in a throwaway copy, with an older `useSync.ts`:
 
-- base branch: 27 fail, 43 pass. The failures cover both LST-0104 and LST-0105, so both bugs reproduce without the fix and are gone with it.
-- ec93ffc (the first commit): 4 fail, 66 pass. These are the specs for an earlier failed pull followed by another sync, and for a user switch during the send.
+- base branch: 29 fail, 45 pass. The failures cover both LST-0104 and LST-0105, so both bugs reproduce without the fix and are gone with it.
+- a5e1805 (the previous commit): 2 fail, 72 pass. Both are about an extra send when the tasks table is missing: after a second sync, and after a sync that was skipped offline.
 
-Full suite: 88 files, 1122 tests pass. `vue-tsc -b`, `eslint src/composables` and the Prettier check on the touched files are clean.
+Full suite: 88 files, 1126 tests pass. `vue-tsc -b`, `eslint src/composables` and the Prettier check on the touched files are clean.
 
 ### Regression scan
 
-| File                                    | Change | Note                                                                                        |
-| --------------------------------------- | ------ | ------------------------------------------------------------------------------------------- |
-| src/composables/useSync.ts              | OK     | An earlier failed pull stays red until it is in; on a user switch only the time is restored |
-| src/composables/useSync.dropped.spec.ts | OK     | New specs; one existing spec checks more; none removed or weakened                          |
-| AGENTS.md, CHANGELOG.md                 | OK     | Describe the behaviour                                                                      |
+| File                                    | Change | Note                                                                  |
+| --------------------------------------- | ------ | --------------------------------------------------------------------- |
+| src/composables/useSync.ts              | OK     | A full sync plans a catch-up only when an open pull can come in       |
+| src/composables/useSync.dropped.spec.ts | OK     | One new spec; one existing spec checks more; none removed or weakened |
 
 ### Required fixes before PR
 
