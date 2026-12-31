@@ -15,6 +15,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Mislukt het ophalen of het versturen, dan blijft het tijdstip van de laatste volledig gelukte
   sync staan. De ontbrekende gegevens komen vanzelf alsnog zodra versturen weer lukt of de
   verbinding terug is; daarna wordt de pill weer groen.
+- Zijn je lijstjes verstuurd maar je taken niet, dan toont de app ook na opnieuw openen het
+  tijdstip van de laatste volledig gelukte sync. Voorheen stond er dan een te nieuw tijdstip.
 
 ## [1.6.0] — 2026-12-08
 

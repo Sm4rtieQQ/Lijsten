@@ -471,7 +471,6 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     return SEND_FAILED;
   }
   const userId = boundUser;
-  const shownAt = lastSyncedAt.value;
   flushing = true;
   status.value = "syncing";
   let cleared = false;
@@ -490,17 +489,10 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     // een andere gebruiker. Niets aan de status, meta of retry van de nieuwe
     // gebruiker veranderen. Heeft een ander tabblad de opslag gewist, dan ook
     // niets meer voor deze gebruiker schrijven: geen meta, geen pull; de
-    // status volgt in `finally` (LST-0058). Alleen het tijdstip gaat terug: de
-    // pull van deze gebruiker komt er niet meer.
-    if (boundUser !== userId) {
-      keepSyncedAt(userId, shownAt);
-      return NOT_FLUSHED;
-    }
+    // status volgt in `finally` (LST-0058).
+    if (boundUser !== userId) return NOT_FLUSHED;
     cleared = Boolean(lists.cleared);
     if (cleared) return NOT_FLUSHED;
-    // `flushOutbox` schreef al een nieuw tijdstip, maar er moet nog een pull:
-    // meteen terugzetten, ook voor andere tabbladen en als de app nu sluit.
-    if (syncInFlight || owedPulls.size > 0) keepSyncedAt(userId);
     const tasks =
       loadTaskQueue(userId, browserStorage).length > 0
         ? await flushOutbox(userId, supabase, browserStorage, {
@@ -575,7 +567,8 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
 
 /**
  * Een schone sync: nieuw tijdstip, ook in de sync-meta, zodat andere
- * tabbladen het via `storage` volgen. Best effort: een volle of geblokkeerde
+ * tabbladen het via `storage` volgen. De enige plek die dat tijdstip schrijft
+ * (LST-0120). Best effort: een volle of geblokkeerde
  * opslag maakt een geslaagde sync niet alsnog tot een fout, start geen
  * retry-lus en laat `syncWithServer` nooit rejecten (§7.5).
  */
@@ -594,23 +587,7 @@ function markSynced(userId: string): void {
 
 /** Een nieuw tijdstip alleen na een schone sync zonder open pull (LST-0080). */
 function recordSync(userId: string, clean: boolean): void {
-  if (owedPulls.size > 0) keepSyncedAt(userId);
-  else if (clean) markSynced(userId);
-}
-
-/**
- * Er is wel verstuurd maar nog niet alles binnen (LST-0080): het oude tijdstip
- * blijft staan, ook in de sync-meta, waar `flushOutbox` al een nieuw schreef.
- */
-function keepSyncedAt(userId: string, time = lastSyncedAt.value): void {
-  try {
-    const meta = loadSyncMeta(userId, browserStorage);
-    // Geen tijdstip: de opslag is gewist (elders uitgelogd), niets terugzetten.
-    if (!meta.lastSyncedAt || meta.lastSyncedAt === time) return;
-    saveSyncMeta(userId, { ...meta, lastSyncedAt: time }, browserStorage);
-  } catch {
-    // Best effort, zoals `markSynced`.
-  }
+  if (clean && owedPulls.size === 0) markSynced(userId);
 }
 
 function scheduleRetry(attempts: number): void {

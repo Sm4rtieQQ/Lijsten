@@ -436,8 +436,8 @@ async function testFailureRetry(): Promise<void> {
   assert(loadQueue("userA", mem).length === 0, "outbox leeg na retry");
   assert(
     loadSyncMeta("userA", mem).lastError === null &&
-      loadSyncMeta("userA", mem).lastSyncedAt !== null,
-    "meta gereset + lastSyncedAt gezet na succesvolle retry",
+      loadSyncMeta("userA", mem).lastSyncedAt === null,
+    "fout gewist na succesvolle retry; het tijdstip schrijft alleen useSync",
   );
 }
 

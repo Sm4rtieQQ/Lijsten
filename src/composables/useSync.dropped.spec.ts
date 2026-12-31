@@ -84,8 +84,13 @@ let pulls = 0;
 /** Wat er lokaal gebeurt terwijl de server iets opslaat (één keer). */
 let duringWrite: (() => void) | null = null;
 /** De server geeft op elk request van dit soort een (tijdelijke) fout. */
-let failing: "select" | `select ${Table}` | "write" | "write tasks" | null =
-  null;
+let failing:
+  | "select"
+  | `select ${Table}`
+  | "write"
+  | "write tasks"
+  | "write list_items"
+  | null = null;
 /** Alleen het eerstvolgende ophalen mislukt. */
 let failNextSelect = false;
 /** De server weigert de taken definitief: die wijziging parkeert (#10). */
@@ -1225,5 +1230,151 @@ describe("useSync — versturen mislukt in een volledige sync (LST-0105)", () =>
     await wait(2 * MAX_FLUSH_WAIT_MS);
     expect(pulls).toBe(0);
     expect(localStorage.getItem(syncMetaKey(USER))).toBeNull();
+  });
+});
+
+describe("useSync — gewoon versturen, half gelukt: het oude tijdstip blijft (LST-0120)", () => {
+  /** Een lijstitem en een taak, gewoon verstuurd: geen volledige sync, geen open pull. */
+  const sendBoth = async () => {
+    addItem();
+    addTask();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(pulls).toBe(0);
+  };
+
+  it("de lijsten verstuurd, de taken niet: oud op het scherm, in de opslag en na heropenen", async () => {
+    failing = "write tasks";
+    await sendBoth();
+    expect(loadQueue(USER)).toEqual([]);
+    expect(status.value).toBe("error");
+    expect(times()).toEqual(OLD);
+    reopen();
+    expect(times()).toEqual(OLD);
+  });
+
+  it.each<[string, () => void]>([
+    ["alleen lijsten", addItem],
+    ["alleen taken", addTask],
+    [
+      "allebei",
+      () => {
+        addItem();
+        addTask();
+      },
+    ],
+  ])(
+    "%s, alles verstuurd: overal het nieuwe tijdstip",
+    async (_name, change) => {
+      change();
+      await wait(FLUSH_DEBOUNCE_MS);
+      expect(status.value).toBe("synced");
+      expect(times()).toEqual([now(), now()]);
+      reopen();
+      expect(times()).toEqual([now(), now()]);
+    },
+  );
+
+  it("past het nieuwe tijdstip niet in de opslag, dan is er toch gewoon verstuurd", async () => {
+    const setItem = Storage.prototype.setItem;
+    let refused = 0;
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === syncMetaKey(USER) && !value.includes(EARLIER)) {
+          refused += 1;
+          throw new Error("quota");
+        }
+        setItem.call(this, key, value);
+      });
+    await sendBoth();
+    full.mockRestore();
+    expect(refused).toBe(1);
+    expect(queueLength.value).toBe(0);
+    expect(status.value).toBe("synced");
+    expect(vi.getTimerCount()).toBe(0); // geen retry
+    expect(times()).toEqual([now(), EARLIER]);
+  });
+
+  it("slaagt de retry, dan is het tijdstip op beide plekken nieuw", async () => {
+    failing = "write tasks";
+    await sendBoth();
+    failing = null;
+    await wait(MAX_FLUSH_WAIT_MS);
+    expect(status.value).toBe("synced");
+    expect(lastSyncedAt.value).not.toBe(EARLIER);
+    expect(loadSyncMeta(USER).lastSyncedAt).toBe(lastSyncedAt.value);
+  });
+
+  it("de opslag krijgt het nieuwe tijdstip pas als ook de taken verstuurd zijn", async () => {
+    let stored: string | null = null;
+    // De eerste schrijfactie is de lijst, de tweede de taak.
+    duringWrite = () => {
+      duringWrite = () => {
+        stored = loadSyncMeta(USER).lastSyncedAt;
+      };
+    };
+    await sendBoth();
+    expect(stored).toBe(EARLIER);
+    expect(times()).toEqual([now(), now()]);
+  });
+
+  it.each([
+    ["de taken verstuurd, de lijsten niet", "write list_items"],
+    ["allebei mislukt", "write"],
+  ] as const)("%s: het oude tijdstip", async (_name, what) => {
+    failing = what;
+    await sendBoth();
+    expect(loadTaskQueue(USER)).toHaveLength(what === "write" ? 1 : 0);
+    expect(status.value).toBe("error");
+    expect(times()).toEqual(OLD);
+    reopen();
+    expect(times()).toEqual(OLD);
+  });
+
+  it("nog nooit gesynchroniseerd: er komt geen tijdstip", async () => {
+    saveSyncMeta(USER, { lastSyncedAt: null, lastError: null }, browserStorage);
+    bindSyncUser(USER);
+    failing = "write tasks";
+    await sendBoth();
+    expect(times()).toEqual([null, null]);
+    reopen();
+    expect(times()).toEqual([null, null]);
+  });
+
+  it("alleen een geparkeerde taak over: het oude tijdstip", async () => {
+    await parkTask();
+    addItem();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(loadQueue(USER)).toEqual([]);
+    expect(queueLength.value).toBe(1);
+    expect(times()).toEqual(OLD);
+    reopen();
+    expect(times()).toEqual(OLD);
+  });
+
+  it("zonder taken-tabel (deploy-gat): het oude tijdstip", async () => {
+    withoutTable = true;
+    await sendBoth();
+    expect(loadTaskQueue(USER)).toHaveLength(1);
+    expect(times()).toEqual(OLD);
+    reopen();
+    expect(times()).toEqual(OLD);
+  });
+
+  it("loopt het versturen halverwege vast: het oude tijdstip", async () => {
+    const setItem = Storage.prototype.setItem;
+    addItem();
+    addTask();
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === taskQueueKey(USER)) throw new Error("quota");
+        setItem.call(this, key, value);
+      });
+    await wait(FLUSH_DEBOUNCE_MS);
+    full.mockRestore();
+    expect(loadQueue(USER)).toEqual([]);
+    expect(status.value).toBe("error");
+    expect(times()).toEqual(OLD);
   });
 });
