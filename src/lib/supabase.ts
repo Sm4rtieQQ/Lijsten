@@ -68,6 +68,8 @@ export function storedUser(): User | null {
 export const SIGN_OUT_MAX_MS = 3_000;
 /** Geldt voor elk uitlogverzoek; afgebroken zodra uitloggen klaar is. */
 let logoutSignal: AbortSignal | undefined;
+/** Laat de verversingen die nog lopen los; `endSession` roept ze aan. */
+const renewals = new Set<() => void>();
 let ending: Promise<boolean> | null = null;
 
 /**
@@ -76,8 +78,9 @@ let ending: Promise<boolean> | null = null;
  * antwoordt, en dan is de volgende start weer ingelogd. Een verversing die nog
  * loopt, schrijft haar niet terug: supabase-js gooit het antwoord weg als de
  * opslag intussen leeg is. Een uitlogverzoek dat nog wacht vertrekt daarna niet
- * meer, anders raakt het wie er intussen inlogde. `true`: de app moest de sessie
- * zelf wissen. Reject nooit.
+ * meer, anders raakt het wie er intussen inlogde. Op een verversing die blijft
+ * hangen wacht supabase-js niet langer, anders synchroniseert wie daarna inlogt
+ * niet. `true`: de app moest de sessie zelf wissen. Reject nooit.
  */
 export function endSession(): Promise<boolean> {
   ending ??= signOutWithin(SIGN_OUT_MAX_MS).finally(() => (ending = null));
@@ -98,7 +101,9 @@ async function signOutWithin(ms: number): Promise<boolean> {
   }
   clearTimeout(timer);
   limit.abort();
-  return clearStoredSession();
+  const cleared = clearStoredSession();
+  renewals.forEach((letGo) => letGo());
+  return cleared;
 }
 
 /** Alles wat supabase-js bij de sessie bewaart begint met dezelfde sleutel. */
@@ -114,8 +119,11 @@ function clearStoredSession(): boolean {
   }
 }
 
-/** Fouten van de client die vanzelf overgaan: te traag, te vroeg, te vaak. */
-const TEMPORARY = [408, 425, 429];
+/**
+ * Fouten van de client die vanzelf overgaan: te traag, tegelijk met een andere
+ * verversing, te vroeg, te vaak.
+ */
+const TEMPORARY = [408, 409, 425, 429];
 
 /**
  * Weigert de inlogserver de sessie echt (LST-0134)? Alleen een 4xx in JSON, op
@@ -164,13 +172,29 @@ export const fetchWithSession: typeof fetch = async (input, init) => {
     url.pathname === `${loginServer.pathname}token` &&
     url.searchParams.get("grant_type") === "refresh_token"
   ) {
-    const answer = await fetch(input, init);
-    return answer.ok || (await isRefusal(answer))
-      ? answer
-      : new Response(null, { status: 503 });
+    return renew(() => fetch(input, init));
   }
   return fetch(input, init);
 };
+
+/** Verstuurt een verversing; na uitloggen telt haar antwoord niet meer. */
+async function renew(send: () => Promise<Response>): Promise<Response> {
+  let letGo = () => {};
+  const signedOut = new Promise<Response>((resolve) => {
+    letGo = () => resolve(new Response("{}", { status: 400 }));
+  });
+  renewals.add(letGo);
+  const answered = send().then(async (answer) =>
+    answer.ok || (await isRefusal(answer))
+      ? answer
+      : new Response(null, { status: 503 }),
+  );
+  try {
+    return await Promise.race([answered, signedOut]);
+  } finally {
+    renewals.delete(letGo);
+  }
+}
 
 export const supabase: SupabaseClient<Database> | null = isSupabaseConfigured
   ? createClient<Database>(supabaseUrl, supabaseAnonKey, {

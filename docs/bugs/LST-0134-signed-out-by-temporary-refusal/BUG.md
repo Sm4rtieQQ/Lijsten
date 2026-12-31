@@ -13,7 +13,7 @@ The app renews an expired session. The login server answers that there are too m
 **Failing test (3a):** `src/lib/supabase.spec.ts`, "een geweigerde verversing (LST-0134)"
 Run with: `npx --no-install vitest run src/lib/supabase.spec.ts`
 
-It starts the real client with an expired session and a fake `fetch`. Without the rule the session is gone after a 408, 425, 429, 507 or 511, and after a 4xx with a web page, plain text, no body or a broken body. A 500 keeps it. `src/App.session.spec.ts` ("te druk") shows the same with the whole app.
+It starts the real client with an expired session and a fake `fetch`. Without the rule the session is gone after a 408, 409, 425, 429, 507 or 511, and after a 4xx with a web page, plain text, no body or a broken body. A 500 keeps it. `src/App.session.spec.ts` ("te druk") shows the same with the whole app.
 
 ## Root Cause
 
@@ -21,7 +21,7 @@ supabase-js 2.120.0 repeats a renewal only after a network error, most 5xx answe
 
 ## Chosen Approach
 
-Only a 4xx with a JSON answer ends the session, except 408, 425 and 429. Everything else that is not a success counts as temporary. Approved by the commander on 2026-12-31.
+Only a 4xx with a JSON answer ends the session, except 408, 409, 425 and 429. Everything else that is not a success counts as temporary. Approved by the commander on 2026-12-31.
 
 ## Fix
 
@@ -29,6 +29,7 @@ Only a 4xx with a JSON answer ends the session, except 408, 425 and 429. Everyth
 
 ## Notes / Follow-ups
 
+- 409 is on the list because the login server is thought to use it for too many renewals at the same time. That is not verified. If it is wrong, little happens: a session that really ended with a 409 stays on the device and its renewals keep failing, but nothing reaches the database without a valid session, and signing out still works.
 - With a constant 429 the app sends 8 requests in 25 seconds, then pauses for 60 seconds, and repeats that: 165 requests in 30 minutes. It already did this for a 5xx.
 - A body that never arrives keeps the session, but that renewal then waits as long as the connection stays open, as it did before.
 - A Wi-Fi page with a 200 already counted as temporary in supabase-js. A 200 with JSON but without a session still ends the session; the rule only looks at answers that are not a success.

@@ -41,7 +41,8 @@ Ask the login server to end the session, wait at most 3 seconds, then always rem
 - `src/lib/supabase.ts`: `endSession()` calls `supabase.auth.signOut()` with a limit of 3 seconds, and then removes every key supabase-js keeps for the session. Other keys stay.
 - A renewal that answers later does not write the session back: supabase-js discards it when the storage is empty or holds another session.
 - A logout request that has not left by then is stopped. Otherwise it could end the session of whoever signs in next.
-- `src/composables/useAuth.ts`: `signOut()` uses it. A late event no longer changes whether the person signed out themselves.
+- A renewal that is still waiting is let go, as if it was refused. Otherwise supabase-js keeps waiting for it, and nothing syncs for the next person who signs in.
+- `src/composables/useAuth.ts`: `signOut()` uses it. A late event no longer changes whether the person signed out themselves, also not in the sign-in log.
 - `src/composables/useLists.ts`: when the storage refuses, clearing the lists no longer throws, so the sign-in screen still appears.
 
 After the fix, in the same set-up:
@@ -55,7 +56,7 @@ After the fix, in the same set-up:
 
 ## Notes / Follow-ups
 
-- Without the login server the session cannot be ended on the server. It stays valid there until it ends by itself, but nothing of it is left on this device.
+- Without the login server, or when it answers slower than 3 seconds, the session may not be ended on the server. It then stays valid there until it ends by itself, but nothing of it is left on this device.
 - `flushBeforeSignOut` is unchanged. With changes in the queue, an expired session and only the login server down, it may still wait for the renewal (up to about 25 seconds) before its dialog. Read from the code, not measured.
 - If the storage refuses to remove anything, the session stays on the device. The app cannot do anything about that.
 

@@ -36,6 +36,7 @@ At the start, take the person from the session stored on this device. Only `SIGN
 
 - `src/lib/supabase.ts`: `storedUser()` reads the person from the stored session, also when it has expired. No session, or one that cannot be read or is incomplete, gives nobody.
 - `src/composables/useAuth.ts`: `init()` uses it before asking supabase-js, so the loading screen no longer waits. An event or answer without a session no longer clears the person while the session is still stored.
+- The message about an e-mail link that does not work is kept until supabase-js has confirmed the session. If the login server refuses the session, the sign-in screen still shows it.
 - `src/composables/useSync.ts`, `src/App.vue`: when the session has been renewed (`TOKEN_REFRESHED`), `resumeSync()` fetches what is still open, once. With nothing open it does nothing.
 
 After the fix, in the same set-up: 3.0 s without a connection and 0.4 s with only the login server down, both the overview.
@@ -44,7 +45,7 @@ The app gives supabase-js its storage key and storage itself now, because every 
 
 ## Notes / Follow-ups
 
-- An e-mail link opened without a connection, with an expired session on the device: the lists show and the link does nothing visible, as already happens with a valid session. Before, the sign-in screen came after 25 seconds, with a message about the link.
+- An e-mail link opened without a connection, with an expired session on the device: the lists show and the link does nothing visible, as already happens with a valid session. Before, the sign-in screen came after 25 seconds, with a message about the link. That message now only shows if the session turns out to have ended.
 - An empty 404 or 200 from the database counts as sent and as an empty fetch. That was already so; reported to the commander, not changed here.
 
 ## Verification

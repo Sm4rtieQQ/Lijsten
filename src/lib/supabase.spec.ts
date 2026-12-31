@@ -239,6 +239,7 @@ describe("een geweigerde verversing (LST-0134)", () => {
 
   it.each<[string, () => Response]>([
     ["408", json(408, refusal)],
+    ["409", json(409, refusal)],
     ["425", json(425, refusal)],
     ["429", json(429, refusal)],
     ["500", json(500, refusal)],

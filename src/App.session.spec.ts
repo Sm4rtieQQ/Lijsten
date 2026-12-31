@@ -213,6 +213,14 @@ async function signOut({ auth }: Started): Promise<number> {
   return untilDone(() => done);
 }
 
+/** Volgens de diagnoselog: logde de gebruiker zelf uit? */
+const signedOutBy = ({ readAuthLog }: Started) =>
+  new Set(
+    readAuthLog()
+      .filter((entry) => entry.event === "SIGNED_OUT")
+      .map((entry) => entry.userInitiated),
+  );
+
 /** Eén keer gewoon gebruikt: lijsten en taken staan op het apparaat. */
 async function usedBefore(): Promise<Started> {
   store();
@@ -413,9 +421,35 @@ describe("een e-maillink opent de app met een verlopen sessie", () => {
 
       expectOwnData(app);
       expect(app.auth.recovery.value).toBe(false);
-      // De melding staat alleen op het inlogscherm.
-      expect(app.auth.deepLinkProblem.value).toBeNull();
       expect(storedId()).toBe(A);
+
+      // De melding staat alleen op het inlogscherm: lukt verversen, dan is ze weg.
+      server.state = "ok";
+      await wait(2 * MINUTE);
+      expectOwnData(app);
+      expect(app.auth.deepLinkProblem.value).toBeNull();
+    },
+  );
+
+  it.each([
+    ["geweigerd", true, "inlogscherm", "recovery"],
+    ["ververst", false, "overzicht", null],
+  ])(
+    "een kapotte link, en de verlopen sessie wordt %s",
+    async (_name, refuses, expected, problem) => {
+      await usedBefore();
+      vi.setSystemTime(Date.now() + 2 * HOUR);
+      server.refuses = refuses;
+      server.holds = "/token";
+      window.location.hash = "#type=recovery";
+      const app = await start();
+      await untilLoaded();
+      expect(screen()).toBe("overzicht");
+
+      server.release();
+      await wait(1_000);
+      expect(screen()).toBe(expected);
+      expect(app.auth.deepLinkProblem.value).toBe(problem);
     },
   );
 });
@@ -452,8 +486,7 @@ describe("uitloggen (LST-0133)", () => {
         "lijstjes:theme",
       ]);
       expect(app.wasLastSignOutUserInitiated()).toBe(true);
-      const log = app.readAuthLog().filter((e) => e.event === "SIGNED_OUT");
-      expect(log.map((e) => e.userInitiated)).toEqual([true]);
+      expect(signedOutBy(app)).toEqual(new Set([true]));
       if (state === "ok") expect(sent("/logout?scope=global")).toHaveLength(1);
 
       // De volgende start, met verbinding.
@@ -483,6 +516,7 @@ describe("uitloggen (LST-0133)", () => {
       expect(screen()).toBe("inlogscherm");
       expect(storedId()).toBeNull();
       expect(app.wasLastSignOutUserInitiated()).toBe(true);
+      expect(signedOutBy(app)).toEqual(new Set([true]));
       expect(sent("/logout")).toEqual([]);
 
       server.holds = null;
@@ -531,6 +565,22 @@ describe("uitloggen (LST-0133)", () => {
       expect(storedId()).toBeNull();
     },
   );
+
+  it("een verversing die blijft hangen houdt wie daarna inlogt niet op", async () => {
+    server.holds = "/token";
+    const app = await startExpired("ok");
+    await untilLoaded();
+    expect(await signOut(app)).toBe(3_000);
+
+    // De oude verbinding hangt nog steeds; een nieuwe werkt.
+    server.holds = null;
+    expect(await app.auth.signIn("b@example.test", "wachtwoord")).toBe(true);
+    await wait(5_000);
+
+    expect(app.sync.status.value).toBe("synced");
+    expect(app.lists.lists.value.map((list) => list.id)).toEqual([LIST]);
+    expect(app.auth.user.value?.id).toBe(B);
+  });
 
   it("twee keer tikken logt één keer uit", async () => {
     const app = await usedBefore();

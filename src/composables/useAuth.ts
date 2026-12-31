@@ -79,6 +79,12 @@ const RESET_REQUESTED =
 let signOutRequested = false;
 let lastSignOutUserInitiated = false;
 
+/**
+ * Komt de gebruiker alleen nog uit de opslag (`storedUser`)? Tot supabase-js een
+ * geldige sessie geeft, kan het inlogscherm nog volgen (LST-0132).
+ */
+let onlyStored = false;
+
 /** `true` als de laatst beëindigde sessie door de gebruiker zelf is afgesloten. */
 export function wasLastSignOutUserInitiated(): boolean {
   return lastSignOutUserInitiated;
@@ -100,8 +106,9 @@ export function setJustVerified(value: boolean): void {
 /** Idem, voor een e-maillink die niet bruikbaar was. */
 export function setDeepLinkProblem(value: DeepLinkProblem | null): void {
   // Een ingelogde gebruiker ziet het inlogscherm niet: een melding zou blijven
-  // hangen tot een latere uitlog.
-  if (value && user.value) return;
+  // hangen tot een latere uitlog. Is de sessie nog niet bevestigd, dan blijft de
+  // melding bewaard: wordt ze geweigerd, dan volgt het inlogscherm alsnog.
+  if (value && user.value && !onlyStored) return;
   deepLinkProblem.value = value;
 }
 
@@ -184,12 +191,17 @@ export function useAuth() {
     // Niet wachten op het verversen van een verlopen sessie: dat duurt zonder
     // inlogserver zo'n 25 s (LST-0132, §7.1).
     user.value = storedUser();
-    if (user.value) initialized.value = true;
+    onlyStored = user.value !== null;
+    if (onlyStored) initialized.value = true;
     try {
       supabase.auth.onAuthStateChange((event, session) => {
         // Diagnose voor onverwacht uitloggen: alleen eventnaam, tijdstip en
         // of de gebruiker het zelf deed (geen tokens/e-mail, zie lib/authLog).
-        appendAuthLog(event, signOutRequested);
+        // Een laat `SIGNED_OUT` hoort bij het uitloggen dat al klaar is.
+        const byUser =
+          signOutRequested ||
+          (event === "SIGNED_OUT" && !user.value && lastSignOutUserInitiated);
+        appendAuthLog(event, byUser);
         // Geen sessie gekregen, maar ze staat er nog: verversen lukte even niet.
         // Alleen `SIGNED_OUT` of een lege opslag is uitgelogd (§7.1).
         const next =
@@ -197,18 +209,17 @@ export function useAuth() {
         // Een laat event na het uitloggen verandert dit oordeel niet meer.
         if (user.value && !next) lastSignOutUserInitiated = signOutRequested;
         user.value = next;
-        if (
-          import.meta.env?.DEV &&
-          event === "SIGNED_OUT" &&
-          !signOutRequested
-        ) {
+        if (import.meta.env?.DEV && event === "SIGNED_OUT" && !byUser) {
           // Dev-only diagnose (AGENTS.md §7.5/§9): onvrijwillig uitloggen.
           console.warn(
             "[auth] onvrijwillig SIGNED_OUT",
             readAuthLog().slice(-5),
           );
         }
-        if (session) deepLinkProblem.value = null;
+        if (session) {
+          onlyStored = false;
+          deepLinkProblem.value = null;
+        }
         // Niet op wachten: supabase-js wacht op deze listener.
         if (event === "TOKEN_REFRESHED") onRenewed?.();
       });
