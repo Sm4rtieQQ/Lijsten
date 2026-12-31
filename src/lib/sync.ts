@@ -185,8 +185,10 @@ export async function flushOutbox(
    *
    * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
    * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
+   * Wie dit aanroept, geeft het resultaat door aan `keepInCopy`: daarna staat
+   * het verstuurde nergens anders meer (LST-0096).
    */
-  const settle = (): {
+  const takeOutSent = (): {
     before: OutboxEntry[];
     leaving: OutboxEntry[];
     after: OutboxEntry[];
@@ -271,7 +273,7 @@ export async function flushOutbox(
         cleared: true,
       };
     }
-    const settled = settle();
+    const settled = takeOutSent();
     const nextQueue = settled.after;
     const parked = nextQueue.filter(isParked);
     const error =
