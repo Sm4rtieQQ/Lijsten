@@ -305,9 +305,25 @@ describe("useSync — de sessie is even niet te verversen (LST-0130)", () => {
     expect(T.olderDays.value).toEqual({});
   });
 
-  it("vraagt de inlogserver niet vaker om een nieuwe sessie", async () => {
+  it("met een geldige sessie: geen vraag om een nieuwe", async () => {
     for (let i = 0; i < 5; i += 1) await syncWithServer();
     expect(refreshes).toBe(0);
+  });
+
+  it("een lange storing: een paar pogingen per minuut, niet steeds meer", async () => {
+    expire();
+    L.renameList(LISTS[0]!, "Anders");
+    void flushNow();
+    const perTenMinutes: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      refreshes = 0;
+      await wait(10 * 60_000);
+      perTenMinutes.push(refreshes);
+    }
+    expect(Math.max(...perTenMinutes)).toBeLessThanOrEqual(50);
+    expect(perTenMinutes[2]).toBeLessThanOrEqual(perTenMinutes[0]!);
+    expect(requests).toEqual([]);
+    expect(waiting()).toEqual(["list.update"]);
   });
 
   it("een klok die uren voorloopt: alles gaat gewoon met de eigen sessie weg", async () => {

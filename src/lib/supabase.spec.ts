@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Wat er met en zonder sessie vertrekt (LST-0130); `fetch` is nep. */
 
@@ -99,4 +99,34 @@ describe("de inlogserver zonder sessie", () => {
     await call();
     expect(paths()).toEqual([`/auth/v1/${path}`]);
   });
+});
+
+describe("andere instellingen", () => {
+  const load = async (url: string, key: string) => {
+    vi.stubEnv("VITE_SUPABASE_URL", url);
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", key);
+    vi.resetModules();
+    return (await import("./supabase")).supabase!;
+  };
+
+  afterEach(() => {
+    vi.stubEnv("VITE_SUPABASE_URL", URL_BASE);
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", KEY);
+  });
+
+  it.each([
+    ["een pad", `${URL_BASE}/pad`, KEY, "/pad"],
+    ["een pad met een /", `${URL_BASE}/pad/`, KEY, "/pad"],
+    ["een / aan het eind", `${URL_BASE}/`, KEY, ""],
+    ["een regeleinde", `${URL_BASE}\n`, `${KEY}\n`, ""],
+  ])(
+    "%s: inloggen vertrekt, een request zonder sessie niet",
+    async (_name, url, key, path) => {
+      const client = await load(url, key);
+      const { error } = await client.from("lists").update({ title: "x" });
+      expect(error?.message).toContain("no session");
+      await client.auth.resetPasswordForEmail("nep@example.test");
+      expect(paths()).toEqual([`${path}/auth/v1/recover`]);
+    },
+  );
 });

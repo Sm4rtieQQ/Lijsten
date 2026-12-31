@@ -6,8 +6,10 @@ import type { Database } from "./database.types";
 // houdt `src/lib/supabase.ts` veilig voor zowel Vite als Node.
 const env = import.meta.env ?? {};
 
-const supabaseUrl: string | undefined = env.VITE_SUPABASE_URL;
-const supabaseAnonKey: string | undefined = env.VITE_SUPABASE_ANON_KEY;
+// Zonder spaties of regeleinde eromheen: headers laten die ook weg, en
+// `fetchWithSession` moet de sleutel daarin herkennen.
+const supabaseUrl: string | undefined = env.VITE_SUPABASE_URL?.trim();
+const supabaseAnonKey: string | undefined = env.VITE_SUPABASE_ANON_KEY?.trim();
 
 /** `false` wanneer de env-variabelen ontbreken; de app toont dan een melding i.p.v. te crashen. */
 export const isSupabaseConfigured: boolean = Boolean(
@@ -27,7 +29,8 @@ export const isSupabaseConfigured: boolean = Boolean(
 export const fetchWithSession: typeof fetch = async (input, init) => {
   const request = input instanceof Request ? input : null;
   const url = new URL(request?.url ?? String(input));
-  const loginServer = new URL("/auth/v1/", supabaseUrl);
+  // Zoals supabase-js: een pad in de URL van het project blijft staan.
+  const loginServer = new URL("auth/v1/", supabaseUrl?.replace(/\/?$/, "/"));
   if (!url.href.startsWith(loginServer.href)) {
     // Net als `fetch` zelf: headers in `init` vervangen die van het request.
     const headers = new Headers(init?.headers ?? request?.headers);
