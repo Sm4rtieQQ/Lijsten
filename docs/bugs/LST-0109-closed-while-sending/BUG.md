@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0109 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -58,7 +58,7 @@ sent a second time.
 ## Verification
 
 **Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** 2f61693
+**Reviewed against commit:** e286d41
 **Score:** 9 / 10
 **Verdict:** PASS
 
@@ -67,23 +67,23 @@ sent a second time.
 **Failing test (3a):** `src/composables/closedWhileSending.spec.ts`, run with
 `npx vitest run src/composables/closedWhileSending.spec.ts`. Result: **PASS** (39 of 39).
 
-With the base version of `src/lib/sync.ts`, in a copy outside the worktree, 14 tests fail: the same
-7 of the 9 cases, under both endings.
+With the base version of `src/lib/sync.ts`, in a `git archive` copy outside the worktree, 14 tests
+fail (25 pass): the same 7 of the 9 cases, under both endings.
 
-Full suite: the first run, at a load average of about 35, had one failure in the random test of
-`restart.spec.ts`. That file passed alone (7 of 7) and a second full run passed (1265 of 1265).
-`vue-tsc -b` and `eslint src` are clean.
+Full suite, run on its own at a load average of about 35: 99 files and 1265 tests passed, including
+the random test in `restart.spec.ts`. `vue-tsc -b` and `eslint src` are clean.
 
 ### Regression scan
 
-| File                              | Change | Note                                                                   |
-| --------------------------------- | ------ | ---------------------------------------------------------------------- |
-| `src/lib/sync.ts`                 | OK     | The mark is set before each request and cleared on a refused request.  |
-| `src/lib/outbox.ts`               | OK     | Merging and pruning now also leave marked creates alone.               |
-| `src/types/sync.ts`               | OK     | `hasFailed` leaves the mark out, so it does not show as an error.      |
-| `src/lib/testing/fakeSupabase.ts` | OK     | Test helper only.                                                      |
-| Specs                             | OK     | Only added checks; none removed or weakened.                           |
-| `AGENTS.md`, `CHANGELOG.md`       | OK     | Match the change, including stopping the run after the storage clears. |
+| File                              | Change | Note                                                                                    |
+| --------------------------------- | ------ | --------------------------------------------------------------------------------------- |
+| `src/lib/sync.ts`                 | OK     | The mark is set before each request and cleared on a refused request.                   |
+| `src/lib/sentCopy.ts`             | OK     | `isInCopy` only reads. With a copy that is behind, sent operations stay until `finish`. |
+| `src/lib/outbox.ts`               | OK     | Merging and pruning now also leave marked creates alone.                                |
+| `src/types/sync.ts`               | OK     | `hasFailed` leaves the mark out, so it does not show as an error.                       |
+| `src/lib/testing/fakeSupabase.ts` | OK     | Test helper only.                                                                       |
+| Specs                             | OK     | Compared with the base branch only added checks; none removed or weakened.              |
+| `AGENTS.md`, `CHANGELOG.md`       | OK     | Match the change, including the copy that is left alone and the stop after clearing.    |
 
 ### Required fixes before PR
 
