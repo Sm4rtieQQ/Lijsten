@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0133 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -57,7 +57,36 @@ After the fix, in the same set-up:
 ## Notes / Follow-ups
 
 - Without the login server, or when it answers slower than 3 seconds, the session may not be ended on the server. It then stays valid there until it ends by itself, but nothing of it is left on this device.
+- Only a renewal that is waiting for an answer at that moment is let go. If supabase-js is between two attempts, and the next attempt then hangs, whoever signs in next does not sync until that connection closes. Read from the code, not measured, and left as it is because it takes three rare things in a row.
 - `flushBeforeSignOut` is unchanged. With changes in the queue, an expired session and only the login server down, it may still wait for the renewal (up to about 25 seconds) before its dialog. Read from the code, not measured.
 - If the storage refuses to remove anything, the session stays on the device. The app cannot do anything about that.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** c8a693a
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/App.session.spec.ts` → ran with `npx --no-install vitest run src/App.session.spec.ts`. Result: **PASS** (44 of 44).
+
+To check that the tests show the bug, a scratch clone of HEAD got only `signOut()` put back to `supabase?.auth.signOut()`. The `uitloggen (LST-0133)` block then gave 18 failed and 3 passed: session keys stay on the device, and sign-out takes 25 400 ms or more than 90 000 ms instead of at most 3 000 ms. The same block at the base (3534b30) also gave 18 failed.
+
+Full suite at HEAD: 1308 of 1308 passed. `vue-tsc --noEmit -p tsconfig.app.json`: no errors. Not tried on a real server.
+
+### Regression scan
+
+| File | Change | Note |
+|------|--------|------|
+| src/lib/supabase.ts (`endSession`) | OK | 3 s limit, then removes only the session keys. Late renewal and late logout are covered by tests. |
+| src/lib/supabase.ts (`clearStoredSession`) | MINOR | When the app removes the session itself, supabase-js does not tell other open tabs (web only). Read from the code, not tested. |
+| src/composables/useAuth.ts (`signOut`, listener) | OK | `AccountMenu.vue` is the only caller; no direct `supabase.auth.signOut()` elsewhere in `src`. |
+| src/composables/useLists.ts (`reset`) | OK | The new empty `catch` only covers clearing stored lists when the storage refuses; explained in Fix. |
+| src/App.vue, src/composables/useSync.ts | OK | `resumeSync` belongs to LST-0132. |
+| src/App.signout.spec.ts, useAuth.spec.ts, supabase.spec.ts | OK | Mocks and tests added; no test removed or weakened. |
+
+### Required fixes before PR
+
+None.

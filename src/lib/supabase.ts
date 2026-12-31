@@ -78,9 +78,10 @@ let ending: Promise<boolean> | null = null;
  * antwoordt, en dan is de volgende start weer ingelogd. Een verversing die nog
  * loopt, schrijft haar niet terug: supabase-js gooit het antwoord weg als de
  * opslag intussen leeg is. Een uitlogverzoek dat nog wacht vertrekt daarna niet
- * meer, anders raakt het wie er intussen inlogde. Op een verversing die blijft
- * hangen wacht supabase-js niet langer, anders synchroniseert wie daarna inlogt
- * niet. `true`: de app moest de sessie zelf wissen. Reject nooit.
+ * meer, anders raakt het wie er intussen inlogde. Een verversing die op dat
+ * moment op antwoord wacht wordt losgelaten, anders synchroniseert wie daarna
+ * inlogt niet zolang ze hangt. `true`: de app moest de sessie zelf wissen.
+ * Reject nooit.
  */
 export function endSession(): Promise<boolean> {
   ending ??= signOutWithin(SIGN_OUT_MAX_MS).finally(() => (ending = null));

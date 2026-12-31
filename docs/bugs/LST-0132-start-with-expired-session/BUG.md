@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0132 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -49,3 +49,38 @@ The app gives supabase-js its storage key and storage itself now, because every 
 - An empty 404 or 200 from the database counts as sent and as an empty fetch. That was already so; reported to the commander, not changed here.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** c8a693a
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/App.session.spec.ts` -> ran with `npx --no-install vitest run src/App.session.spec.ts src/lib/supabase.spec.ts`. Result: **PASS**.
+
+```
+ Test Files  2 passed (2)
+      Tests  100 passed (100)
+```
+
+Without the fix (scratch clone at base `3534b30` with the spec from `c8a693a`, `-t "LST-0132"`): **FAIL**, 9 failed, 8 passed, 27 skipped. This includes `expected 25400 to be less than or equal to 3000` and `expected 'inlogscherm' to be 'overzicht'`, which matches the Problem section. The scratch clone has been removed.
+
+Full suite at HEAD: 92 files, 1308 tests passed. `vue-tsc --noEmit -p tsconfig.app.json`: no errors.
+
+Not covered: a real server or device. `fetch` is fake and time is simulated.
+
+### Regression scan
+
+| File | Change | Note |
+|------|--------|------|
+| src/composables/useAuth.ts | OK | The person comes from storage before `getSession()`; `SIGNED_OUT` or empty storage still signs out. The sign-out changes belong to LST-0133. |
+| src/lib/supabase.ts | OK | `storedUser()` rejects missing, unreadable and incomplete sessions. Same storage key, guarded by `supabase.spec.ts`. The `endSession` and refresh handling belong to LST-0133 and LST-0134. |
+| src/composables/useSync.ts, src/App.vue | OK | `resumeSync()` runs on `TOKEN_REFRESHED` and does nothing without an open pull. |
+| src/composables/useLists.ts | OK | The `try/catch` around `clearUserData` swallows a storage error on purpose, with a comment (LST-0133), so that sign-out continues. It is not around this fix. |
+| src/App.signout.spec.ts, src/composables/useAuth.spec.ts | OK | Only mocks added; no test removed or weakened. |
+| AGENTS.md, CHANGELOG.md | OK | Describe the behaviour of the fix. |
+
+### Required fixes before PR
+
+None.
