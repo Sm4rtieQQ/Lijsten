@@ -116,6 +116,22 @@ function putItem(items: readonly ListItem[], item: ListItem): ListItem[] {
     : [...items.slice(0, at), item, ...items.slice(at)];
 }
 
+/**
+ * Voegt een lijst toe die niet in de kopie staat: bovenaan, maar onder de
+ * lijsten daar die later gemaakt zijn (LST-0127). Die zijn al verstuurd; past
+ * alleen het verstuurde in de kopie, dan ontbreekt wat nog wacht. De andere
+ * lijsten houden hun volgorde. Een onleesbare tijd telt niet als later.
+ */
+function putNew<T extends { createdAt: string }>(
+  rows: readonly T[],
+  row: T,
+): T[] {
+  const created = Date.parse(row.createdAt);
+  const found = rows.findIndex((r) => !(Date.parse(r.createdAt) > created));
+  const at = found < 0 ? rows.length : found;
+  return [...rows.slice(0, at), row, ...rows.slice(at)];
+}
+
 export function replayLists(
   cached: readonly List[],
   queue: readonly OutboxEntry[],
@@ -142,15 +158,12 @@ export function replayLists(
       case "list.create":
         if (deletedLists.has(entry.listId)) break;
         if (!lists.some((list) => list.id === entry.listId)) {
-          lists = [
-            {
-              id: entry.listId,
-              title: entry.title,
-              createdAt: entry.createdAt,
-              items: [],
-            },
-            ...lists,
-          ];
+          lists = putNew(lists, {
+            id: entry.listId,
+            title: entry.title,
+            createdAt: entry.createdAt,
+            items: [],
+          });
           break;
         }
         // De create kan een latere titel dragen (`compactOutbox`).
@@ -190,7 +203,7 @@ export function replayLists(
 
 /**
  * Takenlijsten. Een wijziging van een lijst die niet in de kopie staat, toont
- * hem alsnog (bovenaan): de operatie draagt de hele rij.
+ * hem alsnog (`putNew`): de operatie draagt de hele rij.
  */
 export function replayTodoLists(
   cached: readonly TodoList[],
@@ -210,7 +223,7 @@ export function replayTodoLists(
         if (deleted.has(todoList.id)) break;
         todoLists = todoLists.some((list) => list.id === todoList.id)
           ? todoLists.map((list) => (list.id === todoList.id ? todoList : list))
-          : [todoList, ...todoLists];
+          : putNew(todoLists, todoList);
         break;
       }
       case "todo_list.reorder":

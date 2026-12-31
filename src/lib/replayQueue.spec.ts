@@ -263,6 +263,147 @@ describe("replayTodoLists", () => {
   });
 });
 
+/** Waar een lijst komt die alleen nog in de wachtrij staat (LST-0127). */
+describe.each([
+  {
+    name: "replayLists",
+    run: (
+      cached: [id: string, createdAt: string][],
+      waiting: [id: string, createdAt: string][],
+      order?: string[],
+    ) =>
+      ids(
+        replayLists(
+          cached.map(([id, createdAt]) => ({ ...list(id), createdAt })),
+          [
+            ...waiting.map(([id, createdAt]) => ({
+              ...parked({ type: "list.create", listId: id, title: id }),
+              createdAt,
+            })),
+            ...(order ? queue({ type: "list.reorder", listIds: order }) : []),
+          ],
+        ),
+      ),
+  },
+  {
+    name: "replayTodoLists",
+    run: (
+      cached: [id: string, createdAt: string][],
+      waiting: [id: string, createdAt: string][],
+      order?: string[],
+    ) =>
+      ids(
+        replayTodoLists(
+          cached.map(([id, createdAt]) => ({ ...todoList(id), createdAt })),
+          [
+            ...waiting.map(([id, createdAt]) =>
+              parked({
+                type: "todo_list.create",
+                todoList: { ...todoList(id), createdAt },
+              }),
+            ),
+            ...(order
+              ? queue({ type: "todo_list.reorder", todoListIds: order })
+              : []),
+          ],
+        ),
+      ),
+  },
+])("$name: plek van een ontbrekende lijst", ({ run }) => {
+  const at = (minute: number): string => `2026-12-07T10:0${minute}:00.000Z`;
+
+  it("onder de later gemaakte bovenaan, boven de rest", () => {
+    expect(
+      run(
+        [
+          ["43", at(3)],
+          ["41", at(1)],
+        ],
+        [["42", at(2)]],
+      ),
+    ).toEqual(["43", "42", "41"]);
+  });
+
+  it("alleen de aaneengesloten later gemaakte bovenaan tellen", () => {
+    // Zelf gesleept: "oud" staat boven "43".
+    expect(
+      run(
+        [
+          ["44", at(4)],
+          ["oud", at(0)],
+          ["43", at(3)],
+        ],
+        [["42", at(2)]],
+      ),
+    ).toEqual(["44", "42", "oud", "43"]);
+  });
+
+  it("een wachtende volgorde heeft het laatste woord", () => {
+    expect(
+      run(
+        [
+          ["43", at(3)],
+          ["41", at(1)],
+        ],
+        [["42", at(2)]],
+        ["41", "42", "43"],
+      ),
+    ).toEqual(["41", "42", "43"]);
+  });
+
+  it("vergelijkt momenten, geen tekst", () => {
+    // Als tekst is 11:01+02:00 later dan 10:02Z; het is een uur eerder.
+    expect(run([["41", "2026-12-07T11:01:00+02:00"]], [["42", at(2)]])).toEqual(
+      ["42", "41"],
+    );
+    expect(run([["43", "2026-12-07T09:03:00-01:00"]], [["42", at(2)]])).toEqual(
+      ["43", "42"],
+    );
+  });
+
+  it("een onleesbare tijd: bovenaan", () => {
+    expect(run([["41", at(1)]], [["42", "geen tijd"]])).toEqual(["42", "41"]);
+    expect(run([["43", "geen tijd"]], [["42", at(2)]])).toEqual(["42", "43"]);
+  });
+
+  it("meer ontbrekende lijsten, ook met gelijke tijden: de laatste bovenaan", () => {
+    expect(
+      run(
+        [["41", at(1)]],
+        [
+          ["42", at(2)],
+          ["43", at(3)],
+        ],
+      ),
+    ).toEqual(["43", "42", "41"]);
+    expect(
+      run(
+        [["41", at(2)]],
+        [
+          ["42", at(2)],
+          ["43", at(2)],
+        ],
+      ),
+    ).toEqual(["43", "42", "41"]);
+  });
+
+  it("een complete kopie houdt haar volgorde, wat de tijden ook zeggen", () => {
+    expect(
+      run(
+        [
+          ["41", at(1)],
+          ["43", at(3)],
+          ["42", at(2)],
+        ],
+        [
+          ["42", at(2)],
+          ["43", at(3)],
+        ],
+      ),
+    ).toEqual(["41", "43", "42"]);
+  });
+});
+
 describe("replayTasks", () => {
   it("task.create en task.update: op hun plek, of achteraan als ze ontbreken", () => {
     expectReplay(

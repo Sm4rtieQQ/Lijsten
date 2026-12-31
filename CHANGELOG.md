@@ -39,6 +39,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   de andere lijst (LST-0118).
 - Verwijder je een nieuw item of een nieuwe taak die de server weigert, dan is daarmee ook de fout weg.
   Eerder bleef de synchronisatie rood, voor iets wat je niet meer zag (LST-0106, LST-0129).
+- Maak je nieuwe lijstjes of takenlijsten terwijl je opslag bijna vol is en weigert de server er een,
+  dan blijven ze na heropenen zonder internet in dezelfde volgorde staan. Eerder sprong de geweigerde
+  naar boven (LST-0127).
 
 ## [1.6.0] — 2026-12-08
 
