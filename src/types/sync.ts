@@ -66,8 +66,9 @@ interface OutboxEntryBase {
   rejections?: number;
   /**
    * ISO-tijdstip waarop de operatie geparkeerd werd (#10): de server weigerde
-   * hem blijvend. Hij blijft bewaard, gaat niet meer automatisch opnieuw en
-   * houdt de rest van de wachtrij niet op. Ontbreekt = niet geparkeerd.
+   * hem blijvend. Hij blijft bewaard (tot de gebruiker verwijdert waar hij over
+   * gaat), gaat niet meer automatisch opnieuw en houdt de rest van de wachtrij
+   * niet op. Ontbreekt = niet geparkeerd.
    */
   parkedAt?: string;
 }
@@ -228,7 +229,8 @@ export function hasFailed(entry: OutboxEntry): boolean {
 /**
  * Kan deze operatie al op de server staan: gefaald (bv. een timeout), of een
  * create of verhuizing die verstuurd werd toen de app dichtging? Dan nooit
- * samenvoegen of schrappen (§7.3).
+ * samenvoegen, en alleen schrappen als het item of de taak daarna verwijderd is
+ * (`compactOutbox`, §7.3).
  */
 export function mayHaveArrived(entry: OutboxEntry): boolean {
   return entry.attempts > 0 || entry.lastError !== null;

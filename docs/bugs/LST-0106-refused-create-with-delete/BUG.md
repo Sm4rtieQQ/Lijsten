@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0106 and LST-0129 (list items) (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -51,12 +51,53 @@ Three older specs and one data check expected the old behaviour (a tried create 
 
 ## Verification
 
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 7989107
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/refusedCreateDelete.spec.ts` → ran with
+`npx --no-install vitest run src/composables/refusedCreateDelete.spec.ts src/lib/outbox.triedCreate.spec.ts`.
+Result: **PASS** (2 files, 62 tests).
+
+The same spec on a `git archive` copy of the base `5956b1f` fails 21 of its 26 tests, among them every case for a
+deleted refused task (LST-0106) and list item (LST-0129). The 5 that pass there are consistent with the list-delete
+cases that were already fixed by LST-0109.
+
+Other checks on HEAD:
+
+- Full `vitest run`: 1481 of 1482 passed. The one failure was the known 5 s timeout in `restart.spec.ts` (5.3 s);
+  run again on its own, all 7 tests passed.
+- `verify:data` (133 checks), `typecheck`, `lint` and `format:check`: clean.
+
+### Regression scan
+
+| File                                                                                | Change | Note                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/outbox.ts`                                                                 | OK     | `replaceTriedCreate` acts only with a create of the same id in the queue, matches on `item:`/`task:` keys only, and the delete is always pushed. Without a create nothing changes. |
+| `src/lib/outbox.spec.ts`                                                            | OK     | Expectation follows the new behaviour; create with update alone is still asserted to stay.                                                                                         |
+| `src/lib/sync.sending.spec.ts`                                                      | OK     | The same, for a create with the `SENDING` mark.                                                                                                                                    |
+| `src/lib/park.spec.ts`                                                              | OK     | Still checks that operations wait behind a parked create, now with an update and a reorder.                                                                                        |
+| `scripts/verify-data-layer.ts`                                                      | OK     | Now expects only the delete to be sent.                                                                                                                                            |
+| `src/composables/refusedCreateDelete.spec.ts`, `src/lib/outbox.triedCreate.spec.ts` | OK     | New tests.                                                                                                                                                                         |
+| `AGENTS.md`, `CHANGELOG.md`                                                         | OK     | Match the code, including the known limit.                                                                                                                                         |
+
+### Required fixes before PR
+
+None.
+
 ## Notes / Follow-ups
 
 - List items have the same bug (`item.create` with `item.delete`). Lists and task lists do not: deleting one removes
   its waiting create from the queue.
 - Known limit: a create request that is still on its way and reaches the server after the delete brings the item or
-  task back.
+  task back. This also holds for a create that only timed out. Before the fix the create was sent again before the
+  delete, so the gap was smaller: the old request had to arrive after both.
+- Known limit: a `task.reorder` that waited for the create is now sent as well. If another task in it was moved in the
+  meantime, and that move was already sent, the reorder puts back its old position. Seen in a test with the fake
+  server. The base does the same when a parked create succeeds later; deleting the task is a new way to get there.
 - The app cannot make something again with the same id: every new item and task gets a new id (`createId`).
 - A single `item.delete` request filters on `id` only; only the bundle also filters on `list_id`. Left as it is on
   purpose (commander, 2026-12-31): the id is unique and the server's access rules apply.
