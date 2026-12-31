@@ -105,7 +105,10 @@ export function useTaskDay(todoListId: MaybeRefOrGetter<string>): TaskDay {
       olderMessage.value = null;
       if (date >= addDays(today.value, -TASK_WINDOW_DAYS)) return;
       olderState.value = "loading";
-      const result = await loadTasksForDay(date);
+      const result = await loadTasksForDay(
+        date,
+        () => shownDate.value === date,
+      );
       if (shownDate.value !== date) return;
       if (result.ok) {
         olderState.value = "idle";

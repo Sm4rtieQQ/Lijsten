@@ -199,8 +199,10 @@ describe("useTaskDay — oudere dagen laden (buiten 90 dagen)", () => {
     const day = setup();
     day.shownDate.value = "2026-09-07";
     await nextTick();
-    expect(mocks.loadTasksForDay).toHaveBeenCalledWith("2026-09-07");
     expect(mocks.loadTasksForDay).toHaveBeenCalledTimes(1);
+    const [date, isShown] = mocks.loadTasksForDay.mock.calls[0]!;
+    expect(date).toBe("2026-09-07");
+    expect(isShown()).toBe(true);
     expect(day.olderState.value).toBe("loading");
     resolve({ ok: true });
     await Promise.resolve();
@@ -247,6 +249,8 @@ describe("useTaskDay — oudere dagen laden (buiten 90 dagen)", () => {
     await nextTick();
     day.goToday();
     await nextTick();
+    // Ook niet opnieuw vragen (LST-0107).
+    expect(mocks.loadTasksForDay.mock.calls[0]![1]()).toBe(false);
     resolve({ ok: false, error: NETWORK_ERROR });
     await Promise.resolve();
     await nextTick();

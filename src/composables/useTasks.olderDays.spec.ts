@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SYNC_GENERIC_ERROR } from "../lib/errorMessages";
 import { createOutboxEntry } from "../lib/outbox";
 import {
   loadTaskQueue,
@@ -17,7 +18,11 @@ import { isParked } from "../types/sync";
  */
 const mocks = vi.hoisted(() => ({
   client: null as unknown,
-  duringLoad: null as (() => unknown) | null,
+  /** Wat er tijdens het laden van een dag gebeurt: één per request. */
+  duringLoad: [] as (() => unknown)[],
+  dayRequests: 0,
+  /** Is het antwoord van vóór `duringLoad`, of van erna? */
+  answerFirst: true,
 }));
 
 vi.mock("../lib/supabase", () => ({
@@ -26,7 +31,6 @@ vi.mock("../lib/supabase", () => ({
   },
   isSupabaseConfigured: true,
 }));
-// Het antwoord is van vóór `duringLoad`: zo verandert er iets tijdens het laden.
 vi.mock("../lib/sync", async (importOriginal) => {
   const real = await importOriginal<typeof import("../lib/sync")>();
   return {
@@ -34,8 +38,11 @@ vi.mock("../lib/sync", async (importOriginal) => {
     pullTasksForDay: async (
       ...args: Parameters<typeof real.pullTasksForDay>
     ) => {
+      mocks.dayRequests += 1;
+      const change = mocks.duringLoad.shift();
+      if (!mocks.answerFirst) await change?.();
       const answer = await real.pullTasksForDay(...args);
-      await mocks.duringLoad?.();
+      if (mocks.answerFirst) await change?.();
       return answer;
     },
   };
@@ -63,6 +70,8 @@ useTodoLists();
 
 /** Wat de server op een schrijfrequest antwoordt; `null`: gewoon opslaan. */
 let refuse: PgError | null = null;
+/** Vanaf het hoeveelste dagrequest lezen mislukt. */
+let readsFailFrom = Infinity;
 let server: ReturnType<typeof fakeSupabase>;
 
 const TEMPORARY: PgError = { code: "PGRST001", message: "geen verbinding" };
@@ -103,9 +112,14 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T10:00:00") });
   localStorage.clear();
   refuse = null;
-  mocks.duringLoad = null;
+  readsFailFrom = Infinity;
+  mocks.duringLoad = [];
+  mocks.answerFirst = true;
   server = fakeSupabase({
-    errorFor: (request) => (request.op === "select" ? null : refuse),
+    errorFor: (request) => {
+      if (request.op !== "select") return refuse;
+      return mocks.dayRequests >= readsFailFrom ? TEMPORARY : null;
+    },
   });
   server.seed("todo_lists", {
     id: LIST,
@@ -122,6 +136,7 @@ beforeEach(async () => {
   await syncWithServer();
   await open(OLD);
   expect(names(OLD)).toEqual(["Dweilen", "Ramen"]);
+  mocks.dayRequests = 0;
 });
 
 afterEach(() => {
@@ -246,54 +261,198 @@ describe("een oudere dag met een wachtende wijziging, na opnieuw starten (LST-00
   });
 });
 
-describe("een wijziging terwijl de oudere dag laadt (LST-0098)", () => {
-  it("verstuurd tijdens het laden: het oudere antwoord gaat er niet overheen", async () => {
-    T.updateTask(A, { name: "Ramen lappen" });
-    T.deleteTask(B);
-    restart();
-    mocks.duringLoad = async () => {
+describe.each([
+  ["van ervoor", true],
+  ["van erna", false],
+])(
+  "een wijziging terwijl de oudere dag laadt, antwoord %s (LST-0107)",
+  (_, answerFirst) => {
+    beforeEach(() => {
+      mocks.answerFirst = answerFirst;
+    });
+
+    /** Verstuurt alles; de wachtrij is daarna leeg. */
+    async function send(): Promise<void> {
       await flushNow();
       expect(loadTaskQueue(USER)).toEqual([]);
-    };
+    }
 
-    await open(OLD);
+    it("wachtend en dan verstuurd", async () => {
+      T.updateTask(A, { name: "Ramen lappen" });
+      T.deleteTask(B);
+      restart();
+      mocks.duringLoad = [send];
+      await open(OLD);
+      expect(names(OLD)).toEqual(["Ramen lappen"]);
+    });
 
-    expect(names(OLD)).toEqual(["Ramen lappen"]);
-  });
-
-  it("verstuurd en daarna weer gewijzigd: de laatste lokale stand telt", async () => {
-    T.updateTask(A, { name: "Ramen lappen" });
-    mocks.duringLoad = async () => {
-      await flushNow();
-      T.updateTask(A, { name: "Ramen boven" });
+    it("verstuurd en daarna weer gewijzigd: de laatste lokale stand telt", async () => {
+      T.updateTask(A, { name: "Ramen lappen" });
+      mocks.duringLoad = [
+        async () => {
+          await send();
+          T.updateTask(A, { name: "Ramen boven" });
+        },
+      ];
+      await open(OLD);
+      expect(names(OLD)).toEqual(["Dweilen", "Ramen boven"]);
       expect(loadTaskQueue(USER)).toHaveLength(1);
-    };
+    });
 
-    await open(OLD);
+    it("weer gewijzigd en niet verstuurd: de nieuwste wint", async () => {
+      refuse = TEMPORARY;
+      T.updateTask(A, { name: "Ramen lappen" });
+      mocks.duringLoad = [() => T.updateTask(A, { name: "Ramen boven" })];
+      await open(OLD);
+      expect(names(OLD)).toEqual(["Dweilen", "Ramen boven"]);
+    });
 
-    expect(names(OLD)).toEqual(["Dweilen", "Ramen boven"]);
-  });
+    it("weer gewijzigd en alles verstuurd: de nieuwste wint", async () => {
+      T.updateTask(A, { name: "Ramen lappen" });
+      mocks.duringLoad = [
+        async () => {
+          T.updateTask(A, { name: "Ramen boven" });
+          await send();
+        },
+      ];
+      await open(OLD);
+      expect(names(OLD)).toEqual(["Dweilen", "Ramen boven"]);
+    });
 
-  it("nog niet verstuurd en weer gewijzigd: elke operatie telt één keer, de nieuwste wint", async () => {
-    refuse = TEMPORARY;
-    T.updateTask(A, { name: "Ramen lappen" });
-    mocks.duringLoad = () => T.updateTask(A, { name: "Ramen boven" });
+    it("verwijderd en alles verstuurd: de taak blijft weg", async () => {
+      T.updateTask(A, { name: "Ramen lappen" });
+      mocks.duringLoad = [
+        async () => {
+          T.deleteTask(A);
+          await send();
+        },
+      ];
+      await open(OLD);
+      expect(names(OLD)).toEqual(["Dweilen"]);
+    });
 
-    await open(OLD);
+    it("pas tijdens het laden gemaakt en verstuurd", async () => {
+      mocks.duringLoad = [
+        async () => {
+          T.updateTask(A, { name: "Ramen lappen" });
+          await send();
+        },
+      ];
+      await open(OLD);
+      expect(names(OLD)).toEqual(["Dweilen", "Ramen lappen"]);
+    });
 
-    expect(names(OLD)).toEqual(["Dweilen", "Ramen boven"]);
-    expect(loadTaskQueue(USER)).toHaveLength(2);
-  });
+    it("een weggehaalde operatie telt niet meer mee (LST-0070)", async () => {
+      refuse = TEMPORARY;
+      T.updateTask(A, { name: "Ramen lappen" });
+      mocks.duringLoad = [() => saveTaskQueue(USER, [])];
+      await open(OLD);
+      expect(names(OLD)).toEqual(["Dweilen", "Ramen"]);
+    });
 
-  it("van gebruiker gewisseld: niets van de vorige gebruiker", async () => {
-    refuse = TEMPORARY;
-    T.updateTask(A, { name: "Ramen lappen" });
-    restart();
-    mocks.duringLoad = () => bindSyncUser(OTHER);
+    it("van gebruiker gewisseld: geen tweede request, niets van de vorige", async () => {
+      refuse = TEMPORARY;
+      T.updateTask(A, { name: "Ramen lappen" });
+      restart();
+      mocks.duringLoad = [
+        () => {
+          T.addTask({
+            todoListId: LIST,
+            name: "Stofzuigen",
+            plannedDate: null,
+          });
+          bindSyncUser(OTHER);
+        },
+      ];
+      await open(OLD);
+      expect(mocks.dayRequests).toBe(1);
+      expect(T.olderDays.value).toEqual({});
+      expect(T.tasks.value).toEqual([]);
+    });
 
-    await open(OLD);
+    it("andere dag geopend: geen tweede request, het antwoord telt niet", async () => {
+      restart();
+      let shown = OLD;
+      mocks.duringLoad = [
+        async () => {
+          T.addTask({
+            todoListId: LIST,
+            name: "Stofzuigen",
+            plannedDate: null,
+          });
+          await send();
+          shown = NEXT;
+        },
+      ];
+      await T.loadTasksForDay(OLD, () => shown === OLD);
+      expect(mocks.dayRequests).toBe(1);
+      expect(T.olderDays.value).toEqual({});
+    });
 
-    expect(T.olderDays.value).toEqual({});
-    expect(T.tasks.value).toEqual([]);
-  });
+    it("tweede request mislukt: de gewone fout, en opnieuw openen werkt", async () => {
+      readsFailFrom = 2;
+      T.updateTask(A, { name: "Ramen lappen" });
+      mocks.duringLoad = [
+        async () => {
+          T.deleteTask(A);
+          await send();
+        },
+      ];
+      await expect(T.loadTasksForDay(OLD)).resolves.toEqual({
+        ok: false,
+        error: SYNC_GENERIC_ERROR,
+      });
+      expect(mocks.dayRequests).toBe(2);
+      expect(names(OLD)).toEqual(["Dweilen"]);
+
+      readsFailFrom = Infinity;
+      await open(OLD);
+      expect(names(OLD)).toEqual(["Dweilen"]);
+    });
+
+    it("bij elk request verandert er iets: na drie keer een fout, met de eigen wijzigingen", async () => {
+      T.updateTask(B, { name: "Dweilen 0" });
+      mocks.duringLoad = [
+        async () => {
+          T.deleteTask(A);
+          await send();
+        },
+        async () => {
+          T.updateTask(B, { name: "Dweilen 1" });
+          await send();
+        },
+        async () => {
+          T.updateTask(B, { name: "Dweilen 2" });
+          await send();
+        },
+      ];
+      await expect(T.loadTasksForDay(OLD)).resolves.toEqual({
+        ok: false,
+        error: SYNC_GENERIC_ERROR,
+      });
+      expect(mocks.dayRequests).toBe(3);
+      expect(names(OLD)).toEqual(["Dweilen 2"]);
+    });
+  },
+);
+
+describe("wachten is geen wijziging tijdens het laden (LST-0107)", () => {
+  it.each([
+    ["wachtend", TEMPORARY, false],
+    ["geparkeerd", PERMANENT, true],
+  ])(
+    "%s: één request, ook als versturen weer mislukt",
+    async (_, error, isStuck) => {
+      refuse = error;
+      T.updateTask(A, { name: "Ramen lappen" });
+      for (let i = 0; i < 3; i += 1) await syncWithServer();
+      expect(loadTaskQueue(USER).map(isParked)).toEqual([isStuck]);
+      mocks.duringLoad = [() => syncWithServer()];
+
+      await open(OLD);
+
+      expect(mocks.dayRequests).toBe(1);
+      expect(names(OLD)).toEqual(["Dweilen", "Ramen lappen"]);
+    },
+  );
 });

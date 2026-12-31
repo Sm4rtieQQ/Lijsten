@@ -19,6 +19,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Wijzig je een taak die je meer dan 90 dagen geleden afvinkte, dan staat hij na het heropenen van
   de app gewoon op zijn dag, ook als de wijziging nog niet verstuurd is. Eerder was de taak daar
   weg tot de wijziging verstuurd was.
+- Wijzig je zo'n oude taak terwijl zijn dag nog laadt, dan zie je de nieuwe stand, ook als de
+  wijziging meteen verstuurd wordt. Eerder kon de oude stand terugkomen tot je de dag opnieuw
+  opende (LST-0107).
 
 ## [1.6.0] — 2026-12-08
 

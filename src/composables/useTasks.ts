@@ -1,6 +1,6 @@
 import { ref, type Ref } from "vue";
 
-import { NETWORK_ERROR } from "../lib/errorMessages";
+import { NETWORK_ERROR, SYNC_GENERIC_ERROR } from "../lib/errorMessages";
 import { addDays, isLocalDate, localDateString } from "../lib/localDate";
 import { createOutboxEntry, pinnedKeys } from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
@@ -67,6 +67,8 @@ let boundUser: string | null = null;
 let bindToken = 0;
 /** Telt elke lokale mutatie (zie `useLists`): een pull gaat er nooit overheen. */
 let mutationCount = 0;
+/** Zo vaak vraagt `loadTasksForDay` een dag hooguit op (LST-0107). */
+const DAY_LOAD_TRIES = 3;
 
 export type TaskResult =
   | { ok: true; id: string }
@@ -476,41 +478,64 @@ function removeTasksOfList(todoListId: string): string[] {
 /**
  * Laadt de afgeronde taken van een dag buiten het venster (alleen online) in
  * `olderDays`. Een dag binnen het venster staat al op het apparaat.
+ *
+ * Is er tijdens het laden iets gewijzigd of verstuurd, dan is niet te zeggen of
+ * het antwoord van ervoor of erna is: het telt niet en de dag wordt opnieuw
+ * gevraagd, zolang `isShown` (LST-0107). Blijft er iets veranderen, dan blijft
+ * de dag zoals hij was, met een fout.
  */
 async function loadTasksForDay(
   date: string,
+  isShown: () => boolean = () => true,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const user = boundUser;
   if (!user || !isLocalDate(date))
     return { ok: false, error: TASK_DATE_INVALID };
   if (date >= windowStart()) return { ok: true };
-  if (
-    !supabase ||
-    (typeof navigator !== "undefined" && navigator.onLine === false)
-  ) {
-    return { ok: false, error: NETWORK_ERROR };
-  }
   const token = bindToken;
-  const queuedBefore = loadTaskQueue(user, browserStorage);
-  const result = await pullTasksForDay(user, supabase, date);
-  if (token !== bindToken) return { ok: true }; // gebruiker gewisseld
-  if (result.error) return { ok: false, error: result.error };
-  // Wat nog in de taakwachtrij staat is leidend (§7.4) en draagt de hele taak,
-  // dus ook na opnieuw starten staat de wachtende stand op zijn dag (LST-0098).
-  // Is een wijziging tijdens het laden verstuurd, dan kan het antwoord nog van
-  // ervoor zijn: die telt mee, vóór wat er nu nog wacht.
-  const queued = loadTaskQueue(user, browserStorage);
-  const stillQueued = new Set(queued.map((entry) => entry.opId));
-  const sent = queuedBefore.filter((entry) => !stillQueued.has(entry.opId));
+  for (let tries = 0; tries < DAY_LOAD_TRIES; tries += 1) {
+    if (
+      !supabase ||
+      (typeof navigator !== "undefined" && navigator.onLine === false)
+    ) {
+      return { ok: false, error: NETWORK_ERROR };
+    }
+    const waitingBefore = loadTaskQueue(user, browserStorage);
+    const mutationsBefore = mutationCount;
+    const result = await pullTasksForDay(user, supabase, date);
+    if (token !== bindToken) return { ok: true }; // gebruiker gewisseld
+    if (result.error) return { ok: false, error: result.error };
+    const queue = loadTaskQueue(user, browserStorage);
+    const waiting = new Set(queue.map((entry) => entry.opId));
+    if (
+      mutationsBefore === mutationCount &&
+      waitingBefore.every((entry) => waiting.has(entry.opId))
+    ) {
+      showOlderDay(date, result.data, queue);
+      return { ok: true };
+    }
+    if (!isShown()) return { ok: true };
+  }
+  return { ok: false, error: SYNC_GENERIC_ERROR };
+}
+
+/**
+ * Wat nog in de taakwachtrij staat is leidend (§7.4) en draagt de hele taak,
+ * dus ook na opnieuw starten staat de wachtende stand op zijn dag (LST-0098).
+ */
+function showOlderDay(
+  date: string,
+  answer: readonly Task[],
+  queue: readonly OutboxEntry[],
+): void {
   const onThisDay = (task: Task): boolean => task.completedOn === date;
   const inCache = new Set(tasks.value.map((t) => t.id));
   olderDays.value = {
     ...olderDays.value,
-    [date]: replayTasks(result.data, [...sent, ...queued], onThisDay).filter(
+    [date]: replayTasks(answer, queue, onThisDay).filter(
       (t) => onThisDay(t) && !inCache.has(t.id),
     ),
   };
-  return { ok: true };
 }
 
 const isInt4 = (value: number): boolean =>
