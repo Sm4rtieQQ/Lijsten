@@ -246,6 +246,10 @@ describe("kalenderteksten — maanden als woorden (LST-0084)", () => {
     expect(formatUnassignedLabel(0)).toBe("Niet ingepland, geen taken");
   });
 
+  it("formatUnassignedLabel: zonder aantal als dat onbekend is (LST-0077)", () => {
+    expect(formatUnassignedLabel(null)).toBe("Niet ingepland");
+  });
+
   it("een ongeldige datum toont zichzelf", () => {
     expect(formatCalendarRange("geen", "datum", TODAY)).toBe("geen – datum");
     expect(formatCalendarCell("geen datum")).toBe("geen datum");

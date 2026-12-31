@@ -13,6 +13,7 @@ import { useChangedTint } from "../composables/useChangedTint";
 import { useTaskCalendar } from "../composables/useTaskCalendar";
 import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
+import { TASKS_LOADING } from "../lib/openTasks";
 import { formatCalendarDay, formatUnassignedLabel } from "../lib/taskFormat";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
 import TaskRow from "./TaskRow.vue";
@@ -45,7 +46,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "open-day": [date: string] }>();
 
-const { toggleTask, deleteTask } = useTasks();
+const { tasksKnown, toggleTask, deleteTask } = useTasks();
 const { startClock } = useToday();
 const { changedDays, unassignedChanged, changedTaskIds } = useChangedTint(
   () => props.todoListId,
@@ -112,12 +113,23 @@ watch(selectedDay, () => {
   showAll.value = false;
 });
 
+/** Onbekend (`null`) tot de taken een keer zijn opgehaald (LST-0077). */
+const unassignedCount = computed(() =>
+  tasksKnown.value ? unassigned.value.length : null,
+);
 const heading = computed(() => {
-  if (selectedDay.value === null) {
-    return `NIET INGEPLAND (${unassigned.value.length})`;
-  }
-  const open = dayTasks.value.filter((t) => t.completedAt === null).length;
-  return `${formatCalendarDay(selectedDay.value, today.value).toUpperCase()} (${open})`;
+  const day = selectedDay.value;
+  const name =
+    day === null
+      ? "NIET INGEPLAND"
+      : formatCalendarDay(day, today.value).toUpperCase();
+  if (!tasksKnown.value) return name;
+  const open = rows.value.filter((t) => t.completedAt === null).length;
+  return `${name} (${open})`;
+});
+const moreText = computed(() => {
+  if (showAll.value) return "Toon minder";
+  return tasksKnown.value ? `Toon alle ${rows.value.length}` : "Toon alle";
 });
 
 /** De taak waarvan het detailvenster open is (LST-0042). */
@@ -217,8 +229,8 @@ defineExpose({ handleBack });
       variant="wide"
       class="mt-1.5"
       text="Niet ingepland"
-      :label="formatUnassignedLabel(unassigned.length)"
-      :open="unassigned.length"
+      :label="formatUnassignedLabel(unassignedCount)"
+      :open="unassignedCount"
       :selected="selectedDay === null"
       :changed="unassignedChanged"
       data-testid="calendar-unassigned"
@@ -257,6 +269,13 @@ defineExpose({ handleBack });
         />
       </ul>
       <p
+        v-else-if="!tasksKnown"
+        class="mx-1 my-3 text-center text-sm text-muted"
+        data-testid="calendar-fetching"
+      >
+        {{ TASKS_LOADING }}
+      </p>
+      <p
         v-else
         class="mx-1 my-3 text-sm text-empty"
         data-testid="calendar-empty"
@@ -274,7 +293,7 @@ defineExpose({ handleBack });
           data-testid="calendar-more"
           @click="showAll = !showAll"
         >
-          {{ showAll ? "Toon minder" : `Toon alle ${rows.length}` }}
+          {{ moreText }}
         </UiButton>
       </div>
       <div v-if="selectedDay !== null" class="mt-1">

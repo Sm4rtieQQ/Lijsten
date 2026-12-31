@@ -6,13 +6,18 @@ import type { Task } from "../types/app";
 const mocks = vi.hoisted(() => ({
   state: null as null | {
     tasks: import("vue").Ref<Task[]>;
+    tasksKnown: import("vue").Ref<boolean>;
     today: import("vue").Ref<string>;
   },
 }));
 
-// Alleen `tasks`: `olderDays` of een laadactie lezen zou hier stukgaan.
+// Alleen `tasks` en `tasksKnown`: `olderDays` of een laadactie lezen zou hier
+// stukgaan.
 vi.mock("./useTasks", () => ({
-  useTasks: () => ({ tasks: mocks.state!.tasks }),
+  useTasks: () => ({
+    tasks: mocks.state!.tasks,
+    tasksKnown: mocks.state!.tasksKnown,
+  }),
 }));
 vi.mock("./useToday", () => ({
   useToday: () => ({ today: mocks.state!.today, startClock: () => () => {} }),
@@ -64,7 +69,11 @@ function setup(tasks: Task[] = [], changedDays: string[] = []) {
 }
 
 beforeEach(() => {
-  mocks.state = { tasks: ref([]), today: ref(TODAY) };
+  mocks.state = {
+    tasks: ref([]),
+    tasksKnown: ref(true),
+    today: ref(TODAY),
+  };
 });
 afterEach(() => {
   scope?.stop();
@@ -81,6 +90,22 @@ describe("useTaskCalendar — dagen (LST-0086)", () => {
     expect(day(TODAY)).toMatchObject({ text: "30", today: true, past: false });
     expect(day("2026-12-29")).toMatchObject({ today: false, past: true });
     expect(day("2027-01-01")).toMatchObject({ text: "1 jan", past: false });
+  });
+
+  it("nog nooit opgehaald: geen aantal of vinkje, en een label zonder 'geen taken' (LST-0077)", () => {
+    mocks.state!.tasksKnown.value = false;
+    const { calendar, day } = setup([
+      task({ plannedDate: TODAY }),
+      done("2026-12-29"),
+    ]);
+    expect(calendar.days.value.every((d) => !d.open && !d.done)).toBe(true);
+    expect(day(TODAY)?.label).toBe("woensdag 30 december");
+    expect(calendar.dayTasks.value).toHaveLength(1);
+
+    mocks.state!.tasksKnown.value = true;
+    expect(day(TODAY)).toMatchObject({ open: 1, done: 0 });
+    expect(day("2026-12-29")).toMatchObject({ open: 0, done: 1 });
+    expect(day(TODAY)?.label).toBe("woensdag 30 december, 1 open taak");
   });
 
   it("geeft door welke dagen net gewijzigd zijn (LST-0087)", () => {

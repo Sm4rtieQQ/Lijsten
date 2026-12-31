@@ -42,6 +42,8 @@ import {
   loadTasks,
   saveTaskQueue,
   saveTasks,
+  tasksKey,
+  tasksPartialKey,
 } from "../lib/storage";
 import {
   TASK_DESCRIPTION_TOO_LONG,
@@ -649,6 +651,205 @@ describe("useTasks — pull (LST-0039, §7.4)", () => {
     await taskPull()();
 
     expect(T.tasks.value.map((t) => t.id)).toEqual(["S"]);
+  });
+});
+
+describe("useTasks — zijn de taken ooit opgehaald? (LST-0077)", () => {
+  type Result = { data: Task[]; error: string | null; missingTable: boolean };
+  const answer = (patch: Partial<Result> = {}): Result => ({
+    data: [],
+    error: null,
+    missingTable: false,
+    ...patch,
+  });
+  const pullWith = (patch: Partial<Result> = {}) => {
+    mocks.pullTasksFromServer.mockResolvedValue(answer(patch));
+    return taskPull()();
+  };
+  /** Een pull waarvan de spec zelf bepaalt wanneer het antwoord komt. */
+  const pendingPull = () => {
+    let respond!: (r: Result) => void;
+    mocks.pullTasksFromServer.mockReturnValueOnce(
+      new Promise<Result>((resolve) => (respond = resolve)),
+    );
+    const pull = taskPull()();
+    return async (patch: Partial<Result> = {}) => {
+      respond(answer(patch));
+      await pull;
+    };
+  };
+  const restart = (): void => {
+    bind(null);
+    bind(USER);
+  };
+  /** Een volle opslag voor precies deze key. */
+  const failWritesTo = (failing: string) => {
+    const setItem = Storage.prototype.setItem;
+    return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      if (key === failing) throw new DOMException("vol", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+  };
+  const names = () => T.tasks.value.map((t) => t.name);
+
+  beforeEach(() => {
+    mocks.supabase = {};
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("nog nooit opgehaald: onbekend; zonder gebruiker ook", () => {
+    expect(T.tasksKnown.value).toBe(false);
+    bind(null);
+    expect(T.tasksKnown.value).toBe(false);
+  });
+
+  it("opgehaald en leeg: bekend, ook na een herstart zonder verbinding", async () => {
+    await pullWith();
+    expect(T.tasks.value).toEqual([]);
+    expect(T.tasksKnown.value).toBe(true);
+
+    restart();
+    expect(T.tasksKnown.value).toBe(true);
+  });
+
+  it.each([
+    ["met taken", [stored("L")]],
+    ["zonder taken", []],
+  ])("een cache van vóór deze versie telt als bekend: %s", (_, cache) => {
+    saveTasks(USER, cache);
+    restart();
+    expect(T.tasksKnown.value).toBe(true);
+    expect(T.tasks.value).toEqual(cache);
+  });
+
+  it("de eerste keer ophalen mislukt (ook offline): blijft onbekend, tot het lukt", async () => {
+    await pullWith({ error: NETWORK_ERROR });
+    expect(T.tasksKnown.value).toBe(false);
+    restart();
+    expect(T.tasksKnown.value).toBe(false);
+
+    await pullWith();
+    expect(T.tasksKnown.value).toBe(true);
+  });
+
+  it("al bekend: een mislukte pull verandert dat niet", async () => {
+    await pullWith();
+    await pullWith({ error: NETWORK_ERROR });
+    expect(T.tasksKnown.value).toBe(true);
+  });
+
+  it("zonder tasks-tabel zijn er geen taken: bekend", async () => {
+    await pullWith({ missingTable: true });
+    expect(T.tasksKnown.value).toBe(true);
+  });
+
+  it("een andere gebruiker op hetzelfde apparaat begint onbekend; de eerste blijft bekend", async () => {
+    await pullWith();
+    bind("user-b");
+    expect(T.tasksKnown.value).toBe(false);
+    bind(USER);
+    expect(T.tasksKnown.value).toBe(true);
+  });
+
+  it("gewisseld tijdens de eerste pull: het antwoord van de vorige maakt de nieuwe niet bekend", async () => {
+    const respond = pendingPull();
+    bind("user-b");
+    await respond({ data: [stored("van A")] });
+
+    expect(T.tasksKnown.value).toBe(false);
+    expect(T.tasks.value).toEqual([]);
+    expect(loadTasks("user-b")).toBeNull();
+  });
+
+  it("eigen taken van vóór de eerste pull staan er, maar tellen niet als opgehaald, ook niet na een herstart", async () => {
+    T.addTask({ todoListId: "L1", name: "van hier" });
+    expect(T.tasksKnown.value).toBe(false);
+
+    restart();
+    expect(names()).toEqual(["van hier"]);
+    expect(T.tasksKnown.value).toBe(false);
+
+    await pullWith(); // de wachtrij is nog niet leeg: er wordt niet gepulld
+    expect(T.tasksKnown.value).toBe(false);
+
+    const own = T.tasks.value[0]!;
+    saveTaskQueue(USER, []); // verstuurd
+    await pullWith({ data: [own, stored("S")] });
+    expect(T.tasksKnown.value).toBe(true);
+    restart();
+    expect(names().sort()).toEqual(["S", "van hier"]);
+    expect(T.tasksKnown.value).toBe(true);
+  });
+
+  it("een weggegooid antwoord (hier iets gewijzigd) telt niet; de volgende pull wel", async () => {
+    const respond = pendingPull();
+    T.addTask({ todoListId: "L1", name: "tijdens de pull" });
+    saveTaskQueue(USER, []);
+    await respond();
+    expect(T.tasksKnown.value).toBe(false);
+    restart();
+    expect(T.tasksKnown.value).toBe(false);
+
+    await pullWith({ data: T.tasks.value });
+    expect(T.tasksKnown.value).toBe(true);
+  });
+
+  it("'onvolledig' staat er vóór de cache, en gaat pas weg na de opgehaalde cache", async () => {
+    const order: string[] = [];
+    const { setItem, removeItem } = Storage.prototype;
+    const mine = [tasksKey(USER), tasksPartialKey(USER)];
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      if (mine.includes(key)) order.push(`set ${key}`);
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+      this: Storage,
+      key,
+    ) {
+      if (mine.includes(key)) order.push(`remove ${key}`);
+      removeItem.call(this, key);
+    });
+
+    T.addTask({ todoListId: "L1", name: "van hier" });
+    saveTaskQueue(USER, []);
+    await pullWith();
+
+    expect(order).toEqual([
+      `set ${tasksPartialKey(USER)}`,
+      `set ${tasksKey(USER)}`,
+      `set ${tasksKey(USER)}`,
+      `remove ${tasksPartialKey(USER)}`,
+    ]);
+  });
+
+  it("volle opslag bij 'onvolledig': dan ook geen cache die als opgehaald telt", () => {
+    failWritesTo(tasksPartialKey(USER));
+    expect(() => T.addTask({ todoListId: "L1", name: "x" })).toThrow();
+    vi.restoreAllMocks();
+
+    expect(loadTasks(USER)).toBeNull();
+    restart();
+    expect(T.tasksKnown.value).toBe(false);
+  });
+
+  it("volle opslag bij de opgehaalde cache: de oude, onvolledige cache telt na een herstart niet als opgehaald", async () => {
+    T.addTask({ todoListId: "L1", name: "van hier" });
+    saveTaskQueue(USER, []);
+    failWritesTo(tasksKey(USER));
+    await expect(pullWith({ data: [stored("S")] })).rejects.toThrow();
+    vi.restoreAllMocks();
+
+    restart();
+    expect(names()).toEqual(["van hier"]);
+    expect(T.tasksKnown.value).toBe(false);
   });
 });
 

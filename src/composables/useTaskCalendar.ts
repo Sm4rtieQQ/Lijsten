@@ -17,6 +17,7 @@ import {
 } from "../lib/calendar";
 import {
   formatCalendarCell,
+  formatCalendarDay,
   formatCalendarDayLabel,
   formatCalendarRange,
 } from "../lib/taskFormat";
@@ -57,7 +58,9 @@ interface TaskCalendar {
  * aan in `setup`; de klok (`startClock`) start de component zelf (§5, §8.17).
  *
  * Leest alleen `tasks`, dezelfde cache als "Per dag", en haalt niets op: de
- * oudste pagina valt binnen het 90-dagenvenster, dus alles werkt offline.
+ * oudste pagina valt binnen het 90-dagenvenster, dus alles werkt offline. Tot
+ * de taken een keer zijn opgehaald (`tasksKnown`, LST-0077) blijven de dagen
+ * zonder aantal of vinkje: wat er staat is dan niet alles.
  *
  * `changedDays`: de dagen die een synchronisatie net wijzigde
  * (`useChangedTint`).
@@ -66,7 +69,7 @@ export function useTaskCalendar(
   todoListId: MaybeRefOrGetter<string>,
   changedDays: MaybeRefOrGetter<readonly string[]>,
 ): TaskCalendar {
-  const { tasks } = useTasks();
+  const { tasks, tasksKnown } = useTasks();
   const { today } = useToday();
 
   /** 0 = vanaf deze week, negatief = terug (`calendarDays`). */
@@ -93,11 +96,17 @@ export function useTaskCalendar(
   const dates = computed(() => calendarDays(today.value, page.value));
   const days = computed(() =>
     dates.value.map((date): WeekGridDay => {
-      const { open, done } = marks.value.get(date) ?? { open: 0, done: 0 };
+      const known = tasksKnown.value;
+      const { open, done } = (known && marks.value.get(date)) || {
+        open: 0,
+        done: 0,
+      };
       return {
         date,
         text: formatCalendarCell(date),
-        label: formatCalendarDayLabel(date, today.value, open, done),
+        label: known
+          ? formatCalendarDayLabel(date, today.value, open, done)
+          : formatCalendarDay(date, today.value),
         open,
         done,
         today: date === today.value,

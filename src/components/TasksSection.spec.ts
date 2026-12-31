@@ -6,6 +6,7 @@ import type { Task } from "../types/app";
 
 const mocks = vi.hoisted(() => ({
   tasks: null as unknown as Ref<Task[]>,
+  tasksKnown: null as unknown as Ref<boolean>,
   olderDays: null as unknown as Ref<Record<string, Task[]>>,
   today: null as unknown as Ref<string>,
   addTask: vi.fn(),
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../composables/useTasks", () => ({
   useTasks: () => ({
     tasks: mocks.tasks,
+    tasksKnown: mocks.tasksKnown,
     olderDays: mocks.olderDays,
     addTask: mocks.addTask,
     toggleTask: mocks.toggleTask,
@@ -86,6 +88,7 @@ let restoreDialog: () => void;
 beforeEach(() => {
   restoreDialog = stubDialog();
   mocks.tasks = ref([]);
+  mocks.tasksKnown = ref(true);
   mocks.olderDays = ref({});
   mocks.today = ref(TODAY);
   mocks.addTask.mockReset().mockReturnValue({ ok: true, id: "new" });
@@ -197,6 +200,29 @@ describe("TasksSection — dag en Niet ingepland", () => {
     expect(w.get("[data-testid=unassigned-heading]").text()).toBe(
       "NIET INGEPLAND (0)",
     );
+  });
+
+  it("nog nooit opgehaald: ophalen in plaats van leeg, en geen aantal (LST-0077)", async () => {
+    mocks.tasksKnown.value = false;
+    const w = mountSection();
+    const text = (id: string) => w.get(`[data-testid=${id}]`).text();
+    const has = (id: string) => w.find(`[data-testid=${id}]`).exists();
+    expect(text("day-fetching")).toBe("Taken ophalen…");
+    expect(text("unassigned-fetching")).toBe("Taken ophalen…");
+    expect(has("day-empty") || has("unassigned-empty")).toBe(false);
+    expect(text("unassigned-heading")).toBe("NIET INGEPLAND");
+
+    // Hier toegevoegd: de taak staat er, nog steeds zonder aantal.
+    mocks.tasks.value = [task({ id: "los" })];
+    await nextTick();
+    expect(unassignedIds(w)).toEqual(["los"]);
+    expect(has("unassigned-fetching")).toBe(false);
+    expect(text("unassigned-heading")).toBe("NIET INGEPLAND");
+
+    mocks.tasksKnown.value = true;
+    await nextTick();
+    expect(text("day-empty")).toBe("Niets gepland.");
+    expect(text("unassigned-heading")).toBe("NIET INGEPLAND (1)");
   });
 
   it("afvinken via het vinkje en via de naam; de naam opent niets (LST-0079)", async () => {

@@ -34,6 +34,7 @@ import {
   loadSyncMeta,
   loadTasks,
   saveTasks,
+  saveTasksPartial,
   loadTaskQueue,
   saveTaskQueue,
   loadTaskSyncMeta,
@@ -1237,6 +1238,7 @@ function task(id: string, name: string): Task {
 async function testTaskIsolation(): Promise<void> {
   const mem = memoryStorage();
   saveTasks("userA", [task("TA", "A-taak")], mem);
+  saveTasksPartial("userA", true, mem);
   saveTasks("userB", [task("TB", "B-taak")], mem);
   saveTaskQueue(
     "userA",
@@ -1330,7 +1332,8 @@ async function testTaskIsolation(): Promise<void> {
     loadTasks("userA", mem) === null &&
       loadTaskQueue("userA", mem).length === 0 &&
       loadTaskSyncMeta("userA", mem).lastSyncedAt === null &&
-      mem.getItem("lijstjes:task-sync:userA") === null,
+      mem.getItem("lijstjes:task-sync:userA") === null &&
+      mem.getItem("lijstjes:tasks-partial:userA") === null,
     "clearUserData wist A's taken-cache, taakwachtrij en taak-sync-meta",
   );
   assert(

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../composables/useTasks", () => ({
   useTasks: () => ({
     tasks: mocks.tasks,
+    tasksKnown: ref(true),
     olderDays: mocks.olderDays,
     addTask: vi.fn(),
     toggleTask: mocks.toggleTask,

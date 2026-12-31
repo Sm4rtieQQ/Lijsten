@@ -8,17 +8,20 @@ import {
   loadTaskQueue,
   loadTaskSyncMeta,
   loadTasks,
+  loadTasksPartial,
   loadTodoLists,
   queueKey,
   saveQueue,
   saveTaskQueue,
   saveTaskSyncMeta,
   saveTasks,
+  saveTasksPartial,
   saveTodoLists,
   syncMetaKey,
   taskQueueKey,
   taskSyncMetaKey,
   tasksKey,
+  tasksPartialKey,
   todoListsKey,
   type StorageBackend,
 } from "./storage";
@@ -56,6 +59,7 @@ const todoList: TodoList = {
 describe("storage — taken per gebruiker, in eigen keys (LST-0039, §7.1)", () => {
   it("de keys zijn per userId en los van de lijstenkeys", () => {
     expect(tasksKey("u")).toBe("lijstjes:tasks:u");
+    expect(tasksPartialKey("u")).toBe("lijstjes:tasks-partial:u");
     expect(taskQueueKey("u")).toBe("lijstjes:task-queue:u");
     expect(taskSyncMetaKey("u")).toBe("lijstjes:task-sync:u");
     expect(new Set([taskQueueKey("u"), queueKey("u")]).size).toBe(2);
@@ -106,6 +110,16 @@ describe("storage — taken per gebruiker, in eigen keys (LST-0039, §7.1)", () 
     expect(loadTasks("A", mem)).toBeNull();
   });
 
+  it("of de cache onvolledig is staat per gebruiker, en gaat weer weg (LST-0077)", () => {
+    const mem = memoryStorage();
+    expect(loadTasksPartial("A", mem)).toBe(false);
+    saveTasksPartial("A", true, mem);
+    expect(loadTasksPartial("A", mem)).toBe(true);
+    expect(loadTasksPartial("B", mem)).toBe(false);
+    saveTasksPartial("A", false, mem);
+    expect(mem.keys()).toEqual([]);
+  });
+
   it("de task-sync-meta staat los van de lijsten-sync-meta", () => {
     const mem = memoryStorage();
     saveTaskSyncMeta("A", { lastSyncedAt: "t", lastError: "x" }, mem);
@@ -120,6 +134,7 @@ describe("storage — taken per gebruiker, in eigen keys (LST-0039, §7.1)", () 
     const mem = memoryStorage();
     for (const user of ["A", "B"]) {
       saveTasks(user, [task], mem);
+      saveTasksPartial(user, true, mem);
       saveTodoLists(user, [todoList], mem);
       saveTaskQueue(
         user,
@@ -135,6 +150,7 @@ describe("storage — taken per gebruiker, in eigen keys (LST-0039, §7.1)", () 
     expect(mem.keys()).toEqual([
       "lijstjes:task-queue:B",
       "lijstjes:task-sync:B",
+      "lijstjes:tasks-partial:B",
       "lijstjes:tasks:B",
       "lijstjes:todo-lists:B",
     ]);

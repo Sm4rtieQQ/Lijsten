@@ -175,7 +175,7 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
   });
 
   it("het aantal open taken boven de pill: de drie teksten, live (LST-0074)", async () => {
-    const { tasks } = useTasks();
+    const { tasks, tasksKnown } = useTasks();
     const task = (id: string, todoListId = "A") => ({
       id,
       todoListId,
@@ -191,6 +191,13 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     try {
       wrapper = mount(TodoListDetailView);
       const count = () => wrapper!.get('[data-testid="open-count"]').text();
+      expect(count()).toBe("Taken ophalen…"); // nog nooit opgehaald (LST-0077)
+      tasks.value = [task("t1")]; // hier toegevoegd: nog geen aantal
+      await nextTick();
+      expect(count()).toBe("Taken ophalen…");
+      tasks.value = [];
+      tasksKnown.value = true;
+      await nextTick();
       expect(count()).toBe("Geen open taken");
 
       tasks.value = [task("t1"), task("t2", "B")]; // toevoegen of sync
@@ -218,13 +225,14 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
       expect(count()).toBe("1 open taak");
     } finally {
       tasks.value = [];
+      tasksKnown.value = false;
     }
   });
 });
 
 describe("TodoListDetailView — Overzicht | Per dag (LST-0088)", () => {
   const TODAY = "2026-12-30"; // woensdag
-  const { tasks } = useTasks();
+  const { tasks, tasksKnown } = useTasks();
   let wrapper: VueWrapper;
   let restoreDialog: () => void;
 
@@ -270,6 +278,7 @@ describe("TodoListDetailView — Overzicht | Per dag (LST-0088)", () => {
     TODO.todoLists.value = [todoList("A", "Werk"), todoList("B", "Thuis")];
     TODO.todoListsKnown.value = true;
     tasks.value = [task("nu", TODAY), task("los", null)];
+    tasksKnown.value = true;
     L.setActiveTodoList("A");
     wrapper = mount(TodoListDetailView, { attachTo: document.body });
   });
@@ -278,6 +287,7 @@ describe("TodoListDetailView — Overzicht | Per dag (LST-0088)", () => {
     L.setActiveSection("lists");
     L.setActiveTodoTab("day");
     tasks.value = [];
+    tasksKnown.value = false;
     TODO.todoLists.value = [];
     TODO.todoListsKnown.value = false;
     restoreDialog();

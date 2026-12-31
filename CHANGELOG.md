@@ -15,6 +15,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   kalender van vijf weken met per dag hoeveel taken er open staan. Tik op een dag voor de
   taken van die dag, en op `Open deze dag` om hem in `Per dag` te openen. De app onthoudt welke
   weergave je het laatst gebruikte.
+- Zolang je taken nog niet zijn opgehaald, staat er `Taken ophalen…` in plaats van
+  `Geen open taken`, `Niets gepland.` of `Alles is ingepland.`, en laat de app geen aantallen
+  zien.
 
 ## [1.6.0] — 2026-12-08
 

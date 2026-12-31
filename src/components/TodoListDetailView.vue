@@ -34,10 +34,12 @@ const todoList = computed(() =>
   todoLists.value.find((list) => list.id === activeTodoListId.value),
 );
 
-const { tasks } = useTasks();
+const { tasks, tasksKnown } = useTasks();
 const openText = computed(() =>
   openTasksText(
-    countOpenTasks(tasks.value).get(activeTodoListId.value ?? "") ?? 0,
+    tasksKnown.value
+      ? (countOpenTasks(tasks.value).get(activeTodoListId.value ?? "") ?? 0)
+      : null,
   ),
 );
 

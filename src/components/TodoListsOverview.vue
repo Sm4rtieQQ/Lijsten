@@ -30,12 +30,15 @@ const {
   deleteTodoList,
   reorderTodoLists,
 } = useTodoLists();
-const { tasks } = useTasks();
+const { tasks, tasksKnown } = useTasks();
 const { setActiveTodoList } = useLists();
 
 /** Open taken per takenlijst; alle open taken staan op het apparaat (besluit 7). */
 const openCounts = computed(() => countOpenTasks(tasks.value));
 const openTasksOf = (id: string): number => openCounts.value.get(id) ?? 0;
+/** Op de kaart: onbekend tot de taken een keer zijn opgehaald (LST-0077). */
+const cardOpenTasks = (id: string): number | null =>
+  tasksKnown.value ? openTasksOf(id) : null;
 
 // --- Nieuwe takenlijst (dialoog, zoals Nieuw lijstje) ---
 const newOpen = ref(false);
@@ -100,7 +103,7 @@ const draggedList = computed(() =>
         v-for="list in todoLists"
         :key="list.id"
         :todo-list="list"
-        :open-tasks="openTasksOf(list.id)"
+        :open-tasks="cardOpenTasks(list.id)"
         :dragging="list.id === draggingId"
         :drop-side="list.id === overId ? side : null"
         @open="setActiveTodoList(list.id)"
@@ -123,7 +126,7 @@ const draggedList = computed(() =>
       >
         <TodoListCard
           :todo-list="draggedList"
-          :open-tasks="openTasksOf(draggedList.id)"
+          :open-tasks="cardOpenTasks(draggedList.id)"
           ghost
         />
       </div>

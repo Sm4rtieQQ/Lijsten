@@ -8,8 +8,10 @@ import {
   browserStorage,
   loadTaskQueue,
   loadTasks,
+  loadTasksPartial,
   saveTaskQueue,
   saveTasks,
+  saveTasksPartial,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 import {
@@ -58,6 +60,12 @@ import {
  *   `removeTasksOfList` aanroept.
  */
 const tasks: Ref<Task[]> = ref([]);
+/**
+ * Zijn de taken van deze gebruiker ooit opgehaald (LST-0077)? Zo niet, dan zijn
+ * `tasks` alleen de taken die hier zijn toegevoegd, en weet de app niet of er
+ * op de server meer staan: geen tekst mag dan zeggen dat er niets is.
+ */
+const tasksKnown: Ref<boolean> = ref(false);
 /** Afgeronde taken van dagen buiten het venster, per `completedOn`. */
 const olderDays: Ref<Record<string, Task[]>> = ref({});
 /**
@@ -104,7 +112,12 @@ function bind(userId: string | null): void {
   bindToken += 1;
   olderDays.value = {};
   lastPull.value = null;
-  tasks.value = userId ? (loadTasks(userId, browserStorage) ?? []) : [];
+  const cached = userId ? loadTasks(userId, browserStorage) : null;
+  tasks.value = cached ?? [];
+  tasksKnown.value =
+    userId !== null &&
+    cached !== null &&
+    !loadTasksPartial(userId, browserStorage);
 }
 onSyncUserChange(bind);
 // Laadt deze module pas na het binden (lazy import), dan meteen meedoen.
@@ -132,8 +145,20 @@ function enqueue(
   markDirty();
 }
 
+/**
+ * De enige plek die de taken-cache schrijft. Zijn de taken nog nooit opgehaald,
+ * dan staat dat er al bij vóór de cache er staat, en gaat het pas weg als de
+ * opgehaalde taken zijn opgeslagen. Mislukt een schrijfactie, dan telt een
+ * onvolledige cache dus nooit als opgehaald (LST-0077).
+ */
+function saveCache(user: string): void {
+  if (!tasksKnown.value) saveTasksPartial(user, true, browserStorage);
+  saveTasks(user, tasks.value, browserStorage);
+  if (tasksKnown.value) saveTasksPartial(user, false, browserStorage);
+}
+
 function persist(): void {
-  if (boundUser) saveTasks(boundUser, tasks.value, browserStorage);
+  if (boundUser) saveCache(boundUser);
 }
 
 /** Eerste dag van het venster: afgeronde taken van vóór deze dag staan niet op het apparaat. */
@@ -542,7 +567,10 @@ async function pullFromServer(): Promise<string | null> {
 
   const result = await pullTasksFromServer(user, supabase, localDateString());
   if (token !== bindToken) return null; // gebruiker gewisseld
-  if (result.missingTable) return null;
+  if (result.missingTable) {
+    tasksKnown.value = true; // zonder tabel zijn er nog geen taken
+    return null;
+  }
   if (result.error) return result.error;
   const pinnedAfter = pinnedKeys(loadTaskQueue(user, browserStorage));
   if (mutationCount !== mutationsBefore || pinnedAfter === null) {
@@ -557,7 +585,8 @@ async function pullFromServer(): Promise<string | null> {
   );
   lastPull.value = { before: tasks.value, after: merged };
   tasks.value = merged;
-  saveTasks(user, merged, browserStorage);
+  tasksKnown.value = true;
+  saveCache(user);
   return null;
 }
 registerPuller(pullFromServer, "tasks");
@@ -565,6 +594,7 @@ registerPuller(pullFromServer, "tasks");
 export function useTasks() {
   return {
     tasks,
+    tasksKnown,
     olderDays,
     lastPull,
     addTask,

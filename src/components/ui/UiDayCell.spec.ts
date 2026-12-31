@@ -46,6 +46,18 @@ describe("UiDayCell (LST-0085)", () => {
     expect(wrapper.findComponent(IconCheck).exists()).toBe(false);
   });
 
+  it("breed zonder aantal als dat onbekend is (LST-0077)", () => {
+    const wrapper = mount(UiDayCell, {
+      props: {
+        ...required,
+        variant: "wide",
+        text: "Niet ingepland",
+        open: null,
+      },
+    });
+    expect(wrapper.text()).toBe("Niet ingepland");
+  });
+
   it("zet de toestand in attributen, en laat ze weg als hij niet geldt", async () => {
     const wrapper = mount(UiDayCell, { props: required });
     expect(wrapper.attributes("aria-pressed")).toBe("false");

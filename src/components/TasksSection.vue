@@ -14,6 +14,7 @@ import { dropSide, type DropSide } from "../composables/useDragReorder";
 import { useTaskDay } from "../composables/useTaskDay";
 import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
+import { TASKS_LOADING } from "../lib/openTasks";
 import { planTaskDrop, type TaskDropZone } from "../lib/taskDrop";
 import { formatDayHeader, formatDayLabel } from "../lib/taskFormat";
 import type { Task } from "../types/app";
@@ -62,6 +63,7 @@ const {
   reorderTasks,
   moveTask,
   moveTaskToDate,
+  tasksKnown,
 } = useTasks();
 const { startClock } = useToday();
 const {
@@ -327,6 +329,12 @@ const zoneClasses =
   "rounded-md outline-offset-4 data-drop-active:outline-2 data-drop-active:outline-accent data-drop-active:outline-dashed";
 
 const dayLoading = computed(() => olderState.value === "loading");
+/** Zonder aantal tot de taken een keer zijn opgehaald (LST-0077). */
+const unassignedHeading = computed(() =>
+  tasksKnown.value
+    ? `NIET INGEPLAND (${unassigned.value.length})`
+    : "NIET INGEPLAND",
+);
 const showDayEmpty = computed(
   () =>
     dayTasks.value.length === 0 &&
@@ -454,7 +462,7 @@ const zones = computed(() => [
         class="mb-3"
         data-testid="unassigned-heading"
       >
-        NIET INGEPLAND ({{ unassigned.length }})
+        {{ unassignedHeading }}
       </UiEyebrow>
       <ul
         class="m-0 list-none p-0"
@@ -496,6 +504,13 @@ const zones = computed(() => [
           {{ olderMessage }}
         </p>
         <p
+          v-else-if="showDayEmpty && !tasksKnown"
+          class="mx-1 my-3 text-center text-sm text-muted"
+          data-testid="day-fetching"
+        >
+          {{ TASKS_LOADING }}
+        </p>
+        <p
           v-else-if="showDayEmpty"
           class="mx-1 my-3 text-sm text-empty"
           data-testid="day-empty"
@@ -503,6 +518,13 @@ const zones = computed(() => [
           Niets gepland.
         </p>
       </template>
+      <p
+        v-else-if="unassigned.length === 0 && !tasksKnown"
+        class="mx-1 my-3 text-center text-sm text-muted"
+        data-testid="unassigned-fetching"
+      >
+        {{ TASKS_LOADING }}
+      </p>
       <p
         v-else-if="unassigned.length === 0"
         class="mx-1 my-3 text-sm text-empty"
