@@ -1533,7 +1533,8 @@ describe("useSync — de spinner draait alleen zolang er iets loopt (LST-0121)",
     expect(status.value).toBe("synced");
   });
 
-  it("een onverwachte fout in een volledige sync eindigt rood, tot de retry (LST-0123)", async () => {
+  /** Een volledige sync die stukloopt: de takenwachtrij kan niet opgeslagen worden. */
+  const crashFullSync = async () => {
     addItem();
     addTask();
     const setItem = Storage.prototype.setItem;
@@ -1546,10 +1547,22 @@ describe("useSync — de spinner draait alleen zolang er iets loopt (LST-0121)",
     watchPill();
     await syncWithServer();
     full.mockRestore();
+  };
+
+  it("een onverwachte fout in een volledige sync eindigt rood, tot de retry (LST-0123)", async () => {
+    await crashFullSync();
     addItem(); // ook een wijziging vóór de retry maakt hem niet amber
     expect(seen).toEqual(["syncing", "error"]);
     await wait(MAX_FLUSH_WAIT_MS);
     expect(seen).toEqual(["syncing", "error", "syncing", "synced"]);
+  });
+
+  it("die fout blijft bij zijn eigen account (LST-0123)", async () => {
+    await crashFullSync();
+    expect(status.value).toBe("error");
+    bindSyncUser(null);
+    bindSyncUser("00000000-0000-4000-8000-0000000000e2");
+    expect(status.value).toBe("synced");
   });
 
   describe("een ander account tijdens het versturen", () => {
