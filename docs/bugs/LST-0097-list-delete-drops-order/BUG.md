@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0097 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -69,7 +69,7 @@ silently) and how task lists work. The delete does not wait for the order.
 ## Verification
 
 **Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** b7271dd
+**Reviewed against commit:** 4d3aee8
 **Score:** 9 / 10
 **Verdict:** PASS
 
@@ -79,25 +79,26 @@ silently) and how task lists work. The delete does not wait for the order.
 
 ```
  Test Files  1 passed (1)
-      Tests  13 passed (13)
+      Tests  14 passed (14)
 ```
 
-Control: in a scratch copy with `src/lib/outbox.ts` from the diff base, the same spec gives `8 failed | 5 passed (13)`, all 8 failures being list deletes, as described above.
+Controls, both in a scratch copy:
 
-Full suite on HEAD (`npx vitest run`): 97 files, 1210 tests passed. No rerun of `restart.spec.ts` was needed.
+- `src/lib/outbox.ts` and `src/lib/sync.ts` from the diff base: `9 failed | 5 passed (14)`, as described above.
+- Only `src/lib/sync.ts` from the diff base: `3 failed | 11 passed (14)` (in flight and fails, in flight and refused, parked order in flight). The specs cover the change in `sync.ts`.
+
+Full suite on HEAD (`npx vitest run`): 97 files, 1211 tests passed. `vue-tsc -p tsconfig.app.json --noEmit` is clean.
 
 ### Regression scan
 
-| File                                     | Change | Note                                                                                                                                                                                                                     |
-| ---------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| src/lib/outbox.ts                        | OK     | Only `list.reorder` is rewritten; every other entry that touches the list is still dropped. Input is not mutated; `opId`, attempts and parked state are kept. `reorder_lists` and the per-row fallback skip missing ids. |
-| src/lib/outbox.spec.ts                   | OK     | Tests added only.                                                                                                                                                                                                        |
-| src/composables/restart.spec.ts          | OK     | Removes a skip, so the random test now covers more.                                                                                                                                                                      |
-| src/composables/deleteKeepsOrder.spec.ts | OK     | New regression spec; exercises the cited path.                                                                                                                                                                           |
-| src/lib/testing/fakeSupabase.ts          | OK     | Test helper now honours `order by`; the full suite stays green.                                                                                                                                                          |
-| AGENTS.md, CHANGELOG.md                  | OK     | Match the behaviour in the code.                                                                                                                                                                                         |
-
-The leftover in Notes / Follow-ups (a failed in-flight send writes the deleted id back) matches `takeOutSent` in `src/lib/sync.ts` and was accepted there as harmless.
+| File                                     | Change | Note                                                                                                                                                                                                                                         |
+| ---------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| src/lib/outbox.ts                        | OK     | Only `list.reorder` is rewritten; every other entry that touches the list is still dropped. `opId`, attempts and parked state are kept.                                                                                                      |
+| src/lib/sync.ts (`flushOutbox`)          | OK     | `updated` holds only attempts, rejections, error, code and parked time, merged onto the stored entry. An entry removed during the run stays removed. `block(entry)` yields the same keys as before, because a failure changes no type or id. |
+| src/composables/deleteKeepsOrder.spec.ts | OK     | Covers the cited path, including a parked order that is in flight during the delete.                                                                                                                                                         |
+| src/lib/outbox.spec.ts, restart.spec.ts  | OK     | Tests added; a skip removed.                                                                                                                                                                                                                 |
+| src/lib/testing/fakeSupabase.ts          | OK     | Honours `order by`; the full suite stays green.                                                                                                                                                                                              |
+| AGENTS.md, CHANGELOG.md                  | OK     | Match the behaviour in the code.                                                                                                                                                                                                             |
 
 ### Required fixes before PR
 
