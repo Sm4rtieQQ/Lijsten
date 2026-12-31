@@ -69,6 +69,8 @@ let writes: Array<{ table: string; session: string | null }> = [];
 let holding: ((request: FakeRequest) => boolean) | null = null;
 let release: (() => void) | null = null;
 let failing = false;
+/** Weigert de server een bundel, zoals bij één rij die er al staat? */
+let refusesBundles = false;
 let seen: string[] = [];
 let stopWatching: (() => void) | null = null;
 
@@ -110,9 +112,12 @@ beforeEach(async () => {
   holding = null;
   release = null;
   failing = false;
+  refusesBundles = false;
   server = fakeSupabase({
     errorFor: (request) => {
       if (isWrite(request)) writes.push({ table: request.table, session });
+      if (refusesBundles && request.rows.length > 1)
+        return { code: "23505", message: "duplicate key value" };
       return failing ? { code: "57014", message: "timeout" } : null;
     },
     hold: (request) => {
@@ -269,8 +274,8 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
   ])(
     "de rest van de wachtrij gaat nooit %s weg (LST-0128)",
     async (_name, next) => {
-      addItem(A);
       L.renameList(listOf(A), "Nieuwe naam");
+      addItem(A);
       addTask(A);
       holding = isWrite;
       const old = syncWithServer();
@@ -279,12 +284,12 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
       const own = next && signIn(next);
       release?.();
       await Promise.all([old, own]);
-      expect(writes).toEqual([{ table: "list_items", session: A }]);
+      expect(writes).toEqual([{ table: "lists", session: A }]);
       // Ook wat onderweg was blijft: dat request kan zonder sessie vertrokken
       // zijn, en dan raakt een update niets zonder dat de server een fout geeft.
       expect(waitingFor(A)).toEqual([
-        ["item.create", 0, null],
         ["list.update", 0, null],
+        ["item.create", 0, null],
         ["task.create", 0, null],
       ]);
       expect(loadSyncMeta(A).lastSyncedAt).toBe(EARLIER);
@@ -295,6 +300,66 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
       expect(loadQueue(A)).toEqual([]);
       expect(loadTaskQueue(A)).toEqual([]);
       expect(L.lists.value[0]?.title).toBe("Nieuwe naam");
+    },
+  );
+
+  it("ook de taakwachtrij stopt bij het wisselen (LST-0128)", async () => {
+    TL.renameTodoList(todoListOf(A), "Nieuwe naam");
+    addTask(A);
+    holding = isWrite;
+    const old = syncWithServer();
+    await wait(0);
+    signOut(true);
+    const own = signIn(B);
+    release?.();
+    await Promise.all([old, own]);
+    expect(writes).toEqual([{ table: "todo_lists", session: A }]);
+    expect(waitingFor(A)).toEqual([
+      ["todo_list.update", 0, null],
+      ["task.create", 0, null],
+    ]);
+  });
+
+  it("ook een bundel die los opnieuw gaat stopt bij het wisselen (LST-0128)", async () => {
+    addItem(A, "melk");
+    addItem(A, "brood");
+    refusesBundles = true;
+    holding = ({ op, rows }) => op !== "select" && rows.length === 1;
+    const old = syncWithServer();
+    await wait(0);
+    signOut(true);
+    const own = signIn(B);
+    release?.();
+    await Promise.all([old, own]);
+    expect(writes.map((write) => write.session)).toEqual([A, A]);
+    expect(waitingFor(A)).toEqual([["item.create", 0, null]]);
+  });
+
+  // Een create kan alleen met de eigen sessie lukken en telt dus wel. Bleef hij
+  // wachten, dan verdween een latere wijziging in een create die niets meer doet.
+  it.each([
+    ["gewijzigd", "karnemelk"],
+    ["verwijderd", undefined],
+  ])(
+    "een nieuw item dat al onderweg was en daarna is %s (LST-0128)",
+    async (_name, text) => {
+      addItem(A);
+      const { id } = L.lists.value[0]!.items[0]!;
+      holding = isWrite;
+      const old = syncWithServer();
+      await wait(0);
+      if (text) L.renameItem(id, text);
+      else L.deleteItem(id);
+      signOut(true);
+      const own = signIn(B);
+      release?.();
+      await Promise.all([old, own]);
+      expect(writes).toHaveLength(1);
+      signOut();
+      await signIn(A);
+      const texts = text ? [text] : [];
+      expect(server.rows("list_items").map((row) => row.text)).toEqual(texts);
+      expect(L.lists.value[0]!.items.map((item) => item.text)).toEqual(texts);
     },
   );
 

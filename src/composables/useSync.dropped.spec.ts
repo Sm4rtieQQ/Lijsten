@@ -906,8 +906,7 @@ describe("useSync — ophalen mislukt: het oude tijdstip blijft (LST-0104)", () 
       duringWrite = () => bindSyncUser(next);
       await syncWithServer();
       await wait(0);
-      // Dit antwoord telt niet (LST-0128): het gaat bij USER nog eens mee.
-      expect(loadQueue(USER)).toHaveLength(1);
+      expect(loadQueue(USER)).toEqual([]); // het versturen zelf lukte
       expect(loadSyncMeta(USER).lastSyncedAt).toBe(EARLIER);
     },
   );

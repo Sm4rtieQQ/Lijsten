@@ -304,6 +304,25 @@ export async function flushOutbox(
     syncedCount += entries.length;
   };
 
+  /**
+   * Gewisseld of uitgelogd terwijl dit onderweg was (LST-0128)? Dan stopt de
+   * run en telt het antwoord niet, ook niet als het goed lijkt: zonder sessie
+   * raakt een update niets en geeft de server toch geen fout. Alleen een
+   * gelukte create telt wel: die weigert de server zonder de eigen sessie. Bleef
+   * hij wachten, dan voegde `compactOutbox` er een latere wijziging in, die de
+   * server met de dubbele create negeert.
+   */
+  const stopped = (
+    entries: readonly OutboxEntry[],
+    result: ApplyResult,
+  ): boolean => {
+    if (isCurrent()) return false;
+    const arrived = result.ok || isAlreadyCreated(entries, result);
+    if (arrived && entries.every((entry) => primaryKeyOf(entry) !== null))
+      succeeded(entries);
+    return true;
+  };
+
   for (;;) {
     // Opeenvolgende creates/deletes gaan samen in één request (§7.3); wat
     // achter een geparkeerde operatie wacht, slaan we over (#10).
@@ -315,10 +334,7 @@ export async function flushOutbox(
     }
 
     const result = await applyBatch(batch, userId, client, isCurrent);
-    // Gewisseld of uitgelogd (LST-0128): dit antwoord telt niet, ook niet als
-    // het goed lijkt. Zonder sessie raakt een update niets en geeft de server
-    // toch geen fout. Nog eens versturen kan geen kwaad.
-    if (!isCurrent()) return finish(null);
+    if (stopped(batch, result)) return finish(null);
     if (result.ok || isAlreadyCreated(batch, result)) {
       succeeded(batch);
       continue;
@@ -330,7 +346,7 @@ export async function flushOutbox(
       // alleen de echte duplicaten vallen weg, de rest komt alsnog aan.
       for (const entry of batch) {
         const single = await applyEntry(entry, userId, client, isCurrent);
-        if (!isCurrent()) return finish(null);
+        if (stopped([entry], single)) return finish(null);
         if (single.ok || isAlreadyCreated([entry], single)) {
           succeeded([entry]);
           continue;
