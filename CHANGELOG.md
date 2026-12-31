@@ -16,6 +16,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   hetzelfde item of dezelfde taak nog eens aanpaste.
 - `Takenlijsten ophalen…` blijft bij een volle opslag niet meer staan als je nog geen takenlijsten
   hebt: je ziet `Nog geen takenlijsten` met de knop om er een te maken.
+- Wijzig je een taak die je meer dan 90 dagen geleden afvinkte, dan staat hij na het heropenen van
+  de app gewoon op zijn dag, ook als de wijziging nog niet verstuurd is. Eerder was de taak daar
+  weg tot de wijziging verstuurd was.
 
 ## [1.6.0] — 2026-12-08
 

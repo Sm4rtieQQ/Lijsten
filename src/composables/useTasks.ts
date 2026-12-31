@@ -491,38 +491,26 @@ async function loadTasksForDay(
     return { ok: false, error: NETWORK_ERROR };
   }
   const token = bindToken;
+  const queuedBefore = loadTaskQueue(user, browserStorage);
   const result = await pullTasksForDay(user, supabase, date);
   if (token !== bindToken) return { ok: true }; // gebruiker gewisseld
   if (result.error) return { ok: false, error: result.error };
-  // Wat nog in de taakwachtrij staat is leidend (§7.4): een taak met een
-  // wachtende operatie houdt zijn lokale stand (of blijft weg, als hij
-  // verwijderd is), en een uitgevinkte taak staat al in de cache.
-  const pending = new Set(
-    loadTaskQueue(user, browserStorage).flatMap(taskIdOf),
-  );
+  // Wat nog in de taakwachtrij staat is leidend (§7.4) en draagt de hele taak,
+  // dus ook na opnieuw starten staat de wachtende stand op zijn dag (LST-0098).
+  // Is een wijziging tijdens het laden verstuurd, dan kan het antwoord nog van
+  // ervoor zijn: die telt mee, vóór wat er nu nog wacht.
+  const queued = loadTaskQueue(user, browserStorage);
+  const stillQueued = new Set(queued.map((entry) => entry.opId));
+  const sent = queuedBefore.filter((entry) => !stillQueued.has(entry.opId));
+  const onThisDay = (task: Task): boolean => task.completedOn === date;
   const inCache = new Set(tasks.value.map((t) => t.id));
-  const local = (olderDays.value[date] ?? []).filter((t) => pending.has(t.id));
   olderDays.value = {
     ...olderDays.value,
-    [date]: [
-      ...result.data.filter((t) => !pending.has(t.id) && !inCache.has(t.id)),
-      ...local,
-    ],
+    [date]: replayTasks(result.data, [...sent, ...queued], onThisDay).filter(
+      (t) => onThisDay(t) && !inCache.has(t.id),
+    ),
   };
   return { ok: true };
-}
-
-/** De taak die een operatie schrijft (een reorder telt niet: alleen volgorde). */
-function taskIdOf(entry: OutboxEntry): string[] {
-  switch (entry.type) {
-    case "task.create":
-    case "task.update":
-      return [entry.task.id];
-    case "task.delete":
-      return [entry.taskId];
-    default:
-      return [];
-  }
 }
 
 const isInt4 = (value: number): boolean =>
