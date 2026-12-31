@@ -21,7 +21,7 @@ import {
 import type { List, Task, TodoList } from "../types/app";
 import type { Database, TasksRow, TodoListsRow } from "./database.types";
 import { addDays } from "./localDate";
-import { keepInCopy } from "./sentCopy";
+import { isInCopy, keepInCopy } from "./sentCopy";
 import { TASK_WINDOW_DAYS } from "./taskWindow";
 import {
   loadQueue,
@@ -202,10 +202,8 @@ export async function flushOutbox(
    *
    * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
    * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
-   * Wie dit aanroept, geeft het resultaat door aan `keepInCopy`: daarna staat
-   * het verstuurde nergens anders meer (LST-0096).
    */
-  const takeOutSent = (): {
+  const currentQueue = (): {
     before: OutboxEntry[];
     leaving: OutboxEntry[];
     after: OutboxEntry[];
@@ -216,9 +214,18 @@ export async function flushOutbox(
       .map((entry) => ({ ...entry, ...updated.get(entry.opId) }));
     const leaving = before.filter((entry) => doneIds.has(entry.opId));
     const after = before.filter((entry) => !doneIds.has(entry.opId));
-    store.save(userId, after, backend);
-    takenOut = done.length;
     return { before, leaving, after };
+  };
+
+  /**
+   * Bewaart de wachtrij zonder het verstuurde. Wie dit aanroept, geeft het
+   * resultaat door aan `keepInCopy`: daarna staat het verstuurde nergens anders
+   * meer (LST-0096).
+   */
+  const takeOutSent = (): ReturnType<typeof currentQueue> => {
+    const queues = currentQueue();
+    store.save(userId, queues.after, backend);
+    return queues;
   };
 
   /**
@@ -232,13 +239,13 @@ export async function flushOutbox(
    * Zet vlak vóór een request in de opslag wat de app moet weten als hij
    * tijdens dat request dichtgaat (LST-0109): wat al verstuurd is, is weg uit
    * de wachtrij, en de creates van dit request zijn `SENDING`. Alleen creates:
-   * een herhaalde create verandert niets meer op de server, al het andere mag
-   * gerust nog eens of samengevoegd. Eén keer schrijven, en alleen als er iets
-   * verandert.
+   * de server negeert een herhaalde create, dus wat daarin gevouwen is, komt
+   * nooit aan. Eén keer schrijven, en alleen als er iets verandert.
    *
-   * Lukt dat niet door een volle opslag, dan blijft de vorige wachtrij staan en
-   * gaat het versturen door. In de kopie komt alleen wat vertrekt: wat nog
-   * wacht, zou de ruimte innemen die de wachtrij nog nodig heeft.
+   * Loopt de kopie achter (volle opslag), dan blijft het verstuurde tot het
+   * eind staan, met zijn merkteken: de kopie bijwerken zou de ruimte innemen
+   * die `finish` nodig heeft om te bewaren wat er mislukt is. Past ook deze
+   * wachtrij niet, dan blijft de vorige staan en gaat het versturen door.
    *
    * Geeft `false` als de opslag gewist is: dan gaat er niets meer weg.
    */
@@ -249,9 +256,17 @@ export async function flushOutbox(
     );
     for (const entry of creates) updated.set(entry.opId, SENDING);
     if (creates.length === 0 && takenOut === done.length) return true;
+    const { before, leaving, after } = currentQueue();
+    const inCopy = isInCopy(
+      userId,
+      kind,
+      { before: leaving, leaving, after },
+      backend,
+    );
+    if (creates.length === 0 && !inCopy) return true;
     storageWasFull(() => {
-      const { leaving, after } = takeOutSent();
-      keepInCopy(userId, kind, { before: leaving, leaving, after }, backend);
+      store.save(userId, inCopy ? after : before, backend);
+      if (inCopy) takenOut = done.length;
     });
     return true;
   };

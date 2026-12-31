@@ -219,6 +219,8 @@ describe("volle opslag tijdens het versturen (LST-0109)", () => {
     createdAt: T0,
     items: [item(1, "oud")],
   };
+  const textInCopy = (mem: ReturnType<typeof memory>) =>
+    loadLists(USER, mem.backend)?.find((l) => l.id === LIST)?.items[0]?.text;
   const setup = () => {
     const mem = memory();
     saveLists(USER, [list], mem.backend);
@@ -234,18 +236,58 @@ describe("volle opslag tijdens het versturen (LST-0109)", () => {
     return mem;
   };
 
-  it("zonder één vrij teken past het merkteken toch", async () => {
+  it("zonder één vrij teken: het merkteken past, en het verstuurde blijft tot het eind staan", async () => {
     const mem = setup();
     mem.limit = mem.used();
-    const { seen, server } = watch(() => loadQueue(USER, mem.backend));
+    const copies: (string | undefined)[] = [];
+    const { seen, server } = watch(
+      () => loadQueue(USER, mem.backend),
+      () => {
+        copies.push(textInCopy(mem));
+        return null;
+      },
+    );
 
     await flushOutbox(USER, server.client, mem.backend);
 
+    // De kopie loopt achter: de wachtrij is de enige die de wijziging kent.
     expect(seen.map(states)).toEqual([
       ["item.update", "list.create", "item.create"],
-      ["list.create *", "item.create"],
-      ["item.create *"],
+      ["item.update", "list.create *", "item.create"],
+      ["item.update", "list.create *", "item.create *"],
     ]);
+    expect(copies).toEqual(["oud", "oud", "oud"]);
+    expect(loadQueue(USER, mem.backend)).toEqual([]);
+    expect(textInCopy(mem)).toBe("nieuw");
+  });
+
+  it("mislukt er iets nadat iets anders gelukt is, dan past die uitkomst er nog bij", async () => {
+    const mem = memory();
+    saveLists(USER, [{ ...list, items: [] }], mem.backend);
+    saveQueue(
+      USER,
+      entries(
+        { type: "item.create", item: item(1, "x".repeat(200)) },
+        { type: "item.delete", itemId: uuid(2), listId: LIST },
+        { type: "item.delete", itemId: uuid(3), listId: LIST },
+        { type: "item.delete", itemId: uuid(4), listId: LIST },
+      ),
+      mem.backend,
+    );
+    mem.limit = mem.used();
+    const { client } = fakeSupabase({
+      errorFor: ({ op }) =>
+        op === "delete" ? { code: "42501", message: "geweigerd" } : null,
+    });
+
+    await flushOutbox(USER, client, mem.backend);
+
+    expect(
+      loadQueue(USER, mem.backend).map(({ type, attempts }) => [
+        type,
+        attempts,
+      ]),
+    ).toEqual(Array(3).fill(["item.delete", 1]));
   });
 
   it("lukt het schrijven niet, dan blijft de wachtrij heel en gaat het versturen door", async () => {
@@ -267,23 +309,7 @@ describe("volle opslag tijdens het versturen (LST-0109)", () => {
     expect(seen).toEqual([before, before, before]);
     expect(result).toMatchObject({ ok: true, syncedCount: 3, queuedCount: 0 });
     expect(loadQueue(USER, mem.backend)).toEqual([]);
-    expect(
-      loadLists(USER, mem.backend)?.find((l) => l.id === LIST)?.items[0]?.text,
-    ).toBe("nieuw");
-  });
-
-  it("wat uit de wachtrij gaat, staat vóór het volgende request in de kopie", async () => {
-    const mem = setup();
-    const copies: (string | undefined)[] = [];
-    const server = fakeSupabase({
-      errorFor: () => {
-        const lists = loadLists(USER, mem.backend);
-        copies.push(lists?.find((l) => l.id === LIST)?.items[0]?.text);
-        return null;
-      },
-    });
-    await flushOutbox(USER, server.client, mem.backend);
-    expect(copies).toEqual(["oud", "nieuw", "nieuw"]);
+    expect(textInCopy(mem)).toBe("nieuw");
   });
 });
 

@@ -15,8 +15,13 @@ a task), it stays on the server and comes back with the next pull.
 **Failing test (3a):** `src/composables/closedWhileSending.spec.ts`
 Run with: `npx vitest run src/composables/closedWhileSending.spec.ts`
 
-The spec takes the stored data at the moment the second request starts, and restarts the app with it without internet
-(`navigator.onLine === false`). Before the fix 7 of the 9 cases fail: a change to an item, list, task and task list; a
+The spec runs 9 cases under 4 endings: closed after the answer (the stored data at the moment the second request
+starts), closed before the answer, closed while the request never arrived, and the app stays open but the answer is
+lost. For the closed endings it restarts the app with that stored data without internet
+(`navigator.onLine === false`). Three more specs cover the pill, a user switch and a queue of an older version.
+
+With the old `src/lib/sync.ts` 14 specs fail: 7 of the 9 cases, under both endings where the app closed and the create
+had arrived. Those cases are a change to an item, list, task and task list; a
 delete of an item and a task; and a task moved to another list that is then deleted. Deleting a list or a task list
 already works: the prune step removes the waiting create, and the delete is still sent.
 
@@ -35,7 +40,8 @@ never saw it".
 
 Approved by the commander on 2026-12-31: one queue write right before a request takes out what was sent and marks the
 creates of that request as "may have arrived" (an empty `lastError`, option A). Only creates need the mark: a repeated
-create changes nothing on the server, everything else can be sent again or merged.
+create changes nothing on the server, so what is merged into it never arrives. Everything else does its work when it is
+sent a second time.
 
 ## Fix
 
@@ -43,11 +49,45 @@ create changes nothing on the server, everything else can be sent again or merge
   operation; `hasFailed` leaves the mark out, so the pill does not change.
 - `src/lib/outbox.ts`: `compactOutbox` and `pruneQueueForTodoList` use `mayHaveArrived`.
 - `src/lib/sync.ts`: `prepare` runs before every request. It stops the run when the stored queue is cleared, and
-  otherwise writes the queue only if something changed. It starts from the queue as stored now. With full storage the
-  previous queue stays and sending goes on. `notArrived` clears the mark this run set when the server refused the whole
+  otherwise writes the queue only if something changed. It starts from the queue as stored now. If that queue does not
+  fit, the previous one stays and sending goes on. When the local copy is behind (`isInCopy` in `src/lib/sentCopy.ts`),
+  what was sent stays in the queue, marked, until the end of the run: updating the copy earlier would use the space
+  `finish` needs to save what failed (found in the branch review). `notArrived` clears the mark this run set when the server refused the whole
   request (missing table, or a bundle with a duplicate).
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 2f61693
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/closedWhileSending.spec.ts`, run with
+`npx vitest run src/composables/closedWhileSending.spec.ts`. Result: **PASS** (39 of 39).
+
+With the base version of `src/lib/sync.ts`, in a copy outside the worktree, 14 tests fail: the same
+7 of the 9 cases, under both endings.
+
+Full suite: the first run, at a load average of about 35, had one failure in the random test of
+`restart.spec.ts`. That file passed alone (7 of 7) and a second full run passed (1265 of 1265).
+`vue-tsc -b` and `eslint src` are clean.
+
+### Regression scan
+
+| File                              | Change | Note                                                                   |
+| --------------------------------- | ------ | ---------------------------------------------------------------------- |
+| `src/lib/sync.ts`                 | OK     | The mark is set before each request and cleared on a refused request.  |
+| `src/lib/outbox.ts`               | OK     | Merging and pruning now also leave marked creates alone.               |
+| `src/types/sync.ts`               | OK     | `hasFailed` leaves the mark out, so it does not show as an error.      |
+| `src/lib/testing/fakeSupabase.ts` | OK     | Test helper only.                                                      |
+| Specs                             | OK     | Only added checks; none removed or weakened.                           |
+| `AGENTS.md`, `CHANGELOG.md`       | OK     | Match the change, including stopping the run after the storage clears. |
+
+### Required fixes before PR
+
+None. The known limits are listed under Notes / Follow-ups.
 
 ## Notes / Follow-ups
 
@@ -57,4 +97,7 @@ create changes nothing on the server, everything else can be sent again or merge
   still happen that one time.
 - **Known limit:** a create that arrived, was deleted on another device and is then sent again comes back. This now only
   concerns the request that was in flight.
+- **Known limit:** a create that never arrived, in a list that was deleted on another device, is sent and refused. It
+  then counts and parks like any other refused create, also when the item was deleted here in the meantime. Before, the
+  create and its delete dropped out together.
 - **Known limit:** with full storage and a failed write there is no mark, so closing at that moment has the old risk.

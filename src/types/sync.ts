@@ -6,7 +6,8 @@ import type { ListItem, Task, TodoList } from "./app";
  * De server wordt UITSLUITEND geschreven vanuit deze outbox, in FIFO-volgorde.
  * Deze types zijn ook de basis voor de sync-status: een entry met
  * `attempts > 0` of `lastError` is gefaald en wordt met backoff opnieuw
- * geprobeerd. Een entry met `parkedAt` is geparkeerd (#10): de server weigerde
+ * geprobeerd (`hasFailed`; een lege `lastError` is geen fout, zie `SENDING`).
+ * Een entry met `parkedAt` is geparkeerd (#10): de server weigerde
  * hem blijvend; hij blijft bewaard maar houdt de rest niet meer op. Zie
  * `src/lib/sync.ts`.
  */

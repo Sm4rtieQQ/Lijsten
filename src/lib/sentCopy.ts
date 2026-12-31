@@ -73,6 +73,16 @@ const COPIES: Record<QueueKind, FindBehind[]> = {
   ],
 };
 
+/** Staat wat vertrekt al in elke kopie? Zonder kopie valt er niets bij te werken. */
+export function isInCopy(
+  userId: string,
+  kind: QueueKind,
+  queues: Leaving,
+  backend: StorageBackend,
+): boolean {
+  return COPIES[kind].every((find) => find(userId, queues, backend) === null);
+}
+
 /**
  * Zet operaties die de wachtrij verlaten alsnog in de kopie, als die
  * achterloopt. Roep dit aan ná het opslaan van de kortere wachtrij: die maakt
