@@ -10,7 +10,14 @@ import {
   nextBatch,
   readyEntries,
 } from "./outbox";
-import { isParked, type OutboxEntry, type QueueKind } from "../types/sync";
+import {
+  NOT_SENT,
+  SENDING,
+  isParked,
+  mayHaveArrived,
+  type OutboxEntry,
+  type QueueKind,
+} from "../types/sync";
 import type { List, Task, TodoList } from "../types/app";
 import type { Database, TasksRow, TodoListsRow } from "./database.types";
 import { addDays } from "./localDate";
@@ -179,12 +186,14 @@ export async function flushOutbox(
   }
 
   const done: OutboxEntry[] = [];
-  /** De nieuwe stand van gefaalde operaties (gemarkeerd of geparkeerd). */
-  const updated = new Map<string, FailureState>();
+  /** De nieuwe stand van operaties: onderweg, gefaald of geparkeerd. */
+  const updated = new Map<string, Partial<FailureState>>();
+  /** Zoveel van `done` is al uit de opgeslagen wachtrij. */
+  let takenOut = 0;
   let syncedCount = 0;
 
   /**
-   * De wachtrij na deze run, opgebouwd vanuit de wachtrij zoals die **nu** is:
+   * De wachtrij tot nu toe, opgebouwd vanuit de wachtrij zoals die **nu** is:
    * verstuurde operaties eruit, de gefaalde bijgewerkt. Wat tijdens het
    * versturen is toegevoegd (of weggehaald, bv. door een verwijderde lijst)
    * blijft zo staan, ook binnen een operatie: van een gefaalde verandert alleen
@@ -208,7 +217,55 @@ export async function flushOutbox(
     const leaving = before.filter((entry) => doneIds.has(entry.opId));
     const after = before.filter((entry) => !doneIds.has(entry.opId));
     store.save(userId, after, backend);
+    takenOut = done.length;
     return { before, leaving, after };
+  };
+
+  /**
+   * De run begon met een niet-lege wachtrij. Is zijn key nu weg, dan is de
+   * opslag van deze gebruiker tijdens het versturen gewist (uitloggen, een
+   * ander tabblad).
+   */
+  const isCleared = (): boolean => backend.getItem(store.key(userId)) === null;
+
+  /**
+   * Zet vlak vóór een request in de opslag wat de app moet weten als hij
+   * tijdens dat request dichtgaat (LST-0109): wat al verstuurd is, is weg uit
+   * de wachtrij, en de creates van dit request zijn `SENDING`. Alleen creates:
+   * een herhaalde create verandert niets meer op de server, al het andere mag
+   * gerust nog eens of samengevoegd. Eén keer schrijven, en alleen als er iets
+   * verandert.
+   *
+   * Lukt dat niet door een volle opslag, dan blijft de vorige wachtrij staan en
+   * gaat het versturen door. In de kopie komt alleen wat vertrekt: wat nog
+   * wacht, zou de ruimte innemen die de wachtrij nog nodig heeft.
+   *
+   * Geeft `false` als de opslag gewist is: dan gaat er niets meer weg.
+   */
+  const prepare = (batch: readonly OutboxEntry[]): boolean => {
+    if (isCleared()) return false;
+    const creates = batch.filter(
+      (entry) => primaryKeyOf(entry) !== null && !mayHaveArrived(entry),
+    );
+    for (const entry of creates) updated.set(entry.opId, SENDING);
+    if (creates.length === 0 && takenOut === done.length) return true;
+    storageWasFull(() => {
+      const { leaving, after } = takeOutSent();
+      keepInCopy(userId, kind, { before: leaving, leaving, after }, backend);
+    });
+    return true;
+  };
+
+  /**
+   * De server heeft dit hele request geweigerd: de creates die deze run als
+   * `SENDING` zette, zijn niet aangekomen. Stond het er al van een vorige run,
+   * dan blijft het staan: over dat request is niets bekend.
+   */
+  const notArrived = (batch: readonly OutboxEntry[]): void => {
+    for (const entry of batch) {
+      if (updated.get(entry.opId) === SENDING)
+        updated.set(entry.opId, NOT_SENT);
+    }
   };
 
   /**
@@ -264,11 +321,8 @@ export async function flushOutbox(
     failure: string | null,
     missingTable = false,
   ): FlushResult => {
-    // De run begon met een niet-lege wachtrij. Is zijn key nu weg, dan is de
-    // opslag van deze gebruiker tijdens het versturen gewist (uitloggen, een
-    // ander tabblad): niets opnieuw aanmaken, geen wachtrij en geen meta
-    // (LST-0058).
-    if (backend.getItem(store.key(userId)) === null) {
+    // Gewist: niets opnieuw aanmaken, geen wachtrij en geen meta (LST-0058).
+    if (isCleared()) {
       return {
         ok: failure === null,
         error: failure,
@@ -337,23 +391,32 @@ export async function flushOutbox(
       if (sent.has(pending[i]!.opId)) pending.splice(i, 1);
     }
 
+    if (!prepare(batch)) return finish(null);
     const result = await applyBatch(batch, userId, client);
     if (result.ok || isAlreadyCreated(batch, result)) {
       succeeded(batch);
       continue;
     }
-    if (waitsForTable(result)) return finish(null, true);
+    if (waitsForTable(result)) {
+      notArrived(batch);
+      return finish(null, true);
+    }
 
     if (batch.length > 1 && result.code === UNIQUE_VIOLATION) {
       // Eén bestaande rij laat de hele insert mislukken. Los opnieuw versturen:
       // alleen de echte duplicaten vallen weg, de rest komt alsnog aan.
+      notArrived(batch);
       for (const entry of batch) {
+        if (!prepare([entry])) return finish(null);
         const single = await applyEntry(entry, userId, client);
         if (single.ok || isAlreadyCreated([entry], single)) {
           succeeded([entry]);
           continue;
         }
-        if (waitsForTable(single)) return finish(null, true);
+        if (waitsForTable(single)) {
+          notArrived([entry]);
+          return finish(null, true);
+        }
         // Alleen deze markeren; de nog niet geprobeerde blijven ongemoeid.
         if (markFailed([entry], single)) return finish(single.error);
       }

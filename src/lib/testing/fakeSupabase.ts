@@ -35,6 +35,8 @@ export interface FakeSupabaseOptions {
   errorFor?: (request: FakeRequest) => PgError | null;
   /** Geen verbinding: elk request gooit `TypeError: Failed to fetch`. */
   offline?: () => boolean;
+  /** Het request komt aan, maar het antwoord niet: dezelfde fout als `offline`. */
+  answerLost?: () => boolean;
   /**
    * Standaard weigert de nep-server een id dat geen UUID is, zoals Postgres
    * doet (`22P02`, LST-0054): `id` en elke `*_id`-kolom bij insert/upsert en
@@ -256,7 +258,12 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         resolve: (value: { data: unknown; error: PgError | null }) => T,
         reject?: (reason: unknown) => T,
       ) {
-        return execute(request).then(resolve, reject);
+        return execute(request)
+          .then((answer) => {
+            if (options.answerLost?.()) throw new TypeError("Failed to fetch");
+            return answer;
+          })
+          .then(resolve, reject);
       },
     };
     return chain;

@@ -371,8 +371,12 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
    * Echt versturen zonder pull (LST-0096): wat de wachtrij verlaat, moet de
    * kopie in. Is er niets geweigerd, dan is er daarbij geen teken vrij. Een
    * geweigerde operatie krijgt er zelf een foutmelding bij en heeft plek nodig.
+   *
+   * Soms gaat de app dicht als een request begint (LST-0109). De opslag van dat
+   * moment telt dan; de rest van de run is er niet meer.
    */
   let sentFull = 0;
+  let closed = 0;
   async function send(): Promise<void> {
     const full = fullFor;
     const refused = pick([0, 0.3, 1]) ?? 0;
@@ -383,14 +387,36 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
       sentFull += queued.length;
     }
     const denied = { code: "42501", message: "geweigerd" };
+    let closesIn = chance(0.5) ? 1 + Math.floor(random() * 4) : Infinity;
+    let closedWith: [string, string][] | null = null;
     const { client } = fakeSupabase({
       allowNonUuidIds: true, // `USER` is geen UUID
-      errorFor: () => (chance(refused) ? denied : null),
+      errorFor: () => {
+        closesIn -= 1;
+        if (closesIn === 0)
+          closedWith = Object.entries({ ...localStorage } as Record<
+            string,
+            string
+          >);
+        return chance(refused) ? denied : null;
+      },
     });
     for (const queue of ["lists", "tasks"] as const) {
       await flushOutbox(USER, client, localStorage, { queue });
     }
     limit = Infinity;
+    fullFor = null;
+    if (closedWith) {
+      closed += 1;
+      const before = shown();
+      LISTS.reset({ keepStoredData: true });
+      for (const bind of mocks.binders) bind(null);
+      localStorage.clear();
+      for (const [key, value] of closedWith as [string, string][])
+        localStorage.setItem(key, value);
+      await start();
+      expect(shown(), "dicht tijdens het versturen").toEqual(before);
+    }
     fullFor = full;
   }
 
@@ -529,5 +555,6 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
     expect(parked).toBeGreaterThan(200);
     expect(behind).toBeGreaterThan(200);
     expect(sentFull).toBeGreaterThan(200);
+    expect(closed).toBeGreaterThan(100);
   });
 });

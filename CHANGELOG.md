@@ -25,6 +25,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Zet je je lijstjes in een andere volgorde en verwijder je er daarna een, dan houden de andere de
   nieuwe volgorde. Eerder sprongen ze na het synchroniseren terug als de nieuwe volgorde nog niet
   verstuurd was.
+- Sluit je de app terwijl hij iets nieuws verstuurt, dan komt wat je daarna wijzigt of verwijdert ook
+  aan. Eerder kon zo'n wijziging verloren gaan, of kwam een verwijderd item of een verwijderde taak
+  terug.
 
 ## [1.6.0] — 2026-12-08
 
