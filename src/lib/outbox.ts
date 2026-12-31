@@ -42,8 +42,13 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  * dichtging ook (LST-0109, LST-0118); die blijft daarom ongemoeid en niets
  * wordt erin opgevouwen.
  * Alleen zijn plek kan veranderen: een `todo_list.delete` schuift ook dan mee
- * naar achteren (LST-0092). Eén uitzondering: een verhuizing die alleen het
- * merkteken heeft, vervalt als de taak daarna verwijderd is (LST-0118).
+ * naar achteren (LST-0092). Twee uitzonderingen, allebei als het item of de
+ * taak daarna verwijderd is; de delete zelf gaat dan altijd nog weg:
+ *
+ * - een verhuizing die alleen het merkteken heeft, vervalt (LST-0118);
+ * - een create vervalt ook als hij al geprobeerd is, met alles wat er van dat
+ *   item of die taak nog achter wacht (LST-0106, LST-0129).
+ *
  * Puur: de invoer wordt niet gewijzigd.
  */
 export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
@@ -67,6 +72,23 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
     const index = lookup(key);
     if (index !== undefined) out[index] = null;
     last.delete(key);
+  };
+
+  /**
+   * De delete vervangt een al geprobeerde create van hetzelfde item of dezelfde
+   * taak, met alles wat daar nog bij wacht (LST-0106, LST-0129). Weigert de
+   * server de create blijvend, dan zou de delete er eeuwig achter wachten. De
+   * delete zelf gaat altijd weg: de create kan toch zijn aangekomen. Zonder
+   * create in de wachtrij verandert er niets (LST-0114).
+   */
+  const replaceTriedCreate = (type: "item" | "task", id: string): void => {
+    const own = (entry: OutboxEntry | null): boolean =>
+      !!entry && blockKeys(entry).includes(`${type}:${id}`);
+    if (!out.some((entry) => own(entry) && entry?.type === `${type}.create`))
+      return;
+    out.forEach((entry, index) => {
+      if (own(entry)) out[index] = null;
+    });
   };
 
   for (const entry of queue) {
@@ -95,6 +117,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
           drop(`item.create:${entry.itemId}`);
           break; // nooit op de server geweest: niets te verwijderen
         }
+        replaceTriedCreate("item", entry.itemId);
         out.push(entry);
         break;
       }
@@ -186,6 +209,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
           drop(`task.create:${entry.taskId}`);
           break; // nooit op de server geweest: niets te verwijderen
         }
+        replaceTriedCreate("task", entry.taskId);
         out.push(entry);
         break;
       }

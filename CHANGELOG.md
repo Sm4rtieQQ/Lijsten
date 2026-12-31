@@ -37,6 +37,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Sluit je de app terwijl hij een taak naar een andere takenlijst verstuurt, zet je de taak daarna terug
   en verwijder je die lijst, dan blijft de taak weg. Eerder kon hij na het synchroniseren terugkomen in
   de andere lijst (LST-0118).
+- Verwijder je een nieuw item of een nieuwe taak die de server weigert, dan is daarmee ook de fout weg.
+  Eerder bleef de synchronisatie rood, voor iets wat je niet meer zag (LST-0106, LST-0129).
 
 ## [1.6.0] — 2026-12-08
 

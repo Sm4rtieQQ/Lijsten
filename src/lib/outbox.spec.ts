@@ -192,9 +192,10 @@ describe("compactOutbox — wachtende operaties samenvoegen (AGENTS.md §7.3)", 
       item: { ...item, done: true },
     });
     const del = entry({ type: "item.delete", itemId: item.id, listId: "L1" });
-    const out = compactOutbox([create, update, del]);
-    // De create kan na een timeout tóch op de server staan: de delete blijft.
-    expect(out).toEqual([create, del]);
+    expect(compactOutbox([create, update])).toEqual([create, update]);
+    // De create kan na een timeout tóch op de server staan: de delete blijft,
+    // en vervangt hem (LST-0129).
+    expect(compactOutbox([create, update, del])).toEqual([del]);
   });
 
   it("is idempotent", () => {
