@@ -20,6 +20,7 @@ export interface FakeRequest {
   patch?: Record<string, unknown>;
   filters: Array<[column: string, op: "eq" | "in", value: unknown]>;
   or?: string;
+  order?: Array<[column: string, ascending: boolean]>;
   args?: Record<string, unknown>;
   options?: { onConflict?: string; ignoreDuplicates?: boolean };
   signal?: AbortSignal;
@@ -114,6 +115,21 @@ function matches(row: Row, request: FakeRequest): boolean {
   return filtersMatch && (!request.or || matchesOr(row, request.or));
 }
 
+/** Zoals `order by`; een ontbrekende `position` is 0, de default van de kolom. */
+function compareRows(
+  a: Row,
+  b: Row,
+  order: NonNullable<FakeRequest["order"]>,
+): number {
+  for (const [column, ascending] of order) {
+    const empty = column === "position" ? 0 : "";
+    const x = (a[column] ?? empty) as string | number;
+    const y = (b[column] ?? empty) as string | number;
+    if (x !== y) return x < y === ascending ? -1 : 1;
+  }
+  return 0;
+}
+
 export function fakeSupabase(options: FakeSupabaseOptions = {}) {
   const tables = new Map<string, Map<string, Row>>();
   const tableOf = (name: string): Map<string, Row> => {
@@ -194,6 +210,7 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       case "select": {
         const rows = [...tableOf(request.table).values()]
           .filter((row) => matches(row, request))
+          .sort((a, b) => compareRows(a, b, request.order ?? []))
           .map((row) => ({ ...row }));
         return Promise.resolve({ data: rows, error: null });
       }
@@ -227,7 +244,8 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         request.or = expression;
         return chain;
       },
-      order() {
+      order(column: string, { ascending = true } = {}) {
+        (request.order ??= []).push([column, ascending]);
         return chain;
       },
       abortSignal(signal: AbortSignal) {

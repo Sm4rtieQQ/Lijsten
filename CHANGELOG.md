@@ -22,6 +22,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   plek, dan kan dit nog gebeuren tot de app de lijsten weer heeft opgehaald.
 - Verplaats je een taak naar een andere takenlijst en verwijder je die lijst meteen daarna, dan blijft
   de taak weg. Eerder kwam hij na het synchroniseren terug in zijn oude lijst.
+- Zet je je lijstjes in een andere volgorde en verwijder je er daarna een, dan houden de andere de
+  nieuwe volgorde. Eerder sprongen ze na het synchroniseren terug als de nieuwe volgorde nog niet
+  verstuurd was.
 
 ## [1.6.0] — 2026-12-08
 

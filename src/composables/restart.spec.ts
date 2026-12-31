@@ -253,17 +253,6 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
   const items = () => LISTS.lists.value.flatMap((l) => l.items);
   const DAYS = [null, "2026-12-07", "2026-12-08"];
 
-  /**
-   * Een lijst verwijderen schrapt ook een wachtende volgorde waar hij in staat
-   * (`pruneQueueForList`). De server krijgt die volgorde dus nooit, en hij komt
-   * met of zonder herstart niet terug; die combinatie slaat deze test over.
-   */
-  function hasWaitingOrder(listId: string): boolean {
-    return loadQueue(USER).some(
-      (e) => e.type === "list.reorder" && e.listIds.includes(listId),
-    );
-  }
-
   function changeLists(): void {
     const list = pick(LISTS.lists.value);
     const item = pick(items());
@@ -275,7 +264,7 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
         if (list) LISTS.renameList(list.id, text());
         break;
       case 2:
-        if (list && !hasWaitingOrder(list.id)) LISTS.deleteList(list.id);
+        if (list) LISTS.deleteList(list.id);
         break;
       case 3:
         LISTS.reorderLists(shuffled(LISTS.lists.value.map((l) => l.id)));
