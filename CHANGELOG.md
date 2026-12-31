@@ -17,6 +17,12 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   verbinding terug is; daarna wordt de pill weer groen.
 - Zijn je lijstjes verstuurd maar je taken niet, dan toont de app ook na opnieuw openen het
   tijdstip van de laatste volledig gelukte sync. Voorheen stond er dan een te nieuw tijdstip.
+- De spinner in de pill draait alleen nog zolang er iets loopt. Wijzig je iets tijdens het
+  versturen, dan zie je daarna meteen "In wachtrij" en kun je weer op de pill tikken; voorheen
+  bleef de spinner staan. Tijdens een sync verspringt de pill ook niet meer tussendoor
+  (LST-0121).
+- Loopt een volledige sync vast op een onverwachte fout, dan blijft de pill rood tot de volgende
+  poging. Voorheen werd hij amber (LST-0123).
 
 ## [1.6.0] — 2026-12-08
 

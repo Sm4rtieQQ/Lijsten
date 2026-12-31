@@ -1378,3 +1378,221 @@ describe("useSync — gewoon versturen, half gelukt: het oude tijdstip blijft (L
     expect(times()).toEqual(OLD);
   });
 });
+
+describe("useSync — de spinner draait alleen zolang er iets loopt (LST-0121)", () => {
+  /** Gewoon versturen (geen volledige sync), met alle standen van de pill. */
+  const send = async () => {
+    watchPill();
+    await wait(FLUSH_DEBOUNCE_MS);
+  };
+
+  it.each([
+    ["een lijstitem", addItem],
+    ["een taak", addTask],
+  ])(
+    "%s gewijzigd tijdens het versturen: meteen In wachtrij, en één eigen verzending",
+    async (_name, change) => {
+      change();
+      duringWrite = change;
+      await send();
+      expect(duringWrite).toBeNull();
+      expect(seen).toEqual(["syncing", "pending"]);
+      expect(queueLength.value).toBe(1);
+      expect(vi.getTimerCount()).toBe(1); // de verzending van die wijziging
+      expect(writes).toBe(1);
+      await wait(FLUSH_DEBOUNCE_MS);
+      expect(seen).toEqual(["syncing", "pending", "syncing", "synced"]);
+      await wait(5 * MAX_FLUSH_WAIT_MS);
+      expect(writes).toBe(2);
+    },
+  );
+
+  it("zonder taken-tabel (deploy-gat): In wachtrij, zonder timer", async () => {
+    withoutTable = true;
+    addTask();
+    await send();
+    expect(seen).toEqual(["syncing", "pending"]);
+    expect(vi.getTimerCount()).toBe(0);
+    await wait(10 * MAX_FLUSH_WAIT_MS);
+    expect(writes).toBe(1);
+    expect(status.value).toBe("pending");
+  });
+
+  it("een volledige sync zonder taken-tabel: één keer de spinner, dan In wachtrij", async () => {
+    withoutTable = true;
+    addTask();
+    watchPill();
+    await syncWithServer();
+    expect(pulls).toBe(1);
+    expect(seen).toEqual(["syncing", "pending"]);
+  });
+
+  it("een volledige sync toont tussen versturen en ophalen niets anders", async () => {
+    addItem();
+    watchPill();
+    await syncWithServer();
+    expect(pulls).toBe(1);
+    expect(seen).toEqual(["syncing", "synced"]);
+  });
+
+  it("de taken mislukt, de lijsten nog op te halen: pas aan het eind rood", async () => {
+    failing = "write tasks";
+    addTask();
+    watchPill();
+    await syncWithServer();
+    expect(pulls).toBe(1);
+    expect(seen).toEqual(["syncing", "error"]);
+  });
+
+  it("een wijziging tijdens het versturen in een volledige sync: daarna In wachtrij", async () => {
+    addItem();
+    duringWrite = addItem;
+    watchPill();
+    await syncWithServer();
+    expect(seen).toEqual(["syncing", "pending"]);
+  });
+
+  it("een volledige sync die op een lopende verzending wacht: één keer de spinner", async () => {
+    addItem();
+    let sync: Promise<void> | null = null;
+    duringWrite = () => {
+      sync = syncWithServer();
+      addItem();
+    };
+    await send();
+    await sync;
+    expect(pulls).toBe(1);
+    expect(seen).toEqual(["syncing", "synced"]);
+  });
+
+  it("een wijziging tijdens de retry van een mislukte: de spinner blijft tot hij klaar is", async () => {
+    failing = "write";
+    addItem();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(status.value).toBe("error");
+    failing = null;
+    duringWrite = addItem;
+    watchPill();
+    await flushNow();
+    expect(seen).toEqual(["syncing", "pending"]);
+  });
+
+  it("even offline tijdens het versturen: weer online ook weer de spinner", async () => {
+    addItem();
+    duringWrite = () => {
+      setOnline(false);
+      setOnline(true);
+    };
+    await send();
+    expect(seen).toEqual(["syncing", "error", "syncing", "synced"]);
+  });
+
+  it("even mislukt ophalen: de stille inhaalpull laat de pill rood tot alles binnen is", async () => {
+    failNextSelect = true;
+    await syncWithServer();
+    addItem();
+    holdPull();
+    await send();
+    expect(seen).toEqual(["syncing", "error"]); // de inhaalpull loopt nog
+    release?.();
+    await wait(0);
+    expect(seen).toEqual(["syncing", "error", "synced"]);
+  });
+
+  it.each([
+    ["gewoon versturen", flushNow],
+    ["een volledige sync", syncWithServer],
+  ])("%s, de server antwoordt nooit: de spinner stopt", async (_name, run) => {
+    // Elk request blijft hangen tot de app het na haar timeout afbreekt.
+    type Fail = (reason: Error) => void;
+    const hanging = (signal?: AbortSignal): unknown =>
+      new Proxy(
+        {},
+        {
+          get: (_target, key) => {
+            if (key === "abortSignal") return hanging;
+            if (key !== "then") return () => hanging(signal);
+            return (_ok: unknown, fail: Fail) =>
+              signal?.addEventListener("abort", () => fail(new Error("abort")));
+          },
+        },
+      );
+    addItem();
+    const client = mocks.client as { from: unknown };
+    const { from } = client;
+    client.from = () => hanging();
+    watchPill();
+    const done = run();
+    await wait(9_000);
+    expect(seen).toEqual(["syncing"]);
+    await wait(21_000);
+    await done;
+    expect(seen.slice(0, 2)).toEqual(["syncing", "error"]);
+    client.from = from;
+    await wait(MAX_FLUSH_WAIT_MS); // de server antwoordt weer: de retry maakt het af
+    expect(status.value).toBe("synced");
+  });
+
+  it("een onverwachte fout in een volledige sync eindigt rood, tot de retry (LST-0123)", async () => {
+    addItem();
+    addTask();
+    const setItem = Storage.prototype.setItem;
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === taskQueueKey(USER)) throw new Error("quota");
+        setItem.call(this, key, value);
+      });
+    watchPill();
+    await syncWithServer();
+    full.mockRestore();
+    addItem(); // ook een wijziging vóór de retry maakt hem niet amber
+    expect(seen).toEqual(["syncing", "error"]);
+    await wait(MAX_FLUSH_WAIT_MS);
+    expect(seen).toEqual(["syncing", "error", "syncing", "synced"]);
+  });
+
+  describe("een ander account tijdens het versturen", () => {
+    const other = "00000000-0000-4000-8000-0000000000e2";
+    /** Wisselt terwijl de wijziging van USER onderweg is. */
+    const switchDuringSend = async (then: () => void) => {
+      addItem();
+      const waiting = loadQueue(USER);
+      duringWrite = () => {
+        saveQueue(other, waiting);
+        bindSyncUser(null);
+        bindSyncUser(other);
+        watchPill();
+        then();
+      };
+      await wait(FLUSH_DEBOUNCE_MS);
+      expect(duringWrite).toBeNull();
+    };
+
+    it("dat niets verstuurt: geen spinner", async () => {
+      let first = "";
+      await switchDuringSend(() => (first = status.value));
+      expect([first, ...seen]).toEqual(["pending"]);
+    });
+
+    it("dat zelf synchroniseert: zijn spinner stopt pas als dat klaar is", async () => {
+      holdPull();
+      let sync: Promise<void> | null = null;
+      await switchDuringSend(() => (sync = syncWithServer()));
+      expect(pulls).toBe(1); // het versturen van USER is al klaar
+      expect(seen).toEqual(["syncing"]);
+      release?.();
+      await sync;
+      expect(seen).toEqual(["syncing", "synced"]);
+    });
+
+    it("en weer terug: de spinner van het eerste account loopt door tot het eind", async () => {
+      await switchDuringSend(() => {
+        bindSyncUser(null);
+        bindSyncUser(USER);
+        expect(status.value).toBe("syncing");
+      });
+      expect(status.value).toBe("synced");
+    });
+  });
+});
