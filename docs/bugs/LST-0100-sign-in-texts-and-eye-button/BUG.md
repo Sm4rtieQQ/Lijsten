@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issues:** LST-0100, LST-0101 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -31,3 +31,12 @@ Given in the issues and approved in the handoff: change only those words, and us
 The other sign-in screens, `useAuth`, `errorMessages.ts` and `validation.ts` were searched for `uw`, `u` and `email` in visible text: nothing else found. The remaining hits are code, or English server errors that are only matched and never shown. The old sentence stays in the 1.3.0 changelog entry and in `docs/tasks_03.md`, which are history.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 188168d
+**Score:** 10 / 10
+**Verdict:** PASS
+
+Both specs failed before the fix and pass after it (11 tests). No regressions found in the touched files.
+
+Looked at both screens in a headless browser at 360 px, light and dark, with made-up data and the network blocked: the new sentence shows, each eye button shows only its own field, nothing scrolls sideways.
