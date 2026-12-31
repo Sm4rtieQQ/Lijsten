@@ -906,7 +906,8 @@ describe("useSync — ophalen mislukt: het oude tijdstip blijft (LST-0104)", () 
       duringWrite = () => bindSyncUser(next);
       await syncWithServer();
       await wait(0);
-      expect(loadQueue(USER)).toEqual([]); // het versturen zelf lukte
+      // Dit antwoord telt niet (LST-0128): het gaat bij USER nog eens mee.
+      expect(loadQueue(USER)).toHaveLength(1);
       expect(loadSyncMeta(USER).lastSyncedAt).toBe(EARLIER);
     },
   );
@@ -1620,13 +1621,19 @@ describe("useSync — de spinner draait alleen zolang er iets loopt (LST-0121)",
       expect(seen).toEqual(["syncing", "synced"]);
     });
 
-    it("en weer terug: de spinner van het eerste account loopt door tot het eind", async () => {
+    it("en weer terug: de spinner is van de nieuwe sync, niet van de oude (LST-0103)", async () => {
+      let sync: Promise<void> | null = null;
+      let back = "";
       await switchDuringSend(() => {
         bindSyncUser(null);
         bindSyncUser(USER);
-        expect(status.value).toBe("syncing");
+        back = status.value;
+        sync = syncWithServer();
       });
-      expect(status.value).toBe("synced");
+      expect(back).toBe("pending");
+      await sync;
+      expect(seen.slice(-2)).toEqual(["syncing", "synced"]);
+      expect(loadQueue(USER)).toEqual([]);
     });
   });
 });

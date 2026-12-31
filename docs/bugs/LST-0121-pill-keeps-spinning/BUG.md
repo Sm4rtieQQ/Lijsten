@@ -56,7 +56,7 @@ All in `src/composables/useSync.ts`; no new status, text, colour, timer or send.
 - `catchUpInFlight`: a full sync waits for a running catch-up fetch.
 - Whether a fetch starts, or its answer is dropped, follows from the queues and `owedPulls`, not from the status.
 
-**One run at a time:** `flushInFlight` and `syncInFlight` are not reset by a change of account, so a second send or full sync never overlaps the first. An old run can therefore not clear the flag of a new one. A send and a full sync can overlap, and have a flag each.
+**One run at a time:** `flushInFlight` and `syncInFlight` are not reset by a change of account, so a second send or full sync never overlaps the first. An old run can therefore not clear the flag of a new one. A send and a full sync can overlap, and have a flag each. (Changed by LST-0103: a change of account now does reset both, and an old run checks that it is still the current sign-in.)
 
 ## Verification
 

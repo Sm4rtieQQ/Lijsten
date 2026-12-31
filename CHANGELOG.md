@@ -23,6 +23,10 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   (LST-0121).
 - Loopt een volledige sync vast op een onverwachte fout, dan blijft de pill rood tot de volgende
   poging. Voorheen werd hij amber (LST-0123).
+- Log je in met een ander account terwijl er nog een sync loopt, dan worden de gegevens van dat
+  account nu meteen opgehaald. Voorheen kwam er niets binnen tot de volgende sync (LST-0103).
+- Eindigt je sessie tijdens het versturen, dan blijven de wijzigingen die nog niet zeker zijn
+  aangekomen bewaard tot je weer inlogt. Voorheen kon er een kwijtraken (LST-0128).
 
 ## [1.6.0] — 2026-12-08
 

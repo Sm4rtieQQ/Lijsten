@@ -114,7 +114,15 @@ interface FlushOptions {
    * opslag verschilt, en bij taken telt een ontbrekende tabel als deploy-gat.
    */
   queue?: QueueKind;
+  /**
+   * Is dit nog dezelfde keer inloggen (LST-0128)? Zo niet, dan stopt de run
+   * zonder fout: een request zou met de sessie van een ander vertrekken, of
+   * zonder. Wat niet zeker aankwam blijft in de wachtrij.
+   */
+  isCurrent?: () => boolean;
 }
+
+const ALWAYS = (): boolean => true;
 
 export async function flushOutbox(
   userId: string,
@@ -123,6 +131,7 @@ export async function flushOutbox(
   options: FlushOptions = {},
 ): Promise<FlushResult> {
   const kind: QueueKind = options.queue ?? "lists";
+  const isCurrent = options.isCurrent ?? ALWAYS;
   const store = QUEUE_STORES[kind];
   const stored = store.load(userId, backend);
   // Wachtende operaties eerst samenvoegen (§7.3): minder requests. De
@@ -256,16 +265,18 @@ export async function flushOutbox(
       (parked.length > 0
         ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
         : null);
-    store.saveMeta(
-      userId,
-      kind === "tasks" && error === null && !missingTable
-        ? { lastSyncedAt: new Date().toISOString(), lastError: null }
-        : {
-            lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,
-            lastError: error,
-          },
-      backend,
-    );
+    // Gestopt door een wissel van account: geen sync, en ook geen fout.
+    if (isCurrent())
+      store.saveMeta(
+        userId,
+        kind === "tasks" && error === null && !missingTable
+          ? { lastSyncedAt: new Date().toISOString(), lastError: null }
+          : {
+              lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,
+              lastError: error,
+            },
+        backend,
+      );
     return {
       ok: failure === null,
       error,
@@ -303,7 +314,11 @@ export async function flushOutbox(
       if (sent.has(pending[i]!.opId)) pending.splice(i, 1);
     }
 
-    const result = await applyBatch(batch, userId, client);
+    const result = await applyBatch(batch, userId, client, isCurrent);
+    // Gewisseld of uitgelogd (LST-0128): dit antwoord telt niet, ook niet als
+    // het goed lijkt. Zonder sessie raakt een update niets en geeft de server
+    // toch geen fout. Nog eens versturen kan geen kwaad.
+    if (!isCurrent()) return finish(null);
     if (result.ok || isAlreadyCreated(batch, result)) {
       succeeded(batch);
       continue;
@@ -314,7 +329,8 @@ export async function flushOutbox(
       // Eén bestaande rij laat de hele insert mislukken. Los opnieuw versturen:
       // alleen de echte duplicaten vallen weg, de rest komt alsnog aan.
       for (const entry of batch) {
-        const single = await applyEntry(entry, userId, client);
+        const single = await applyEntry(entry, userId, client, isCurrent);
+        if (!isCurrent()) return finish(null);
         if (single.ok || isAlreadyCreated([entry], single)) {
           succeeded([entry]);
           continue;
@@ -459,8 +475,9 @@ async function applyEntry(
   entry: OutboxEntry,
   userId: string,
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
 ): Promise<ApplyResult> {
-  return guarded(client, (signal) =>
+  return guarded(client, isCurrent, (signal) =>
     applyToClient(entry, userId, client, signal),
   );
 }
@@ -509,12 +526,13 @@ async function applyBatch(
   batch: readonly OutboxEntry[],
   userId: string,
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
 ): Promise<ApplyResult> {
   const [first] = batch;
   if (!first) return { ok: true, error: null, code: null, detail: null };
-  if (batch.length === 1) return applyEntry(first, userId, client);
+  if (batch.length === 1) return applyEntry(first, userId, client, isCurrent);
 
-  return guarded(client, async (signal) => {
+  return guarded(client, isCurrent, async (signal) => {
     if (first.type === "item.create") {
       const rows = batch.flatMap((entry) =>
         entry.type === "item.create" ? [itemRow(entry)] : [],
@@ -577,6 +595,7 @@ async function applyBatch(
  */
 async function guarded(
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
   run: (signal: AbortSignal) => PromiseLike<RawError>,
 ): Promise<ApplyResult> {
   // De plek in de rij meteen (synchroon) innemen, zodat een gelijktijdige
@@ -593,6 +612,11 @@ async function guarded(
     if (previous && !(await endsWithin(previous, REQUEST_TIMEOUT_MS))) {
       // Niets verstuurd: wie na ons komt, wacht nog steeds op het vorige.
       void previous.then(markEnded);
+      throw new Error("timeout");
+    }
+    // Tijdens het wachten gewisseld van account: niet meer versturen (LST-0128).
+    if (!isCurrent()) {
+      markEnded();
       throw new Error("timeout");
     }
 
