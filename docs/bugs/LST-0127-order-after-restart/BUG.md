@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0127 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -48,10 +48,45 @@ it on screen.
 
 ## Verification
 
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 04482ff
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/orderAfterRestart.spec.ts` ran with
+`npx --no-install vitest run src/composables/orderAfterRestart.spec.ts`. Result: **PASS** (10 of 10).
+
+Without the fix (scratch copy of HEAD with `src/lib/replayQueue.ts` from the diff base), this spec and
+`src/lib/replayQueue.spec.ts` give `Tests 12 failed | 43 passed (55)`. Six of the failures are in the new spec (lists
+and task lists: first, middle, two of five) and six are the unit tests for the place of a missing list.
+
+Also run: `npm run test` (104 files, 1506 tests passed), `vue-tsc -b` in the scratch copy (no errors) and
+`npm run format:check` (clean).
+
+### Regression scan
+
+| File                                        | Change | Note                                                                            |
+| ------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
+| `src/lib/replayQueue.ts:119`                | OK     | `putNew` only places a missing row; existing rows keep their order              |
+| `src/lib/sentCopy.ts`                       | OK     | Unchanged; it uses the same replay functions for its copies                     |
+| `src/lib/outbox.ts:566`                     | OK     | Unchanged; a list reorder waits behind a parked create, so it is replayed after |
+| `src/composables/orderAfterRestart.spec.ts` | OK     | New; drives the real composables with a refusing server                         |
+| `src/lib/replayQueue.spec.ts`               | OK     | Tests added only                                                                |
+| `AGENTS.md`, `CHANGELOG.md`                 | OK     | Match the fix                                                                   |
+
+No debug logging, new exception handling, weakened types or removed tests in the diff.
+
+### Required fixes before PR
+
+None.
+
 ## Notes / Follow-ups
 
 **Known limits.** The place depends on the clock. Both cases need a restart while the copy is behind; nothing is lost.
 
 - The device clock runs behind the server, and the copy has a list with a server time later than the time of the new
-  list. The new list goes below it.
+  list. The new list goes below it. For task lists the device that made them sets the time, so there the same happens
+  when the clock of another device runs ahead.
 - The device clock is set back between making two lists that both still wait. The second one goes below the first.
