@@ -228,13 +228,25 @@ describe("de app ging dicht tijdens de verhuizing (LST-0118)", () => {
       expect(TASKS.tasks.value).toMatchObject([{ name: "T3", todoListId: A }]);
     });
 
-    it("de taak zelf verwijderd: hij komt niet terug", async () => {
-      const { taskId } = await movedToB(ending);
-      TASKS.deleteTask(taskId);
-      await sendAll();
-      expect(server.rows("tasks")).toEqual([]);
-      expect(TASKS.tasks.value).toEqual([]);
-    });
+    // Ook als de server de verhuizing nu zou weigeren (B elders verwijderd).
+    it.each([
+      { path: "AB", gone: false },
+      { path: "AB", gone: true },
+      { path: "ABC", gone: true },
+    ])(
+      "$path, de taak zelf verwijderd, B elders weg: $gone",
+      async ({ path, gone }) => {
+        const { B, C, taskId } = await movedToB(ending);
+        if (path === "ABC") TASKS.updateTask(taskId, { todoListId: C! });
+        if (gone) server.tables.get("todo_lists")!.delete(B!);
+        TASKS.deleteTask(taskId);
+        moves = [];
+        await sendAll();
+        expect(moves).toEqual([]);
+        expect(server.rows("tasks")).toEqual([]);
+        expect(TASKS.tasks.value).toEqual([]);
+      },
+    );
 
     it("een oudere wachtrij zonder herkomst", async () => {
       const { A, B, taskId } = await setUp();

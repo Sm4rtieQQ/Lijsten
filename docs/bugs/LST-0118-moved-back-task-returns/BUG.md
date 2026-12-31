@@ -36,13 +36,44 @@ How the code tells the two apart:
 - **After a restart:** the marker is in the stored queue before the request leaves.
 - **Full storage:** the marker is shorter than the value it replaces, so it always fits. Taking it off may not fit; then it stays, which is the safe side.
 
+A marked move followed by deleting the task itself is dropped in `compactOutbox`: the delete goes by id, so it works wherever the row is. Without this, a move the server refuses would hold the delete back. A move with a failed attempt is left as it was.
+
 An update that keeps its list gets no marker, so it costs no extra queue write.
 
 The mirror case, list B deleted after the task went back to A, is "ABA, 0 keer mislukt, B weg" and "ABA, 1 keer mislukt, B weg" under each ending: the task stays in A.
 
 ## Verification
 
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 8feee9d
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/movedBackTaskListDelete.spec.ts` ran with `npx --no-install vitest run src/composables/movedBackTaskListDelete.spec.ts`. Result on HEAD: **PASS** (131 of 131), including "ABA, 1 keer mislukt, A weg" and "ABCA, 1 keer mislukt, A weg" under "dicht vóór het antwoord".
+
+Counter-check on a scratch copy with only `src/lib/sync.ts` from `origin/fix/lst-0119-full-storage-failed-deletes`: 6 failed, 125 passed. The two named cases fail there, as do 4 cases in the second describe block. The test therefore exercises the fix.
+
+Full suite on HEAD: 101 files, 1416 tests passed. `vue-tsc --noEmit -p tsconfig.app.json` reported nothing.
+
+### Regression scan
+
+| File                                       | Change | Note                                                                                                                                                                                                       |
+| ------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| src/lib/sync.ts (`needsMarker`, `prepare`) | OK     | Creates are marked as before; only a `task.update` with a different or unknown origin is added. No error handling changed. `pruneQueueForTodoList` still removes a marked move and adds the `task.delete`. |
+| src/lib/outbox.ts                          | OK     | Comment only.                                                                                                                                                                                              |
+| src/types/sync.ts                          | OK     | Comment only.                                                                                                                                                                                              |
+| src/lib/sync.sending.spec.ts               | OK     | Two tests added, none removed or weakened.                                                                                                                                                                 |
+| AGENTS.md, CHANGELOG.md                    | OK     | Match the code.                                                                                                                                                                                            |
+
+The two limits under Notes / Follow-ups (move that did not arrive with list B deleted elsewhere; queue written by an older version) are stated and were not counted against the fix.
+
+### Required fixes before PR
+
+None.
+
 ## Notes / Follow-ups
 
-- **Known limit:** the app closes during a move that did not arrive, and list B is deleted on another device. The server refuses the move until it is parked, and the move back waits behind it. A probe on the base branch gave the same queue, server rows and screen after a failed send with the app open. With the app closed this is new: before this fix the two moves were merged and the queue emptied by itself. The task stays on the screen. Specs: "B intussen elders verwijderd". The blocked queue itself is LST-0114.
+- **Known limit:** the app closes during a move, and list B is gone on the server when the move is sent again. Either another device deleted it, or this device did, with a full storage and the app closed a second time during that send. The server refuses the move until it is parked, and any later change to that task (the move back, a move to a third list, a new name) waits behind it. A probe on the base branch gave the same queue, server rows and screen after a failed send with the app open. With the app closed this is new: before this fix the two moves were merged and the queue emptied by itself. The task stays on the screen. Specs: "B intussen elders verwijderd". The blocked queue itself is LST-0114. After a failed send with the app open, a delete of the task waits behind the refused move too, as it does on the base branch.
 - **Older version:** if it closed during the send, its queue has no marker, so the bug can still happen that one time.
