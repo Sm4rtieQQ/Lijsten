@@ -799,25 +799,22 @@ async function doSync(): Promise<void> {
 
   // Een fout uit de flush (bv. van de andere wachtrij) blijft staan.
   lastError.value = pullError ?? lastError.value;
-  // Mislukte een pull al eerder en kwam hij nu ook niet binnen: nog steeds rood.
-  // Niet als hij op de ontbrekende `tasks`-tabel wacht (deploy-gat) of de opslag
-  // gewist is: dan komt er geen pull die het rood weer weghaalt.
-  let waits = false;
+  // Wacht een pull op de ontbrekende `tasks`-tabel (deploy-gat) of is de opslag
+  // gewist, dan komt hij voorlopig niet: niet rood laten en niets voor plannen.
+  const comes = (kind: QueueKind) =>
+    flushed[kind] ||
+    flushed.overtaken.includes(kind) ||
+    flushed.unsent.includes(kind);
   for (const kind of failedPulls.keys()) {
-    const comes =
-      flushed[kind] ||
-      flushed.overtaken.includes(kind) ||
-      flushed.unsent.includes(kind);
-    if (comes) continue;
-    failedPulls.delete(kind);
-    waits = true;
+    if (!comes(kind)) failedPulls.delete(kind);
   }
+  // Mislukte een pull al eerder en kwam hij nu ook niet binnen: nog steeds rood.
   pullError ??= [...failedPulls.values()][0] ?? null;
   lastError.value ??= pullError;
   recordSync(userId, flushed.clean);
   refreshStatus();
   if (dropped) planCatchUp();
-  else if (!waits) planOpenPull();
+  else if ([...owedPulls].some(comes)) planOpenPull();
 }
 
 export function useSync() {

@@ -827,6 +827,20 @@ describe("useSync — ophalen mislukt: het oude tijdstip blijft (LST-0104)", () 
     expect(status.value).toBe("pending");
     expect(times()).toEqual(OLD);
     expect(vi.getTimerCount()).toBe(0); // geen extra verzending
+    await syncWithServer();
+    expect(vi.getTimerCount()).toBe(0); // ook niet na een tweede sync
+  });
+
+  it("offline overgeslagen en daarna geen taken-tabel (deploy-gat): geen extra verzending", async () => {
+    addTask();
+    setOnline(false);
+    await syncWithServer();
+    withoutTable = true;
+    setOnline(true);
+    await wait(0);
+    await syncWithServer();
+    expect(status.value).toBe("pending");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("viel in de inhaalpull alleen de verbinding weg, dan is een volgende sync die niet kan versturen niet rood", async () => {
