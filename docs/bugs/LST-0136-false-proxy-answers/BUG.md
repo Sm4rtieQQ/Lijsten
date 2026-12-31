@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0136 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -18,7 +18,7 @@ Expected: a failed attempt; changes wait in the queue and what is on the device 
 **Failing test (3a):** `src/composables/useSync.session.spec.ts`
 Run with: `npx --no-install vitest run src/composables/useSync.session.spec.ts`
 
-It uses the installed supabase-js and the real `lib/supabase`; only `fetch` is fake. All 16 kinds of change (`item.reorder` is new in the table), each with six answers, and one pull: 97 failed before the fix. The cases for an account that is really empty passed before the fix and must keep passing.
+It uses the installed supabase-js and the real `lib/supabase`; only `fetch` is fake. All 16 kinds of change (`item.reorder` is new in the table), each with six answers, and one pull: 97 cases, all failing without the fix. Five more fail without it because they count the extra question. The case for an account that is really empty, with a readable total, passed before the fix and must keep passing.
 
 Not tried with a real proxy or on a real server.
 
@@ -46,7 +46,7 @@ Read in the source of PostgREST 12.2.3, 13.0.4 and 14.2, not measured. Which ver
 
 ## Chosen Approach
 
-Everything in `isFromDatabase`, no change in `sync.ts`. When an answer is uncertain, ask the database one question that something repeating the same answer cannot pass. Approved by the commander on 2026-12-31, with conditions on what counts as an answer.
+Everything in `isFromDatabase`, no change in `sync.ts`. When an answer is uncertain, ask the database one question that something repeating `[]` or `{"ok":true}` cannot pass. Approved by the commander on 2026-12-31, with conditions on what counts as an answer.
 
 Comparing with what is on the device (ask only when the answer is empty and the device has rows) was not chosen: with a readable total there is no extra request anyway, and it would need knowledge of the device in the pull.
 
@@ -62,7 +62,40 @@ Comparing with what is on the device (ask only when the answer is empty and the 
 ## Notes / Follow-ups
 
 - **Cost without a readable total:** one small request per empty pull. A pull that reads on until an empty page asks one question for that last page too.
-- **Not covered.** In these cases a change still counts as sent although the database never saw it:
+- **Not covered.** In these cases a false answer still counts: the change leaves the queue, or the pull empties the device until the next real pull.
   - A proxy answers a change with an empty 201 or 204. That looks exactly like the real answer.
-  - A proxy answers a change with another false success and lets reads through, or the network recovers just before the question.
-- **Risk:** if something between the app and the database changes the 406, a sync fails for a person without lists, but only when the question is asked. The same holds for a PostgREST so old that its errors have no code.
+  - A proxy answers a change with another false success and lets reads through, or the network recovers just before the question. The same for a pull that gets `[]`.
+  - A proxy answers a pull with `[]` and a `Content-Range` with a total. Then there is no question.
+  - A proxy answers everything with a 200 and an object that has its own text `id`. No proxy that does this is known.
+- **Risk:** if something between the app and the database changes the 406, a sync fails for a person without lists, but only when the question is asked. That can also be for an empty pull of tasks or to-do lists. The app then shows the existing connection text, and nothing says that the server did answer. The same holds for a PostgREST so old that its errors have no code.
+
+## Verification
+
+**Verdict:** PASS
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 1a4a94e
+**Score:** 9 / 10
+
+### Reproduction
+
+**Failing test (3a):** `useSync.session.spec.ts` and `supabase.spec.ts`: 307 passed.
+
+Counter-check in a scratch copy, with `supabase.ts` from the base branch and the specs of this branch:
+
+- `useSync.session.spec.ts`: 102 failed, 113 passed. With the fix: 215 passed.
+- `supabase.spec.ts`: 20 failed, 72 passed.
+
+The 102 are the 96 changes (16 kinds, 6 answers), the pull that gets `[]`, the empty account without a readable total, and four cases with an uncertain answer.
+
+Not tried with a real proxy or on a real server. The answers of PostgREST come from its source and were not checked in this verification.
+
+### Regression scan
+
+- `supabase.ts`: an error with an object, an error without a body other than a 404, and an empty 201 or 204 pass as before. The question keeps the session and the abort signal.
+- `sync.ts` (unchanged): a pull with `null` or an object still fails in `selectAll`. No `.from` or `.rpc` outside this file.
+- Specs: no cases removed.
+
+### Required fixes before PR
+
+None. After this commit only a comment in `supabase.ts` and Markdown changed.

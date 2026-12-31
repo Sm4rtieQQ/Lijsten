@@ -154,8 +154,8 @@ function parsed(body: string): unknown {
 
 /**
  * Antwoordt de database op de vraag om één rij als object? Dan geeft ze die rij,
- * of een 406 met een foutcode als er geen is. Iets dat op alles hetzelfde
- * antwoordt, zoals `[]` of `{"ok":true}`, valt zo door de mand.
+ * of een 406 met een foutcode als er geen is. Iets dat op
+ * alles `[]` of `{"ok":true}` antwoordt, valt zo door de mand.
  */
 async function isOneRow(answer: Response): Promise<boolean> {
   if (!answer.ok && answer.status !== 406) return false;
