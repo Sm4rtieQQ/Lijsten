@@ -184,7 +184,7 @@ const fades =
   "ml-[5px] flex-none whitespace-nowrap transition-[max-width,margin-left,opacity] duration-300 ease-[ease] group-data-[collapsed=true]:ml-0 group-data-[collapsed=true]:max-w-0 group-data-[collapsed=true]:opacity-0";
 
 const label = `${fades} max-w-[260px]`;
-const time = `${fades} max-w-30 overflow-hidden text-xs text-muted`;
+const time = `${fades} max-w-sync-time overflow-hidden text-xs text-muted`;
 
 const ariaLabel = computed(
   () =>
