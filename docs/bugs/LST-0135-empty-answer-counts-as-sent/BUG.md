@@ -68,6 +68,6 @@ Always refusing an empty 200 on a write was rejected: if the database does answe
 - **Not covered:** a proxy that answers a write with an empty 201 or 204. That looks exactly like the real answer, so the change counts as sent.
 - **Not measured:** the table above comes from the source of PostgREST, not from our own project.
 - A pull that gets such an answer is tried up to four times by supabase-js, about 7 seconds, as with a lost connection.
-- One of the first full test runs had two failures in a file this branch does not touch; the output was not kept. The runs after it passed.
+- The first full test run had two failures in a second file. Which one is not known, because the output was not kept. They did not come back in the three full runs after it.
 
 ## Verification
