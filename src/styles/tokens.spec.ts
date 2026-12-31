@@ -93,6 +93,56 @@ describe("tokens.css", () => {
   });
 });
 
+/*
+ * De sync-pill toont minder als zijn ruimte te klein is (§7.4). Hoe breed een
+ * tekst is, staat hier in `ch` (de breedte van de `0`), gemeten in Chromium met
+ * DM Sans 600 en de breedste cijfers. Die verhouding is bij elke lettergrootte
+ * gelijk. Verandert een tekst in de pill, meet dan opnieuw.
+ */
+describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
+  const pill = sources["components/SyncIndicator.vue"] ?? "";
+  const TIME = 4.343; // 00:00
+  const DATE = 8.673; // 04/04/2030
+  const DATE_TIME = 13.648; // 04/04/2030, 00:00
+  const SYNCED = 12.696; // Gesynchroniseerd
+  const NEVER = 1.298; // —
+  const PENDING = 7.186; // In wachtrij
+  const ERROR = 16.153; // Fout bij synchroniseren
+  /** 2 × 7px rand en 5px voor elke tekst; de dot is 0.25rem. */
+  const one = 19;
+  const two = 24;
+
+  it.each([
+    ["--container-pill-synced-time", two, SYNCED + TIME],
+    ["--container-pill-time", one, TIME],
+    ["--container-pill-date-time", one, DATE_TIME],
+    ["--container-pill-date", one, DATE],
+    ["--container-pill-synced-never", two, SYNCED + NEVER],
+    ["--container-pill-synced", one, SYNCED],
+    ["--container-pill-pending-time", two, PENDING + TIME],
+    ["--container-pill-pending", one, PENDING],
+    ["--container-pill-error", one, ERROR],
+  ])("%s is net genoeg voor zijn tekst", (name, px, ch) => {
+    const value = /^calc\((\d+)px \+ 0\.25rem \+ ([\d.]+)ch\)$/.exec(
+      token(tokensCss, name) ?? "",
+    );
+    expect(Number(value?.[1])).toBe(px);
+    expect(Number(value?.[2])).toBeGreaterThanOrEqual(ch);
+    expect(Number(value?.[2])).toBeLessThan(ch + 0.05);
+    expect(pill).toContain(`@max-${name.replace("--container-", "")}:`);
+  });
+
+  it.each([
+    ["--spacing-sync-time", DATE_TIME],
+    ["--spacing-sync-label", ERROR],
+    ["--spacing-sync-pill", ERROR],
+  ])("%s groeit mee met de letter", (name, ch) => {
+    const value = /^([\d.]+)ch$/.exec(token(tokensCss, name) ?? "");
+    expect(Number(value?.[1])).toBeGreaterThan(ch);
+    expect(pill).toContain(`max-w-${name.replace("--spacing-", "")}`);
+  });
+});
+
 /** De inhoud van het eerste blok `<selector> {` … `}` (zonder geneste blokken). */
 function block(css: string, selector: string): string {
   const start = css.indexOf(`${selector} {`);

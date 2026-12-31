@@ -84,12 +84,14 @@ onBeforeUnmount(() => {
            plek rechts (§7.4, LST-0041). De rij is zo hoog als de streep:
            knop en pill steken er gelijk boven en onder uit. Met `mt-[5px]`
            staat de streep op dezelfde hoogte als onder de titel van een lijst
-           (het titelveld daar is 5px hoger dan dit h1). -->
+           (het titelveld daar is 5px hoger dan dit h1). De pill krijgt alle
+           ruimte naast de knop; `-mr-1.5` telt het lege stuk achter de pijl mee
+           (LST-0124). -->
       <div
-        class="mt-[5px] flex h-[3px] items-center justify-between gap-4"
+        class="mt-[5px] flex h-[3px] items-center gap-px"
         data-testid="rule-row"
       >
-        <div class="flex min-w-0 items-center gap-3">
+        <div class="-mr-1.5 flex items-center gap-3">
           <UiAccentLine class="flex-none" data-testid="home-rule" />
           <UiButton
             variant="text-muted"

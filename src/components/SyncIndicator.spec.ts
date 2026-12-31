@@ -145,6 +145,55 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
     expect(classes.filter((c) => /min-[hw]-\d/.test(c))).toEqual(["min-w-0"]);
   });
 
+  // LST-0115, LST-0124: elke vorm heeft in de stijl zijn eigen kortere vorm.
+  // De tekst staat er altijd heel; de stijl verbergt wat niet past.
+  it.each([
+    ["synced", "today", "synced-time", "Gesynchroniseerd14:05"],
+    ["synced", "earlier", "synced-date", "07/12/2026, 09:30"],
+    ["synced", "never", "synced-never", "Gesynchroniseerd—"],
+    ["synced", "invalid", "synced-never", "Gesynchroniseerd—"],
+    ["pending", "today", "pending-time", "In wachtrij14:05"],
+    ["pending", "earlier", "pending", "In wachtrij"],
+    ["error", "today", "error", "Fout bij synchroniseren"],
+    ["syncing", "today", "syncing", ""],
+  ] as const)(
+    "%s, laatste sync %s: de vorm is %s",
+    async (status, when, form, text) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 11, 8, 15, 0, 0));
+        const wrapper = await mountPill(status);
+        holder.refs!.lastSyncedAt.value = {
+          today: new Date(2026, 11, 8, 14, 5).toISOString(),
+          earlier: new Date(2026, 11, 7, 9, 30).toISOString(),
+          never: null,
+          invalid: "geen datum",
+        }[when];
+        await vi.advanceTimersByTimeAsync(0);
+        expect(wrapper.attributes("data-form")).toBe(form);
+        expect(wrapper.get("button").text()).toBe(text);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("het tijdstip achter een datum is een eigen deel, dat apart weg kan (LST-0115)", async () => {
+    const wrapper = await mountPill("synced");
+    holder.refs!.lastSyncedAt.value = new Date(
+      2020,
+      11,
+      7,
+      9,
+      30,
+    ).toISOString();
+    await nextTick();
+    expect(wrapper.get('[data-testid="sync-time"]').text()).toBe(
+      "07/12/2020, 09:30",
+    );
+    expect(wrapper.get('[data-testid="sync-clock"]').text()).toBe(", 09:30");
+  });
+
   it("toont bij pending 'In wachtrij' en klapt dan niet in", async () => {
     vi.useFakeTimers();
     try {

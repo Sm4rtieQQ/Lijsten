@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
         </UiButton>
         <!-- Het aantal ligt los boven de pill, zodat niets verschuift; het
              klikvlak van de pill eronder blijft heel. -->
-        <div class="relative">
+        <div class="relative min-w-0 flex-1">
           <p
             v-if="todoList"
             class="pointer-events-none absolute right-0 bottom-full mb-0.5 text-sm whitespace-nowrap text-muted"

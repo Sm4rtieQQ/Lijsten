@@ -110,26 +110,32 @@ function isToday(iso: string): boolean {
   );
 }
 
-function syncTime(iso: string): string {
-  if (Number.isNaN(new Date(iso).getTime())) return "—";
-  return isToday(iso) ? formatTime(iso) : formatDateTime(iso);
-}
-
 /**
- * Een gesynchroniseerde pill met een datum (een sync van een andere dag)
- * laat het woord weg: dot en datum passen dan op één rij naast
- * `Mijn taken >` op 360px (LST-0068). Fout en wachtrij houden hun woorden
- * altijd en laten zo nodig het tijdstip weg (`visibleTime`). `aria-label` en
- * tooltip houden altijd beide. Net als `visibleTime` geen `computed`: die
- * onthoudt "vandaag" en klopt na middernacht niet meer.
+ * Welke tekst de pill toont als er ruimte genoeg is; `room` hieronder zegt per
+ * vorm wat er weggaat als die ruimte er niet is. Een gesynchroniseerde pill met
+ * een datum (een sync van een andere dag) laat het woord weg: dot en datum
+ * passen dan op één rij naast `Mijn taken >` op 360px (LST-0068). Bij een fout
+ * staat er nooit een tijdstip, in de wachtrij alleen als de laatste sync
+ * vandaag was (LST-0076). `aria-label` en tooltip houden altijd alles. Geen
+ * `computed`: die onthoudt "vandaag" en klopt na middernacht niet meer.
  */
-function hidesLabel(): boolean {
-  return (
-    status.value === "synced" &&
-    !!lastSyncedAt.value &&
-    !Number.isNaN(new Date(lastSyncedAt.value).getTime()) &&
-    !isToday(lastSyncedAt.value)
-  );
+type Form =
+  | "synced-time"
+  | "synced-date"
+  | "synced-never"
+  | "pending-time"
+  | "pending"
+  | "error"
+  | "syncing";
+
+function form(): Form {
+  const iso = lastSyncedAt.value;
+  const known = !!iso && !Number.isNaN(new Date(iso).getTime());
+  const today = known && isToday(iso);
+  if (status.value === "pending") return today ? "pending-time" : "pending";
+  if (status.value !== "synced") return status.value;
+  if (!known) return "synced-never";
+  return today ? "synced-time" : "synced-date";
 }
 
 function fullTimestamp(iso: string | null): string {
@@ -138,17 +144,25 @@ function fullTimestamp(iso: string | null): string {
   return formatDateTime(iso) || "—";
 }
 
-/**
- * Tijdstip in de pill, of `null` als het er niet bij past op 360px (LST-0076):
- * bij een fout nooit, in de wachtrij alleen als de laatste sync vandaag was.
- */
+/** Datum of tijd in de pill, of `null` als de vorm er geen heeft. */
 function visibleTime(): string | null {
-  const iso = lastSyncedAt.value;
-  if (status.value === "error") return null;
-  if (status.value === "pending") {
-    return iso && isToday(iso) ? formatTime(iso) : null;
+  const iso = lastSyncedAt.value ?? "";
+  switch (form()) {
+    case "synced-time":
+    case "pending-time":
+      return formatTime(iso);
+    case "synced-date":
+      return formatDateTime(iso).slice(0, -visibleClock().length);
+    case "synced-never":
+      return "—";
+    default:
+      return null;
   }
-  return iso ? syncTime(iso) : "—";
+}
+
+/** Het deel achter de datum: `, 14:05`. */
+function visibleClock(): string {
+  return `, ${formatTime(lastSyncedAt.value ?? "")}`;
 }
 
 /** Hele zinnen; `Synchroniseren…` heeft zijn leesteken al. */
@@ -169,7 +183,7 @@ const tooltip = computed(
  * rand. Maten = zichtbare maat + 2 × de rand.
  */
 const pill = [
-  "-mx-[14px] -my-[13px] inline-flex min-h-touch-grow max-w-[328px] min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
+  "-mx-[14px] -my-[13px] inline-flex min-h-touch-grow max-w-sync-pill min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
   "[transition:min-width_0.3s_ease,min-height_0.3s_ease,max-width_0.3s_ease,padding_0.3s_ease,background-color_0.18s_ease,color_0.18s_ease]",
   "disabled:cursor-default disabled:px-1 focus-visible:outline-offset-[-13px]",
   "group-data-[status=synced]:bg-positive-soft group-data-[status=synced]:text-positive",
@@ -185,8 +199,52 @@ const dot =
 const fades =
   "ml-[5px] flex-none whitespace-nowrap transition-[max-width,margin-left,opacity] duration-300 ease-[ease] group-data-[collapsed=true]:ml-0 group-data-[collapsed=true]:max-w-0 group-data-[collapsed=true]:opacity-0";
 
-const label = `${fades} max-w-[260px]`;
+const label = `${fades} max-w-sync-label`;
 const time = `${fades} max-w-sync-time overflow-hidden text-xs text-muted`;
+
+/*
+ * Te weinig ruimte (LST-0115, LST-0124): de pill toont minder in plaats van
+ * tekst af te knippen of over de knop ernaast te vallen. De wortel is een
+ * container zo breed als de vrije ruimte in de rij, en elke grens is een token
+ * in `ch`: de browser kiest de vorm zelf, bij elke lettergrootte en na elke
+ * draai, zonder te meten in code. Zonder tekst is de pill gelijk aan de
+ * ingeklapte: de laatste tekst wordt onzichtbaar en 0px breed in plaats van
+ * `hidden`, want zijn regelhoogte houdt de pill even hoog. Een fout houdt zijn
+ * woorden en eindigt op `…`.
+ */
+const room: Record<Form, { pill?: string; label?: string; time?: string }> = {
+  "synced-time": {
+    pill: "@max-pill-time:min-w-touch-grow @max-pill-time:justify-center @max-pill-time:p-0",
+    label: "@max-pill-synced-time:hidden",
+    time: "@max-pill-time:invisible @max-pill-time:ml-0 @max-pill-time:w-0",
+  },
+  "synced-date": {
+    pill: "@max-pill-date:min-w-touch-grow @max-pill-date:justify-center @max-pill-date:p-0",
+    time: "@max-pill-date:invisible @max-pill-date:ml-0 @max-pill-date:w-0",
+  },
+  "synced-never": {
+    pill: "@max-pill-synced:min-w-touch-grow @max-pill-synced:justify-center @max-pill-synced:p-0",
+    label:
+      "@max-pill-synced:invisible @max-pill-synced:ml-0 @max-pill-synced:w-0",
+    time: "@max-pill-synced-never:hidden",
+  },
+  "pending-time": {
+    pill: "@max-pill-pending:min-w-touch-grow @max-pill-pending:justify-center @max-pill-pending:p-0",
+    label:
+      "@max-pill-pending:invisible @max-pill-pending:ml-0 @max-pill-pending:w-0",
+    time: "@max-pill-pending-time:hidden",
+  },
+  pending: {
+    pill: "@max-pill-pending:min-w-touch-grow @max-pill-pending:justify-center @max-pill-pending:p-0",
+    label:
+      "@max-pill-pending:invisible @max-pill-pending:ml-0 @max-pill-pending:w-0",
+  },
+  error: {
+    label:
+      "@max-pill-error:min-w-0 @max-pill-error:shrink @max-pill-error:overflow-hidden @max-pill-error:text-ellipsis",
+  },
+  syncing: {},
+};
 
 const ariaLabel = computed(
   () =>
@@ -197,14 +255,15 @@ const ariaLabel = computed(
 
 <template>
   <div
-    class="group flex flex-col items-end gap-1.5"
+    class="group @container flex min-w-0 flex-1 justify-end text-xs font-semibold"
     :data-status="status"
+    :data-form="form()"
     :data-collapsed="isCollapsed ? 'true' : 'false'"
     aria-live="polite"
   >
     <button
       ref="pillEl"
-      :class="pill"
+      :class="[pill, room[form()].pill]"
       type="button"
       :disabled="isSyncing"
       :title="tooltip"
@@ -217,12 +276,24 @@ const ariaLabel = computed(
       <!-- Niet bezig: gekleurde dot + status. -->
       <template v-else>
         <span :class="dot" data-testid="sync-dot" aria-hidden="true" />
-        <span v-if="!hidesLabel()" :class="label" data-testid="sync-label">{{
-          statusLabel
-        }}</span>
-        <span v-if="visibleTime()" :class="time" data-testid="sync-time">{{
-          visibleTime()
-        }}</span>
+        <span
+          v-if="form() !== 'synced-date'"
+          :class="[label, room[form()].label]"
+          data-testid="sync-label"
+          >{{ statusLabel }}</span
+        >
+        <span
+          v-if="visibleTime()"
+          :class="[time, room[form()].time]"
+          data-testid="sync-time"
+          >{{ visibleTime()
+          }}<span
+            v-if="form() === 'synced-date'"
+            class="@max-pill-date-time:hidden"
+            data-testid="sync-clock"
+            >{{ visibleClock() }}</span
+          ></span
+        >
       </template>
     </button>
   </div>
