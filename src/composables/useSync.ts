@@ -56,13 +56,6 @@ const NOT_FLUSHED: FlushOutcome = {
   clean: false,
   overtaken: [],
 };
-/** Niets te versturen: elke pull mag (de inhaalpull zonder flush, LST-0080). */
-const NOTHING_TO_FLUSH: FlushOutcome = {
-  lists: true,
-  tasks: true,
-  clean: true,
-  overtaken: [],
-};
 
 /**
  * Sync-status + scheduler (singleton-state).
@@ -122,8 +115,12 @@ let flushInFlightRetriesParked = false;
 let syncInFlight: Promise<void> | null = null;
 /** Wachtrijen waarvan een pull is weggegooid en nog niet is ingehaald (LST-0080). */
 const owedPulls = new Set<QueueKind>();
+/** Wachtrijen waarvan de laatste pull een echte fout gaf (`pullError`). */
+const failedPulls = new Set<QueueKind>();
 /** De lopende stille inhaalpull; een volledige sync wacht erop. */
 let catchUpInFlight: Promise<void> | null = null;
+/** Verstuurd terwijl de inhaalpull liep: die ronde komt er meteen achteraan. */
+let flushedMeanwhile: FlushOutcome | null = null;
 /** De pulls per wachtrij, in volgorde van registreren (taken: `useTasks`, dan `useTodoLists`). */
 const pullers: Record<QueueKind, Puller[]> = { lists: [], tasks: [] };
 /** Luisteraars op het wisselen van gebruiker (`useTasks`, LST-0039). */
@@ -131,6 +128,8 @@ const userListeners = new Set<(userId: string | null) => void>();
 /** Navigatie is als offline bekend (`navigator.onLine === false`): status forceren
  *  op error en niet eens proberen te flushen (fast-path voor de D6-fix). */
 let offlineMode = false;
+/** Hoe vaak de verbinding wegviel; zo herkent een inhaalpull dat (LST-0080). */
+let connectionDrops = 0;
 let connectivityRegistered = false;
 
 /**
@@ -145,6 +144,7 @@ function registerConnectivityListeners(): void {
   connectivityRegistered = true;
   window.addEventListener("offline", () => {
     offlineMode = true;
+    connectionDrops += 1;
     status.value = "error";
     lastError.value = NETWORK_ERROR;
   });
@@ -246,7 +246,9 @@ export function bindSyncUser(userId: string | null): void {
   offlineMode = typeof navigator !== "undefined" && navigator.onLine === false;
   cancelScheduledFlush();
   owedPulls.clear();
+  failedPulls.clear();
   catchUpInFlight = null;
+  flushedMeanwhile = null;
   lastFullSyncStartedAt = null;
   if (retryTimer) {
     clearTimeout(retryTimer);
@@ -315,15 +317,38 @@ function startSyncTimer(delay: number): void {
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
     syncTimer = null;
-    if (boundUser && owedPulls.size > 0 && !loadAllQueues(boundUser).length) {
-      // Alleen een open pull: niets te versturen, dus geen flush (die zou de
-      // pill even op `syncing` zetten). Offline blijft hij open tot `online`.
+    // Alleen voor een open pull gezet, en die is intussen al ingehaald.
+    if (firstPendingAt === null && owedPulls.size === 0) return;
+    const ready = boundUser ? readyWithoutFlush(boundUser) : null;
+    if (ready) {
+      // Alleen een open pull: geen flush, die zou de pill even op `syncing`
+      // zetten. Offline blijft hij open tot `online`.
       cancelScheduledFlush();
-      if (navigator.onLine !== false) catchUp(NOTHING_TO_FLUSH);
+      if (navigator.onLine !== false) catchUp(ready);
       return;
     }
     void flushAndCatchUp();
   }, delay);
+}
+
+/**
+ * Kan de open pull zonder eerst te versturen (LST-0080)? Dan is er geen eigen
+ * wijziging gepland en heeft de open wachtrij niets meer te versturen (leeg, of
+ * alleen geparkeerd). `null`: gewoon versturen.
+ */
+function readyWithoutFlush(userId: string): FlushOutcome | null {
+  if (owedPulls.size === 0) return null;
+  const lists = loadQueue(userId, browserStorage);
+  const tasks = loadTaskQueue(userId, browserStorage);
+  const clean = lists.length + tasks.length === 0;
+  if (firstPendingAt !== null && !clean) return null;
+  const ready: FlushOutcome = {
+    lists: pinnedKeys(lists) !== null,
+    tasks: pinnedKeys(tasks) !== null,
+    clean,
+    overtaken: [],
+  };
+  return [...owedPulls].every((kind) => ready[kind]) ? ready : null;
 }
 
 /** Een geplande verzending vervalt (er wordt nu meteen verstuurd). */
@@ -511,6 +536,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     // Onverwerkte fout (vangnet): status op error, leesbare tekst, retry.
     lastError.value = toUserFacingError(err);
     status.value = "error";
+    recordSync(userId, false); // de lijsten kunnen al verstuurd zijn
     const queue = loadAllQueues(userId);
     scheduleRetry(nextRetryAttempt(queue));
     return NOT_FLUSHED;
@@ -554,7 +580,8 @@ function recordSync(userId: string, clean: boolean): void {
 function keepSyncedAt(userId: string): void {
   try {
     const meta = loadSyncMeta(userId, browserStorage);
-    if (meta.lastSyncedAt === lastSyncedAt.value) return;
+    // Geen tijdstip: de opslag is gewist (elders uitgelogd), niets terugzetten.
+    if (!meta.lastSyncedAt || meta.lastSyncedAt === lastSyncedAt.value) return;
     saveSyncMeta(
       userId,
       { ...meta, lastSyncedAt: lastSyncedAt.value },
@@ -601,6 +628,8 @@ async function runPulls(
       // Gebruiker gewisseld: niets bijhouden voor de nieuwe.
       if (boundUser !== userId) return { error: null, dropped: false };
     }
+    if (failed) failedPulls.add(kind);
+    else if (!dropped) failedPulls.delete(kind);
     if (dropped) owedPulls.add(kind);
     else if (!failed) owedPulls.delete(kind);
     anyDropped ||= dropped;
@@ -625,34 +654,49 @@ function flushAndCatchUp(): Promise<FlushOutcome> {
  */
 function catchUp(flushed: FlushOutcome): void {
   const userId = boundUser;
-  if (!userId || syncInFlight || catchUpInFlight) return;
-  if (![...owedPulls].some((kind) => flushed[kind])) return;
+  if (!userId || syncInFlight) return;
+  if (catchUpInFlight) {
+    flushedMeanwhile = flushed;
+    return;
+  }
+  if (!canCatchUp(flushed)) return;
   const run = doCatchUp(userId, flushed).finally(() => {
-    if (catchUpInFlight === run) catchUpInFlight = null;
+    if (catchUpInFlight !== run) return;
+    catchUpInFlight = null;
+    const next = flushedMeanwhile;
+    flushedMeanwhile = null;
+    if (next) catchUp(next);
   });
   catchUpInFlight = run;
 }
 
+/** Staat er een pull open die na deze verzending door kan? */
+function canCatchUp(flushed: FlushOutcome | null): boolean {
+  return flushed !== null && [...owedPulls].some((kind) => flushed[kind]);
+}
+
 async function doCatchUp(userId: string, flushed: FlushOutcome): Promise<void> {
-  const owedBefore = [...owedPulls];
+  const drops = connectionDrops;
   const { error, dropped } = await runPulls(userId, flushed);
   // Gewisseld, of er wacht een volledige sync: die doet alles opnieuw.
   if (boundUser !== userId || syncInFlight) return;
+  // Pas ingehaald als alles binnen is: ook wat nu mislukte staat open.
+  if (error) for (const kind of failedPulls) owedPulls.add(kind);
+  // Intussen verstuurd: die ronde haalt meteen op wat nog open staat.
+  if (canCatchUp(flushedMeanwhile)) return;
   if (error) {
-    // Pas ingehaald als alles binnen is: open blijft wat open stond.
-    for (const kind of owedBefore) owedPulls.add(kind);
-    // Viel de verbinding weg, dan is dat geen fout van de pull.
-    if (!offlineMode) {
+    // Viel de verbinding weg, dan is dat geen fout van de pull (ook niet als
+    // ze alweer terug is): `online` haalt hem alsnog binnen.
+    if (connectionDrops === drops && !offlineMode) {
       pullError = error;
       lastError.value = error;
     }
-  } else if (!dropped && flushed.lists && flushed.tasks) {
+  } else if (!dropped && failedPulls.size === 0) {
     // Alles binnen: ook een eerdere pull-fout is hiermee voorbij.
+    if (lastError.value === pullError) lastError.value = null;
     pullError = null;
-    if (flushed.clean) {
-      lastError.value = null;
-      markSynced(userId);
-    }
+    const { lists, tasks, clean } = flushedMeanwhile ?? flushed;
+    if (lists && tasks) recordSync(userId, clean);
   }
   refreshStatus();
   if (dropped) planCatchUp();
@@ -687,15 +731,18 @@ async function doSync(): Promise<void> {
   const userId = boundUser;
   if (!userId || !supabase) return;
   lastFullSyncStartedAt = Date.now();
+  pullError = null;
+  failedPulls.clear();
   if (catchUpInFlight) {
     // Eerst de stille inhaalpull afwachten, maar wel meteen de spinner.
     pulling = true;
     refreshStatus();
+    if (!offlineMode) status.value = "syncing";
     await catchUpInFlight;
     pulling = false;
     if (boundUser !== userId) return;
+    failedPulls.clear();
   }
-  pullError = null;
 
   // Een volledige sync probeert ook de geparkeerde operaties opnieuw (#10).
   const flushed = await runFlush(true);

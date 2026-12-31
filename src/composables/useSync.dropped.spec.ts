@@ -33,9 +33,13 @@ import {
   browserStorage,
   loadQueue,
   loadSyncMeta,
+  loadTaskQueue,
   saveQueue,
   saveSyncMeta,
+  syncMetaKey,
+  taskQueueKey,
 } from "../lib/storage";
+import { isParked } from "../types/sync";
 import { useLists } from "./useLists";
 import {
   AUTO_PULL_MIN_INTERVAL_MS,
@@ -80,6 +84,10 @@ let pulls = 0;
 let duringWrite: (() => void) | null = null;
 /** De server geeft op elk request van dit soort een (tijdelijke) fout. */
 let failing: "select" | "write" | "write tasks" | null = null;
+/** Alleen het eerstvolgende ophalen mislukt. */
+let failNextSelect = false;
+/** De server weigert de taken definitief: die wijziging parkeert (#10). */
+let refusing = false;
 /** Houdt de pull vast tussen de lijsten en de taken, tot `release()`. */
 let release: (() => void) | null = null;
 let gate: Promise<void> | null = null;
@@ -107,6 +115,7 @@ const setOnline = (value: boolean) => {
 };
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const SERVER_ERROR: PgError = { code: "57014", message: "timeout" };
+const REFUSED: PgError = { code: "23514", message: "check" };
 // Telt de pull-rondes en kan er een vasthouden.
 registerPuller(async () => {
   pulls += 1;
@@ -130,6 +139,8 @@ beforeEach(async () => {
   during = {};
   pulls = 0;
   failing = null;
+  failNextSelect = false;
+  refusing = false;
   duringWrite = null;
   gate = null;
   const server = fakeSupabase({
@@ -138,6 +149,10 @@ beforeEach(async () => {
         const change = duringWrite;
         duringWrite = null;
         change?.();
+        if (refusing && table === "tasks") return REFUSED;
+      } else if (failNextSelect) {
+        failNextSelect = false;
+        return SERVER_ERROR;
       }
       const kind = op === "select" ? "select" : "write";
       return failing === kind || failing === `${kind} ${table}`
@@ -170,9 +185,12 @@ beforeEach(async () => {
   pulls = 0;
 });
 
-afterEach(() => {
+afterEach(async () => {
   stopWatching?.();
   stopWatching = null;
+  release?.(); // ook na een mislukte spec loopt er niets meer
+  release = null;
+  await wait(0);
   setOnline(true);
   L.reset();
   bindSyncUser(null);
@@ -508,5 +526,110 @@ describe("useSync — de stille inhaalpull (LST-0080)", () => {
     expect(seen).toEqual(ordinary);
     expect(pulls).toBe(2);
     expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it("alleen een geparkeerde wijziging over: de inhaalpull laat de pill met rust", async () => {
+    refusing = true;
+    addTask();
+    await wait(5 * MAX_FLUSH_WAIT_MS);
+    expect(loadTaskQueue(USER).map(isParked)).toEqual([true]);
+    during.lists = () => {
+      addItem();
+      void flushNow();
+    };
+    await syncWithServer();
+    await wait(0);
+    expect(status.value).toBe("error");
+    expect(queueLength.value).toBe(1);
+    expect(titles()[0]).toBe("Lijst");
+    pulls = 0;
+    watchPill();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(pulls).toBe(1);
+    expect(seen).toEqual([]);
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    expect(queueLength.value).toBe(1);
+    expect(lastSyncedAt.value).toBe(EARLIER);
+  });
+
+  it("na een fout ingehaald terwijl de andere wachtrij faalt: daarna niet meer rood", async () => {
+    await dropWithNothingLeft();
+    failing = "select";
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(status.value).toBe("error");
+    failing = "write tasks";
+    addTask();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(titles()[0]).toBe("Nieuw");
+    expect(status.value).toBe("error"); // de taak is nog niet verstuurd
+    failing = null;
+    await wait(10 * MAX_FLUSH_WAIT_MS);
+    expect(queueLength.value).toBe(0);
+    expect(status.value).toBe("synced");
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it("weer online terwijl de inhaalpull nog loopt: niet rood, en alsnog ingehaald", async () => {
+    await dropWithNothingLeft();
+    holdPull();
+    await wait(FLUSH_DEBOUNCE_MS);
+    setOnline(false);
+    setOnline(true);
+    await wait(0);
+    watchPill();
+    failNextSelect = true; // de lopende pull faalt nog op de oude verbinding
+    release?.();
+    await wait(0);
+    expect(failNextSelect).toBe(false);
+    expect(seen).not.toContain("error");
+    expect(status.value).toBe("synced");
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+    expect(lastSyncedAt.value).not.toBe(EARLIER);
+    const done = pulls;
+    await wait(2 * MAX_FLUSH_WAIT_MS);
+    expect(pulls).toBe(done);
+  });
+
+  it("een tik tijdens een inhaalpull na een fout: ook dan meteen de spinner", async () => {
+    await dropWithNothingLeft();
+    failing = "select";
+    await wait(FLUSH_DEBOUNCE_MS);
+    failing = null;
+    addItem();
+    holdPull();
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(status.value).toBe("error");
+    const sync = syncWithServer();
+    expect(status.value).toBe("syncing");
+    release?.();
+    await sync;
+    expect(status.value).toBe("synced");
+  });
+
+  it("loopt het versturen halverwege vast: ook dan blijft het opgeslagen tijdstip oud", async () => {
+    await dropWithNothingLeft();
+    addItem();
+    addTask();
+    const setItem = Storage.prototype.setItem;
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === taskQueueKey(USER)) throw new Error("quota");
+        setItem.call(this, key, value);
+      });
+    await wait(FLUSH_DEBOUNCE_MS); // de lijsten zijn verstuurd, de taken niet
+    full.mockRestore();
+    expect(loadQueue(USER)).toEqual([]);
+    expect(status.value).toBe("error");
+    expect(loadSyncMeta(USER).lastSyncedAt).toBe(EARLIER);
+  });
+
+  it("elders uitgelogd tijdens het versturen: de sync-meta komt niet terug", async () => {
+    await dropWithNothingLeft();
+    addItem();
+    duringWrite = () => localStorage.clear();
+    await syncWithServer();
+    expect(duringWrite).toBeNull();
+    expect(localStorage.getItem(syncMetaKey(USER))).toBeNull();
   });
 });

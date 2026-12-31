@@ -10,8 +10,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk
   apparaat. Voorheen kon de server het antwoord afkappen en ontbrak de rest zonder melding.
 - Wijzig je iets terwijl de app gegevens ophaalt, dan komen de wijzigingen van je andere
-  apparaten nu vanzelf alsnog binnen. Het tijdstip naast de pill verspringt pas als alles
-  binnen is; voorheen telde zo'n sync als gelukt terwijl er niets was opgehaald.
+  apparaten nu vanzelf alsnog binnen. Het tijdstip naast de pill verspringt dan pas als ze er
+  zijn; voorheen telde zo'n sync als gelukt terwijl er niets was opgehaald.
 
 ## [1.6.0] — 2026-12-08
 

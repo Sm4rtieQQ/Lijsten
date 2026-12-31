@@ -81,8 +81,23 @@ None. Optional: the Reproduction Steps still say "6 of the 7 tests fail"; the sp
 
 The second minor point (`doFlush`, the stored time) was real: a new spec, `één wachtrij mislukt: ook in de opslag blijft het tijdstip oud`, failed on fbb4839. Fixed with `recordSync`, which puts the old time back whenever a pull is owed, also when one of the queues failed. All specs in `src/composables` pass (349).
 
+### After the branch review
+
+The branch review (against 33bc993) found six gaps in the catch-up pull. Each got a spec that failed first:
+
+- Only a parked change left: the catch-up went through a full send, so the pill spun for a moment. It now pulls without sending.
+- A catch-up error stayed red for good when the next catch-up ran while the other queue was failing.
+- A connection drop during a catch-up, back before the old request failed: red, and no new attempt. A send during a catch-up is now remembered and followed up at once.
+- A tap during a catch-up after an earlier error showed no spinner until that catch-up was done.
+- Signed out in another tab during a full sync: the stored sync time was written back.
+- An unexpected error halfway through a send left the new time in storage.
+
+All specs in `src/composables` pass (355).
+
 ## Notes / Follow-ups
 
 - **Separate bug, not fixed here:** signing in on another account while the previous account's sync is still running joins that old sync (`syncInFlight` is not reset in `bindSyncUser`), so nothing is fetched for the new account until the next sync. Shown with a throwaway spec, on the base branch too.
 - **Unchanged:** a send with an empty outbox (app to the background, back online) still records a new time when no pull is owed.
-- **Unchanged:** the owed pull is kept per tab and in memory. After a restart the app does a full sync anyway.
+- **Separate, not fixed here:** a full sync whose pull really fails (not thrown away) after a clean send still records a new time, next to a red pill. Same on the base branch.
+- **Separate, not fixed here:** a full sync whose send fails skips the pull; the retry then sends and records a new time, but nothing is fetched until the next full sync. Same on the base branch.
+- **Unchanged:** the owed pull is kept per tab and in memory. After a restart the app does a full sync anyway. A sync in another tab still updates the time shown in this tab, also while this tab owes a pull.
