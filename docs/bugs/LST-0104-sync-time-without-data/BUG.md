@@ -37,9 +37,41 @@ All in `src/composables/useSync.ts`:
 
 - `runPulls` keeps a failed pull in `owedPulls`, like a thrown-away one. The line in `doCatchUp` that did this for the catch-up only is gone.
 - `doFlush` reports the queues it could not send (`unsent`: an error, offline, or an unexpected error). `doSync` marks their pull as open. A storage cleared elsewhere, another account and a missing tasks table are not in it.
-- Right after the lists are sent, `doFlush` puts the old time back in the storage when a pull still has to follow.
+- Right after the lists are sent, `doFlush` puts the old time back in the storage when a pull still has to follow, and also when the user signed out or switched during the send.
+- `doSync` no longer forgets an earlier failed pull. If the next full sync cannot fetch that data either, the pill stays red until it is in.
 
 ## Notes / Follow-ups
 
 - Between the write in `flushOutbox` and the write that puts the old time back there is no request or timer, only the end of an awaited call. Another tab that reads exactly then would show the new time until this sync ends.
+- After a full sync where only the sending failed, the pill is green with the old time during the short catch-up pull that follows the retry, as in LST-0080.
+- Each tab keeps its own open pulls. A second tab that sends successfully writes its own new time, which the first tab then shows.
 - The open pull is kept in memory. After a restart the app does a full sync anyway.
+
+## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** ec93ffc
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/useSync.dropped.spec.ts` with `npx vitest run src/composables/useSync.dropped.spec.ts`. Result: **PASS**, 65 of 65.
+
+The same specs against `useSync.ts` of the base branch (in a throwaway copy): 23 fail, 42 pass. The failures cover both LST-0104 and LST-0105, so both bugs reproduce without the fix and are gone with it.
+
+Full suite: 88 files, 1117 tests pass. `vue-tsc -b` and `eslint src/composables` are clean.
+
+Extra check (throwaway copy only): the app closes during the fetch after a task was sent. The old time stays.
+
+### Regression scan
+
+| File                                    | Change | Note                                                                                                 |
+| --------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------- |
+| src/composables/useSync.ts              | OK     | A failed or skipped pull stays open; no new loop, no removed error handling, matches the Fix section |
+| src/composables/useSync.dropped.spec.ts | OK     | Only new specs and fake-server options; no test removed or weakened                                  |
+| AGENTS.md, CHANGELOG.md                 | OK     | Describe the new behaviour                                                                           |
+
+### Required fixes before PR
+
+None.

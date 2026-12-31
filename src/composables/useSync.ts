@@ -75,8 +75,8 @@ const SEND_FAILED: FlushOutcome = {
  * - `pending`:  outbox heeft openstaande (niet gefaalde) operaties.
  * - `syncing`:  een flush of pull draait op dit moment.
  * - `error`:    een operatie of de pull is mislukt (de outbox wordt met
- *               backoff herhaald; de pull bij de volgende sync), of er staan
- *               geparkeerde operaties in de outbox (#10).
+ *               backoff herhaald; de pull bij de volgende sync of verzending),
+ *               of er staan geparkeerde operaties in de outbox (#10).
  *
  * Er zijn twee wachtrijen (LST-0039): lijsten (`lijstjes:queue:<userId>`) en
  * taken (`lijstjes:task-queue:<userId>`). Beide gaan onder hetzelfde
@@ -117,7 +117,7 @@ let lastFullSyncStartedAt: number | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let flushing = false;
 let pulling = false;
-/** Fout van de laatste pull; houdt de pill rood tot de volgende sync. */
+/** Fout van een mislukte pull; houdt de pill rood tot alles binnen is. */
 let pullError: string | null = null;
 let flushInFlight: Promise<FlushOutcome> | null = null;
 /** Probeert de lopende flush ook de geparkeerde operaties opnieuw (#10)? */
@@ -125,7 +125,7 @@ let flushInFlightRetriesParked = false;
 let syncInFlight: Promise<void> | null = null;
 /** Wachtrijen waarvan een pull nog moet: weggegooid, mislukt of niet gestart. */
 const owedPulls = new Set<QueueKind>();
-/** Wachtrijen waarvan de laatste pull een echte fout gaf (`pullError`). */
+/** Wachtrijen die sinds een echte fout (`pullError`) niet meer binnenkwamen. */
 const failedPulls = new Set<QueueKind>();
 /** De lopende stille inhaalpull; een volledige sync wacht erop. */
 let catchUpInFlight: Promise<void> | null = null;
@@ -471,6 +471,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     return SEND_FAILED;
   }
   const userId = boundUser;
+  const shownAt = lastSyncedAt.value;
   flushing = true;
   status.value = "syncing";
   let cleared = false;
@@ -489,8 +490,12 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     // een andere gebruiker. Niets aan de status, meta of retry van de nieuwe
     // gebruiker veranderen. Heeft een ander tabblad de opslag gewist, dan ook
     // niets meer voor deze gebruiker schrijven: geen meta, geen pull; de
-    // status volgt in `finally` (LST-0058).
-    if (boundUser !== userId) return NOT_FLUSHED;
+    // status volgt in `finally` (LST-0058). Alleen het tijdstip gaat terug: de
+    // pull van deze gebruiker komt er niet meer.
+    if (boundUser !== userId) {
+      keepSyncedAt(userId, shownAt);
+      return NOT_FLUSHED;
+    }
     cleared = Boolean(lists.cleared);
     if (cleared) return NOT_FLUSHED;
     // `flushOutbox` schreef al een nieuw tijdstip, maar er moet nog een pull:
@@ -597,16 +602,12 @@ function recordSync(userId: string, clean: boolean): void {
  * Er is wel verstuurd maar nog niet alles binnen (LST-0080): het oude tijdstip
  * blijft staan, ook in de sync-meta, waar `flushOutbox` al een nieuw schreef.
  */
-function keepSyncedAt(userId: string): void {
+function keepSyncedAt(userId: string, time = lastSyncedAt.value): void {
   try {
     const meta = loadSyncMeta(userId, browserStorage);
     // Geen tijdstip: de opslag is gewist (elders uitgelogd), niets terugzetten.
-    if (!meta.lastSyncedAt || meta.lastSyncedAt === lastSyncedAt.value) return;
-    saveSyncMeta(
-      userId,
-      { ...meta, lastSyncedAt: lastSyncedAt.value },
-      browserStorage,
-    );
+    if (!meta.lastSyncedAt || meta.lastSyncedAt === time) return;
+    saveSyncMeta(userId, { ...meta, lastSyncedAt: time }, browserStorage);
   } catch {
     // Best effort, zoals `markSynced`.
   }
@@ -760,8 +761,8 @@ async function doSync(): Promise<void> {
   const userId = boundUser;
   if (!userId || !supabase) return;
   lastFullSyncStartedAt = Date.now();
-  pullError = null;
-  failedPulls.clear();
+  const earlierError = pullError;
+  pullError = null; // tijdens de sync toont de pill de spinner
   if (catchUpInFlight) {
     // Eerst de stille inhaalpull afwachten, maar wel meteen de spinner.
     pulling = true;
@@ -770,7 +771,6 @@ async function doSync(): Promise<void> {
     await catchUpInFlight;
     pulling = false;
     if (boundUser !== userId) return;
-    failedPulls.clear();
   }
 
   // Een volledige sync probeert ook de geparkeerde operaties opnieuw (#10).
@@ -798,6 +798,9 @@ async function doSync(): Promise<void> {
 
   // Een fout uit de flush (bv. van de andere wachtrij) blijft staan.
   lastError.value = pullError ?? lastError.value;
+  // Mislukte een pull al eerder en kwam hij nu ook niet binnen: nog steeds rood.
+  if (failedPulls.size > 0) pullError ??= earlierError;
+  lastError.value ??= pullError;
   recordSync(userId, flushed.clean);
   refreshStatus();
   if (dropped) planCatchUp();

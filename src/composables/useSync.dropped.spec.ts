@@ -775,6 +775,63 @@ describe("useSync — ophalen mislukt: het oude tijdstip blijft (LST-0104)", () 
     expect(times()).toEqual(OLD);
   });
 
+  it("daarna mislukt ook het versturen: na de retry pas groen als alles binnen is", async () => {
+    failing = "select";
+    await syncWithServer();
+    addItem();
+    failing = "write";
+    await syncWithServer();
+    failing = null;
+    holdPull();
+    await wait(MAX_FLUSH_WAIT_MS);
+    expect(queueLength.value).toBe(0);
+    expect(status.value).toBe("error");
+    expect(times()).toEqual(OLD);
+    release?.();
+    await wait(0);
+    expect(status.value).toBe("synced");
+    expect(times()).toEqual([now(), now()]);
+  });
+
+  it("daarna een weggegooide pull: rood tot de inhaalpull binnen is", async () => {
+    failing = "select";
+    await syncWithServer();
+    failing = null;
+    during.lists = addItem;
+    await syncWithServer();
+    expect(status.value).toBe("error");
+    expect(times()).toEqual(OLD);
+    await wait(FLUSH_DEBOUNCE_MS);
+    expect(status.value).toBe("synced");
+    expect(titles()).toEqual(["Nieuw", "Nieuw"]);
+  });
+
+  it("daarna een volledige sync: de pill is tijdens het ophalen niet rood", async () => {
+    failing = "select";
+    await syncWithServer();
+    failing = null;
+    watchPill();
+    await syncWithServer();
+    expect(seen).toContain("syncing");
+    expect(seen).not.toContain("error");
+    expect(status.value).toBe("synced");
+  });
+
+  it.each([
+    ["uitgelogd", null],
+    ["een ander account", OTHER],
+  ])(
+    "%s tijdens het versturen: in de opslag blijft het oude tijdstip",
+    async (_name, next) => {
+      addItem();
+      duringWrite = () => bindSyncUser(next);
+      await syncWithServer();
+      await wait(0);
+      expect(loadQueue(USER)).toEqual([]); // het versturen zelf lukte
+      expect(loadSyncMeta(USER).lastSyncedAt).toBe(EARLIER);
+    },
+  );
+
   it("geen eigen lus, en bij doortypen hooguit één poging per verzending", async () => {
     failing = "select";
     await syncWithServer();
@@ -1007,7 +1064,12 @@ describe("useSync — versturen mislukt in een volledige sync (LST-0105)", () =>
   it("offline gestart zonder wijzigingen: weer online geen tijdstip zonder gegevens", async () => {
     setOnline(false);
     await syncWithServer();
+    holdPull();
     setOnline(true);
+    await wait(0);
+    expect(pulls).toBe(1);
+    expect(times()).toEqual(OLD);
+    release?.();
     await wait(0);
     expect(titles()).toEqual(["Nieuw", "Nieuw"]);
     expect(times()).toEqual([now(), now()]);
