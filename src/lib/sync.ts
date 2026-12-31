@@ -243,8 +243,8 @@ export async function flushOutbox(
    * nooit aan. Eén keer schrijven, en alleen als er iets verandert.
    *
    * Loopt de kopie achter (volle opslag), dan blijft het verstuurde tot het
-   * eind staan, met zijn merkteken: de kopie bijwerken zou de ruimte innemen
-   * die `finish` nodig heeft om te bewaren wat er mislukt is. Past ook deze
+   * eind staan (creates met hun merkteken): de kopie bijwerken zou de ruimte
+   * innemen die `finish` nodig heeft om te bewaren wat er mislukt is. Past ook deze
    * wachtrij niet, dan blijft de vorige staan en gaat het versturen door.
    *
    * Geeft `false` als de opslag gewist is: dan gaat er niets meer weg.

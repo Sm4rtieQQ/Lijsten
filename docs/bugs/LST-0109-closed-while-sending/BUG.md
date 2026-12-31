@@ -51,7 +51,7 @@ sent a second time.
 - `src/lib/sync.ts`: `prepare` runs before every request. It stops the run when the stored queue is cleared, and
   otherwise writes the queue only if something changed. It starts from the queue as stored now. If that queue does not
   fit, the previous one stays and sending goes on. When the local copy is behind (`isInCopy` in `src/lib/sentCopy.ts`),
-  what was sent stays in the queue, marked, until the end of the run: updating the copy earlier would use the space
+  what was sent stays in the queue until the end of the run, the creates with their mark: updating the copy earlier would use the space
   `finish` needs to save what failed (found in the branch review). `notArrived` clears the mark this run set when the server refused the whole
   request (missing table, or a bundle with a duplicate).
 
@@ -96,7 +96,7 @@ None. The known limits are listed under Notes / Follow-ups.
 - **Known limit:** a queue left behind by an older version that was closed while sending has no mark. The old bug can
   still happen that one time.
 - **Known limit:** a create that arrived, was deleted on another device and is then sent again comes back. This now only
-  concerns the request that was in flight.
+  concerns the request that was in flight, or every create of the run when the local copy is behind (full storage).
 - **Known limit:** a create that never arrived, in a list that was deleted on another device, is sent and refused. It
   then counts and parks like any other refused create, also when the item was deleted here in the meantime. Before, the
   create and its delete dropped out together.
