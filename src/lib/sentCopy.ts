@@ -89,18 +89,21 @@ export function isInCopy(
  * de ruimte vrij. Past de volledige stand niet, dan krijgen alle kopieën
  * alleen het vertrekkende, zodat wat nog wacht die ruimte niet inneemt. Past
  * ook dat niet, dan blijft de oude kopie staan. Een volle opslag houdt het
- * versturen nooit tegen.
+ * versturen nooit tegen. Geeft `true` als het vertrekkende nu in elke kopie
+ * staat (of er geen kopie is).
  */
 export function keepInCopy(
   userId: string,
   kind: QueueKind,
   queues: Leaving,
   backend: StorageBackend,
-): void {
-  if (queues.leaving.length === 0) return;
+): boolean {
+  if (queues.leaving.length === 0) return true;
   const behind = COPIES[kind].flatMap(
     (find) => find(userId, queues, backend) ?? [],
   );
-  if (!storageWasFull(() => behind.forEach((c) => c.saveAll()))) return;
-  for (const { saveLeaving } of behind) storageWasFull(saveLeaving);
+  if (!storageWasFull(() => behind.forEach((c) => c.saveAll()))) return true;
+  // Eerst allemaal proberen: `every` op zich zou na de eerste volle stoppen.
+  const full = behind.map(({ saveLeaving }) => storageWasFull(saveLeaving));
+  return !full.includes(true);
 }

@@ -13,6 +13,8 @@ import {
   PARK_AFTER_ATTEMPTS,
   compactOutbox,
   createOutboxEntry,
+  nextRetryAttempt,
+  pinnedKeys,
   pruneQueueForTodoList,
 } from "./outbox";
 import {
@@ -25,7 +27,7 @@ import {
   saveTaskQueue,
   type StorageBackend,
 } from "./storage";
-import { flushOutbox } from "./sync";
+import { backoffMs, flushOutbox } from "./sync";
 import {
   fakeSupabase,
   missingTableError,
@@ -310,6 +312,229 @@ describe("volle opslag tijdens het versturen (LST-0109)", () => {
     expect(result).toMatchObject({ ok: true, syncedCount: 3, queuedCount: 0 });
     expect(loadQueue(USER, mem.backend)).toEqual([]);
     expect(textInCopy(mem)).toBe("nieuw");
+  });
+});
+
+describe("volle opslag: een mislukte poging telt altijd (LST-0119)", () => {
+  const deletes = (from: number, to: number): OutboxOpPayload[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({
+      type: "item.delete",
+      itemId: uuid(from + i),
+      listId: LIST,
+    }));
+  /** Een opslag zonder één vrij teken, met deze tekst van item 1 in de kopie. */
+  const fullWith = (text: string, ...ops: OutboxOpPayload[]) => {
+    const mem = memory();
+    const items = [item(1, text)];
+    saveLists(
+      USER,
+      [{ id: LIST, title: "Boodschappen", createdAt: T0, items }],
+      mem.backend,
+    );
+    saveQueue(USER, entries(...ops), mem.backend);
+    mem.limit = mem.used();
+    return mem;
+  };
+  const offline = { code: "", message: "Failed to fetch" };
+  const refused = { code: "42501", message: "geweigerd" };
+  const attempts = (mem: ReturnType<typeof memory>) =>
+    loadQueue(USER, mem.backend).map((entry) => entry.attempts);
+
+  it("een bundel verwijderingen na een gelukte create", async () => {
+    const mem = fullWith(
+      "item 1",
+      { type: "item.create", item: item(1) },
+      ...deletes(2, 9),
+    );
+    const { client } = fakeSupabase({
+      errorFor: ({ op }) => (op === "delete" ? refused : null),
+    });
+
+    const first = await flushOutbox(USER, client, mem.backend);
+    expect(first).toMatchObject({ ok: false, syncedCount: 1, queuedCount: 8 });
+    expect(attempts(mem)).toEqual(Array(8).fill(1));
+    expect(loadQueue(USER, mem.backend).every(hasFailed)).toBe(true);
+
+    await flushOutbox(USER, client, mem.backend);
+    expect(attempts(mem)).toEqual(Array(8).fill(2));
+  });
+
+  it("een verstuurde wijziging gaat niet nog eens, ook als de kopie achterloopt", async () => {
+    const mem = fullWith(
+      "oud",
+      { type: "item.update", item: item(1, "nieuw") },
+      ...deletes(2, 9),
+    );
+    let updates = 0;
+    const { client } = fakeSupabase({
+      errorFor: ({ op }) => {
+        if (op === "delete") return offline;
+        updates += 1;
+        return null;
+      },
+    });
+
+    for (let run = 0; run < 3; run += 1)
+      await flushOutbox(USER, client, mem.backend);
+
+    expect(updates).toBe(1);
+    expect(attempts(mem)).toEqual(Array(8).fill(3));
+    expect(loadLists(USER, mem.backend)?.[0]?.items[0]?.text).toBe("nieuw");
+  });
+
+  it.each<[string, OutboxOpPayload[]]>([
+    ["een update", [{ type: "item.update", item: item(1, "nieuw") }]],
+    [
+      "creates",
+      [2, 3, 4, 5].map((n) => ({ type: "item.create", item: item(n) })),
+    ],
+    ["een verwijdering", deletes(2, 2)],
+  ])("%s, terwijl er niets verstuurd is", async (_name, ops) => {
+    for (const error of [offline, refused]) {
+      const mem = fullWith("oud", ...ops);
+      const before = loadQueue(USER, mem.backend);
+      const { client } = fakeSupabase({ errorFor: () => error });
+
+      const result = await flushOutbox(USER, client, mem.backend);
+
+      expect(result.ok).toBe(false);
+      const after = loadQueue(USER, mem.backend);
+      expect(after).toEqual(
+        before.map((entry) => ({ ...entry, attempts: 1, lastError: "" })),
+      );
+      expect(after.every(hasFailed)).toBe(true);
+    }
+  });
+
+  /** Eén verwijdering met deze stand, in een volle opslag. */
+  const fullWithState = (state: Partial<OutboxEntry>) => {
+    const mem = memory();
+    const [entry] = entries(...deletes(2, 2));
+    saveQueue(USER, [{ ...entry!, ...state } as OutboxEntry], mem.backend);
+    mem.limit = mem.used();
+    return mem;
+  };
+  const failWith = (error: typeof refused) =>
+    fakeSupabase({ errorFor: () => error }).client;
+
+  it("past het weghalen van het merkteken niet, dan blijft het staan", async () => {
+    const mem = memory();
+    saveTaskQueue(
+      USER,
+      entries({ type: "task.create", task: task(1) }),
+      mem.backend,
+    );
+    const { client } = fakeSupabase({
+      errorFor: () => {
+        mem.limit = mem.used(); // vol geraakt tijdens het request
+        return missingTableError("tasks");
+      },
+    });
+
+    const result = await flushOutbox(USER, client, mem.backend, {
+      queue: "tasks",
+    });
+
+    expect(result).toMatchObject({ ok: true, missingTable: true });
+    expect(loadTaskQueue(USER, mem.backend)[0]).toMatchObject({
+      attempts: 0,
+      ...SENDING,
+    });
+  });
+
+  it("een tijdelijke fout zet de weigeringen terug, dus de volgende parkeert niet", async () => {
+    const mem = fullWithState({ attempts: 2, rejections: 2, lastError: "x" });
+
+    await flushOutbox(USER, failWith(offline), mem.backend);
+    expect(loadQueue(USER, mem.backend)[0]).toMatchObject({
+      attempts: 3,
+      rejections: 0,
+      lastError: "x",
+    });
+
+    mem.limit = Infinity;
+    const result = await flushOutbox(USER, failWith(refused), mem.backend);
+    expect(result).toMatchObject({ ok: false, parkedCount: 0 });
+    expect(result.queue[0]).toMatchObject({ attempts: 4, rejections: 1 });
+  });
+
+  it("past parkeren niet, dan is het een gewone fout tot er weer plek is", async () => {
+    const mem = fullWithState({ attempts: 2, rejections: 2, lastError: "x" });
+
+    const result = await flushOutbox(USER, failWith(refused), mem.backend);
+
+    expect(result).toMatchObject({ ok: false, queuedCount: 1, parkedCount: 0 });
+    expect(result.error).not.toBeNull();
+    expect(result.queue).toEqual(loadQueue(USER, mem.backend));
+    expect(result.queue[0]).toMatchObject({ attempts: 3, rejections: 2 });
+    expect(pinnedKeys(result.queue)).toBeNull(); // dus geen pull
+
+    mem.limit = Infinity;
+    expect(
+      await flushOutbox(USER, failWith(refused), mem.backend),
+    ).toMatchObject({ ok: true, parkedCount: 1 });
+  });
+
+  it("past bij elke stand, en van 9 naar 10 blijft de backoff maximaal", async () => {
+    for (const attempts of [0, 1, 8, 9, 10, 99])
+      for (const rejections of [undefined, 0, 2, 9])
+        for (const lastError of [null, "", "x"])
+          for (const parkedAt of [undefined, T0])
+            for (const error of [offline, refused]) {
+              const state = { attempts, lastError };
+              const mem = fullWithState({
+                ...state,
+                ...(rejections !== undefined && { rejections }),
+                ...(parkedAt && { parkedAt }),
+              });
+              const { queue } = await flushOutbox(
+                USER,
+                failWith(error),
+                mem.backend,
+                { retryParked: true },
+              );
+              expect(queue).toEqual(loadQueue(USER, mem.backend));
+              expect(queue[0]!.attempts).toBeGreaterThanOrEqual(attempts || 1);
+              if (attempts >= 8 && !parkedAt)
+                expect(backoffMs(nextRetryAttempt(queue))).toBe(60_000);
+            }
+    const mem = fullWithState({ attempts: 9 });
+    const { queue } = await flushOutbox(USER, failWith(offline), mem.backend);
+    expect(queue[0]!.attempts).toBe(9);
+  });
+
+  it("weigert de opslag de kopie, dan gaat het verstuurde toch niet nog eens", async () => {
+    // Bekende grens: de kopie houdt de oude waarde tot de volgende pull.
+    const mem = fullWith(
+      "oud",
+      { type: "item.update", item: item(1, "nieuw") },
+      ...deletes(2, 9),
+    );
+    const { setItem } = mem.backend;
+    mem.backend.setItem = (key, value) => {
+      if (key.includes(":data:"))
+        throw new DOMException("vol", "QuotaExceededError");
+      setItem(key, value);
+    };
+    const { client } = fakeSupabase({
+      errorFor: ({ op }) => (op === "delete" ? offline : null),
+    });
+
+    const result = await flushOutbox(USER, client, mem.backend);
+
+    expect(result).toMatchObject({ ok: false, syncedCount: 1, queuedCount: 8 });
+    expect(attempts(mem)).toEqual(Array(8).fill(1));
+    expect(loadLists(USER, mem.backend)?.[0]?.items[0]?.text).toBe("oud");
+  });
+
+  it("een andere opslagfout dan vol komt gewoon naar buiten", async () => {
+    const mem = fullWithState({});
+    mem.backend.setItem = () => {
+      throw new TypeError("kapot");
+    };
+    await expect(
+      flushOutbox(USER, failWith(offline), mem.backend),
+    ).rejects.toThrow("kapot");
   });
 });
 
