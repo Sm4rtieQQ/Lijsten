@@ -2,7 +2,12 @@ import { ref, type Ref } from "vue";
 
 import { NETWORK_ERROR } from "../lib/errorMessages";
 import { isLocalDate, localDateString } from "../lib/localDate";
-import { createOutboxEntry, pinnedKeys } from "../lib/outbox";
+import {
+  createOutboxEntry,
+  deletedTaskIds,
+  pinnedKeys,
+  wasRefused,
+} from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
 import { replayTasks } from "../lib/replayQueue";
 import {
@@ -451,6 +456,25 @@ function taskIdsOfList(todoListId: string): string[] {
 }
 
 /**
+ * De taken die alleen `queue` kent: niet in het geheugen, in geen enkele lijst,
+ * en niet al verwijderd. Na een herstart is dat een taak die vóór het venster
+ * van 90 dagen is afgerond (LST-0111). Alleen met een geweigerde wijziging, zie
+ * `wasRefused`.
+ */
+function refusedQueueOnlyTaskIds(queue: readonly OutboxEntry[]): string[] {
+  const skip = deletedTaskIds(queue);
+  for (const task of tasks.value) skip.add(task.id);
+  for (const task of Object.values(olderDays.value).flat()) skip.add(task.id);
+  return queue.flatMap((entry) =>
+    (entry.type === "task.create" || entry.type === "task.update") &&
+    wasRefused(entry) &&
+    !skip.has(entry.task.id)
+      ? [entry.task.id]
+      : [],
+  );
+}
+
+/**
  * Haalt alle taken van takenlijst `todoListId` lokaal weg (cache en oudere
  * dagen), zonder operaties. Geeft hun ids. `useTodoLists` werkt eerst de
  * wachtrij bij (met `taskIdsOfList`) en roept dit pas daarna aan (LST-0058).
@@ -569,6 +593,7 @@ export function useTasks() {
     moveTaskToDate,
     loadTasksForDay,
     taskIdsOfList,
+    refusedQueueOnlyTaskIds,
     removeTasksOfList,
   };
 }

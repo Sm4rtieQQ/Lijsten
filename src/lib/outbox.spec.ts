@@ -16,6 +16,7 @@ import {
   nextBatch,
   nextRetryAttempt,
   pruneQueueForList,
+  wasRefused,
 } from "./outbox";
 
 const entry = (op: OutboxOpPayload): OutboxEntry => createOutboxEntry(op);
@@ -79,6 +80,24 @@ describe("pruneQueueForList", () => {
       expect(pruneQueueForList([order], "gone")).toEqual([]);
     },
   );
+});
+
+describe("wasRefused (LST-0111)", () => {
+  const entry = createOutboxEntry({ type: "list.delete", listId: "A" });
+
+  it.each<[string, Partial<OutboxEntry>, boolean]>([
+    ["nooit geprobeerd", {}, false],
+    ["wordt verstuurd", { attempts: 0, lastError: "" }, false],
+    ["tijdelijke fout", { attempts: 2, lastError: "x", rejections: 0 }, false],
+    ["één keer geweigerd", { attempts: 1, rejections: 1 }, true],
+    [
+      "geparkeerd, daarna een tijdelijke fout",
+      { attempts: 4, rejections: 0, parkedAt: "2026-12-31T10:00:00.000Z" },
+      true,
+    ],
+  ])("%s", (_, state, expected) => {
+    expect(wasRefused({ ...entry, ...state } as OutboxEntry)).toBe(expected);
+  });
 });
 
 describe("nextRetryAttempt", () => {

@@ -345,8 +345,9 @@ export function pruneQueueForList(
 /**
  * De taakwachtrij voor het verwijderen van een takenlijst (LST-0050), zonder
  * de operaties van de lijst zelf en de reorders van zijn taken. `taskIds` zijn
- * de taken die op het scherm in die lijst staan; hun wachtende wijzigingen
- * vervallen ook, ook geparkeerde.
+ * de taken die op het scherm in die lijst staan, plus de geweigerde die alleen
+ * de wachtrij kent (LST-0111); hun wachtende wijzigingen vervallen ook, ook
+ * geparkeerde.
  *
  * - **Al in deze lijst op de server:** de cascade verwijdert de taak mee.
  * - **Hierheen verhuisd door een wachtende wijziging:** op de server staat de
@@ -423,6 +424,17 @@ export function pruneQueueForTodoList(
       .filter((id) => movedHere.has(id) && !deleted.has(id))
       .map((taskId) => createOutboxEntry({ type: "task.delete", taskId })),
   ];
+}
+
+/**
+ * Heeft de server deze operatie geweigerd (nu op rij, of geparkeerd)? Alleen
+ * dan vervalt met een lijst de wijziging van een taak die dit tabblad niet kent
+ * (LST-0111). Een nooit geweigerde kan van een ander tabblad zijn dat de taak
+ * nog verhuist: zonder die wijziging neemt de cascade de taak eerst mee.
+ * Niet op `lastError`: dat staat er ook bij een tijdelijke fout.
+ */
+export function wasRefused(entry: OutboxEntry): boolean {
+  return isParked(entry) || (entry.rejections ?? 0) > 0;
 }
 
 /** De taken waarvoor een `task.delete` wacht. */
