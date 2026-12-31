@@ -88,7 +88,11 @@ describe("wasRefused (LST-0111)", () => {
   it.each<[string, Partial<OutboxEntry>, boolean]>([
     ["nooit geprobeerd", {}, false],
     ["wordt verstuurd", { attempts: 0, lastError: "" }, false],
-    ["tijdelijke fout", { attempts: 2, lastError: "x", rejections: 0 }, false],
+    [
+      "tijdelijke fout, ook na een eerdere weigering",
+      { attempts: 2, lastError: "x", rejections: 0 },
+      false,
+    ],
     ["één keer geweigerd", { attempts: 1, rejections: 1 }, true],
     [
       "geparkeerd, daarna een tijdelijke fout",
