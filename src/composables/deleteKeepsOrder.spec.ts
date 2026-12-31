@@ -197,6 +197,10 @@ describe("een lijst verwijderen met een wachtende volgorde (LST-0097)", () => {
     };
     await flushNow();
     expect(screen()).toEqual([D, C, A]);
+    // Wat van de volgorde nog wacht, noemt de verwijderde lijst niet meer.
+    for (const entry of loadQueue(USER))
+      if (entry.type === "list.reorder")
+        expect(entry.listIds).toEqual([D, C, A]);
     await restartOffline();
     expect(screen()).toEqual([D, C, A]);
     await expectOrder([D, C, A]);
@@ -233,6 +237,35 @@ describe("een lijst verwijderen met een wachtende volgorde (LST-0097)", () => {
 
     for (const gone of [B, C, A]) LISTS.deleteList(gone);
     expect(queueTypes()).toEqual(["list.delete", "list.delete", "list.delete"]);
+    await expectOrder([D]);
+    expect(status.value).toBe("synced");
+  });
+});
+
+describe("een lijst verwijderen terwijl de geparkeerde volgorde onderweg is (LST-0097)", () => {
+  it("de poging telt, de verwijderde lijst komt niet terug in de volgorde", async () => {
+    await start();
+    onRequest = (request) => (isOrder(request) ? REFUSED : null);
+    LISTS.reorderLists([D, B, C, A]);
+    for (let i = 0; i < 3; i += 1) await syncWithServer();
+    expect(loadQueue(USER)).toMatchObject([{ attempts: 3 }]);
+
+    onRequest = (request) => {
+      if (!isOrder(request)) return;
+      onRequest = (next) => (isOrder(next) ? REFUSED : null);
+      LISTS.deleteList(B);
+      return REFUSED;
+    };
+    await syncWithServer();
+    const order = loadQueue(USER).find((e) => e.type === "list.reorder");
+    expect(order).toMatchObject({ listIds: [D, C, A] });
+    expect(order?.attempts).toBeGreaterThan(3);
+    expect(order && isParked(order)).toBe(true);
+
+    // Tot er één over is: de volgorde vervalt en de pill herstelt.
+    LISTS.deleteList(C);
+    LISTS.deleteList(A);
+    expect(queueTypes()).not.toContain("list.reorder");
     await expectOrder([D]);
     expect(status.value).toBe("synced");
   });

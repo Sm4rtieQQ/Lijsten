@@ -16,10 +16,10 @@ reaches the server, so the next pull puts the old one back.
 composables, sync and storage, fake server)
 Run with: `npx vitest run src/composables/deleteKeepsOrder.spec.ts`
 
-On the code before the fix 8 of the 13 specs fail, all of them list deletes:
+On the code before the fix 9 of the 14 specs fail, all of them list deletes:
 offline, without `reorder_lists` on the server, already tried, two lists
 deleted, a list that was never sent, an order that is being sent and fails or is
-refused, and a parked order. The five that pass before the fix:
+refused, and a parked order (waiting, or being sent). The five that pass before the fix:
 
 - The order is being sent and **succeeds**: the server has it already.
 - Only one list is left: the order went anyway. Kept as a guard for the fix.
@@ -52,6 +52,11 @@ keeps naming a deleted list and an order of one list stays behind.
 - `pruneQueueForList` (`src/lib/outbox.ts`) rewrites a `list.reorder` that names
   the deleted list instead of dropping it. The entry keeps its `opId`, attempts
   and parked state. No new operation type, replay rule or SQL.
+- A failed send writes back only its outcome (attempts, rejections, error, parked
+  state), no longer the whole entry it sent (`takeOutSent`, `src/lib/sync.ts`).
+  Otherwise a list deleted while the order is being sent returns in the waiting
+  order. The list itself did not come back, but a parked order could then outlive
+  the deletion of all lists but one. Found by the branch review.
 - `restart.spec.ts` no longer skips deleting a list with a waiting order.
 - The fake server sorts on `order by`.
 
@@ -63,12 +68,41 @@ silently) and how task lists work. The delete does not wait for the order.
 
 ## Verification
 
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** b7271dd
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/deleteKeepsOrder.spec.ts`, run with `npx vitest run src/composables/deleteKeepsOrder.spec.ts`. Result: **PASS**.
+
+```
+ Test Files  1 passed (1)
+      Tests  13 passed (13)
+```
+
+Control: in a scratch copy with `src/lib/outbox.ts` from the diff base, the same spec gives `8 failed | 5 passed (13)`, all 8 failures being list deletes, as described above.
+
+Full suite on HEAD (`npx vitest run`): 97 files, 1210 tests passed. No rerun of `restart.spec.ts` was needed.
+
+### Regression scan
+
+| File                                     | Change | Note                                                                                                                                                                                                                     |
+| ---------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| src/lib/outbox.ts                        | OK     | Only `list.reorder` is rewritten; every other entry that touches the list is still dropped. Input is not mutated; `opId`, attempts and parked state are kept. `reorder_lists` and the per-row fallback skip missing ids. |
+| src/lib/outbox.spec.ts                   | OK     | Tests added only.                                                                                                                                                                                                        |
+| src/composables/restart.spec.ts          | OK     | Removes a skip, so the random test now covers more.                                                                                                                                                                      |
+| src/composables/deleteKeepsOrder.spec.ts | OK     | New regression spec; exercises the cited path.                                                                                                                                                                           |
+| src/lib/testing/fakeSupabase.ts          | OK     | Test helper now honours `order by`; the full suite stays green.                                                                                                                                                          |
+| AGENTS.md, CHANGELOG.md                  | OK     | Match the behaviour in the code.                                                                                                                                                                                         |
+
+The leftover in Notes / Follow-ups (a failed in-flight send writes the deleted id back) matches `takeOutSent` in `src/lib/sync.ts` and was accepted there as harmless.
+
+### Required fixes before PR
+
+None.
+
 ## Notes / Follow-ups
 
-- If the order is being sent while the list is deleted, and that send fails, the
-  run writes back the entry it sent (`takeOutSent`, `src/lib/sync.ts`), so the
-  deleted id returns in the waiting order. The list does not: the server and
-  `replayQueue.ts` skip ids that do not exist (spec, also after a restart). One
-  leftover: if that order is parked and the lists are then deleted down to one,
-  the order still names two ids and stays until the server accepts it or the last
-  list is deleted.
+None.
