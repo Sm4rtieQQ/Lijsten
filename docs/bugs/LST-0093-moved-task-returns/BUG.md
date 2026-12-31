@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0093 (Kendo tinkerberg, Lijsten), with the full-storage cases in comments #775 and #778
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -70,8 +70,9 @@ Alternatives not taken:
   delete of T does not hold the delete of B.
 - **Queue saved by an older version (no `fromTodoListId`):** the list of an
   earlier waiting operation on T counts as its origin. A lone old update into B
-  can be a move or a rename; no `task.delete` then. At worst T returns in its
-  old list, as today; no task is lost.
+  can be a move or a rename; no `task.delete` then. The same when such an old
+  update is merged with a newer move that does know its origin: the origin stays
+  unknown. At worst T returns in its old list, as today; no task is lost.
 - **Create already merged with its move** (storage full): the stored copy still
   shows T in the old list, and that is the only trace. It then gets the
   `task.delete` too.
@@ -79,6 +80,47 @@ Alternatives not taken:
   existed because of this bug.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** b0d09f6 (diff base 31826a1)
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/movedTaskListDelete.spec.ts` -> ran with `npx vitest run src/composables/movedTaskListDelete.spec.ts`. Result: **PASS**.
+
+```
+Test Files  1 passed (1)
+     Tests  22 passed (22)
+```
+
+Control run: the same spec on a copy outside the worktree, with `outbox.ts`,
+`idMigration.ts`, `types/sync.ts`, `useTasks.ts` and `useTodoLists.ts` taken
+from 31826a1: 15 failed, 7 passed. The spec therefore does demonstrate the
+defect, including the #775 and #778 full-storage cases.
+
+Also on HEAD: full suite 96 files / 1193 tests passed, `vue-tsc --noEmit -p
+tsconfig.app.json` clean, `eslint src/lib src/composables src/types` clean.
+
+### Regression scan
+
+| File | Change | Note |
+|------|--------|------|
+| src/lib/outbox.ts | OK | `task.delete` only for tasks a waiting change moved into the list; compaction keeps the earliest origin |
+| src/composables/useTodoLists.ts | OK | Deleted tasks left out of `waitForTaskIds` |
+| src/composables/useTasks.ts | OK | Origin read before `place()`; comment update |
+| src/types/sync.ts, src/lib/idMigration.ts | OK | Optional field, rewritten by the migration |
+| src/composables/restart.spec.ts | OK | Exclusion removed, so the random test now covers more |
+| src/lib/idMigration.spec.ts, src/lib/outbox.todoLists.spec.ts | OK | Cases added; the queue length 3 -> 4 follows from the extra seeded entry |
+| AGENTS.md, CHANGELOG.md | OK | Match the behaviour |
+
+No debug output, removed error handling or weakened types found.
+
+### Required fixes before PR
+
+None. The limits under Notes / Follow-ups (LST-0102 and the LST-0096 full-storage
+case) remain open and were not verified here.
 
 ## Notes / Follow-ups
 
@@ -95,3 +137,14 @@ Alternatives not taken:
   (469 ended with something parked): 0 failures with the fix, 57 with the old
   code. 3000 runs with failing connections, changes made during a send and, in
   2000 of them, a full storage until the send: 0 failures.
+- Considered after the branch review: let that merge take the newer origin. Not
+  done: PR #121 (LST-0070) reads a missing origin as "unknown" and then also
+  drops the waiting list deletes, so the cascade cannot take the task. An origin
+  that looks known but is not would lose that protection. Keeping the two
+  updates apart was tried too and lost a task in 1 of 2000 random runs.
+- Known limit: a `task.create` that is being sent while its task is moved and
+  the new list deleted, and that the server then refuses for good, stays parked
+  with the `task.delete` behind it. Deleting such a task by hand already does
+  the same on the base; before this fix the list delete cleared the queue.
+- After the verifier's commit (b0d09f6) only comments, one spec and Markdown
+  changed.

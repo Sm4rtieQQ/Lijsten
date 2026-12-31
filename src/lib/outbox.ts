@@ -142,7 +142,8 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         drop(`task.update:${entry.task.id}`);
         remember(
           `task.update:${entry.task.id}`,
-          // De server kent de taak nog van vóór de eerste van de twee.
+          // De server kent de taak nog van vóór de eerste van de twee. Weet die
+          // (oudere wachtrij) zijn herkomst niet, dan blijft hij onbekend.
           replaced?.type === "task.update"
             ? { ...entry, fromTodoListId: replaced.fromTodoListId }
             : entry,

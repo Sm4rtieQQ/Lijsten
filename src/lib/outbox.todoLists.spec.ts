@@ -288,6 +288,14 @@ describe("pruneQueueForTodoList", () => {
       expect(pruneQueueForTodoList(q, "A", ["T1"])).toEqual(q);
     });
 
+    it("samenvoegen met een oudere wijziging zonder herkomst: onbekend blijft onbekend", () => {
+      // De taak kan dan terugkomen in zijn oude lijst, maar raakt nooit kwijt.
+      const compacted = compactOutbox([move("T1", "B"), move("T1", "A", "B")]);
+      expect(compacted).toHaveLength(1);
+      expect(compacted[0]).not.toHaveProperty("fromTodoListId", "B");
+      expect(pruneQueueForTodoList(compacted, "A", ["T1"])).toEqual([]);
+    });
+
     it("samenvoegen houdt de eerste herkomst vast", () => {
       const onward = move("T1", "C", "A");
       expect(compactOutbox([move("T1", "A", "B"), onward])).toEqual([

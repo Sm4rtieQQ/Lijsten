@@ -167,7 +167,8 @@ interface DeleteTodoListOp extends OutboxEntryBase {
    * Taken met een wachtende create/update op het moment van verwijderen (bv.
    * een verhuizing uit deze lijst). Is er daarvan een geparkeerd, dan wacht
    * de delete erachter: anders verwijdert de cascade een taak die op de
-   * server nog in deze lijst staat. Ontbreekt = nergens op wachten.
+   * server nog in deze lijst staat. Een taak met een wachtende `task.delete`
+   * staat er niet bij (LST-0093). Ontbreekt = nergens op wachten.
    */
   waitForTaskIds?: string[];
 }

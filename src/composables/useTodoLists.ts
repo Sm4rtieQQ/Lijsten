@@ -42,7 +42,9 @@ import {
  *   (`todo_list.reorder` zet `position`). Het apparaat zet `createdAt` en
  *   `updatedAt` (besluit 13).
  * - Verwijderen haalt ook de taken van de lijst lokaal weg en schrapt hun
- *   wachtende operaties; de server verwijdert ze mee (cascade).
+ *   wachtende operaties; de server verwijdert ze mee (cascade). Een taak die
+ *   er met een wachtende wijziging heen verhuisde krijgt een eigen
+ *   `task.delete` (LST-0093).
  */
 let boundUser: string | null = null;
 /** Verhoogd bij elk wisselen van gebruiker: een lopende pull van de vorige telt niet. */
