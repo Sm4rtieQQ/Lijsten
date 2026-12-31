@@ -18,6 +18,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Zolang je taken nog niet zijn opgehaald, staat er `Taken ophalen…` in plaats van
   `Geen open taken`, `Niets gepland.` of `Alles is ingepland.`, en staan er geen aantallen op
   de kaarten, in de koppen en in de kalender.
+- Verwijder je een takenlijst terwijl je taken nog niet zijn opgehaald, dan staat er
+  `Verwijdert ook alle taken in deze lijst.` in plaats van een te laag aantal.
 
 ## [1.6.0] — 2026-12-08
 

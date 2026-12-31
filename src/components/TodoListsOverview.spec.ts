@@ -212,6 +212,65 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
     expect(wrapper.find("#confirm-list-input").exists()).toBe(false);
   });
 
+  async function openDelete(): Promise<void> {
+    wrapper = mount(TodoListsOverview, { attachTo: document.body });
+    await wrapper
+      .get('button[aria-label="Takenlijst Werk verwijderen"]')
+      .trigger("click");
+    await nextTick();
+  }
+  const deleteLine = () => wrapper!.find('[data-testid="delete-open-tasks"]');
+
+  it("verwijderen vóór de eerste keer ophalen noemt geen aantal, ook niet met eigen taken (LST-0110)", async () => {
+    TODO.todoLists.value = [todoList("A", "Werk")];
+    tasksKnown.value = false;
+    await openDelete();
+    expect(deleteLine().text()).toBe(
+      "Verwijdert ook alle taken in deze lijst.",
+    );
+
+    tasks.value = [task("1", "A")]; // hier toegevoegd, nog niets opgehaald
+    await nextTick();
+    expect(deleteLine().text()).toBe(
+      "Verwijdert ook alle taken in deze lijst.",
+    );
+
+    const confirm = wrapper!.get("#confirm-list-input");
+    await confirm.setValue("Werk");
+    (confirm.element as HTMLInputElement).form!.dispatchEvent(
+      new Event("submit"),
+    );
+    await nextTick();
+    expect(mocks.deleteTodoList).toHaveBeenCalledWith("A");
+  });
+
+  it("de taken komen binnen terwijl de dialoog open is: het aantal, of geen regel bij nul (LST-0110)", async () => {
+    TODO.todoLists.value = [todoList("A", "Werk")];
+    tasksKnown.value = false;
+    await openDelete();
+
+    tasks.value = [task("1", "A"), task("2", "A"), task("3", "A", true)];
+    tasksKnown.value = true;
+    await nextTick();
+    expect(deleteLine().text()).toBe("Verwijdert ook 2 open taken.");
+
+    tasks.value = [task("3", "A", true)];
+    await nextTick();
+    expect(deleteLine().exists()).toBe(false);
+  });
+
+  it("offline met bekende taken: het aantal zoals altijd (LST-0110)", async () => {
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      TODO.todoLists.value = [todoList("A", "Werk")];
+      tasks.value = [task("1", "A")];
+      await openDelete();
+      expect(deleteLine().text()).toBe("Verwijdert ook 1 open taak.");
+    } finally {
+      onLine.mockRestore();
+    }
+  });
+
   it("slepen herschikt via reorderTodoLists (§8.15)", () => {
     TODO.todoLists.value = [todoList("A"), todoList("B")];
     wrapper = mount(TodoListsOverview, { attachTo: document.body });
