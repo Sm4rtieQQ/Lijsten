@@ -28,6 +28,12 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Sluit je de app terwijl hij iets nieuws verstuurt, dan komt wat je daarna wijzigt of verwijdert ook
   aan. Eerder kon zo'n wijziging verloren gaan, of kwam een verwijderd item of een verwijderde taak
   terug.
+- Mislukt het versturen terwijl je opslag helemaal vol is, dan wacht de app steeds langer voor hij het
+  opnieuw probeert, en gaan je taken gewoon door als het bij je lijstjes misging. Eerder probeerde hij
+  het elke 2 seconden opnieuw, en kon hij iets wat al verstuurd was nog eens versturen (LST-0119).
+- Wat al verstuurd is, blijft ook staan als daarna iets anders niet verstuurd kan worden en je opslag
+  bijna vol is. Eerder kon je na heropenen de oude stand zien, en zette je volgende aanpassing die
+  oude stand terug (LST-0122).
 
 ## [1.6.0] — 2026-12-08
 
