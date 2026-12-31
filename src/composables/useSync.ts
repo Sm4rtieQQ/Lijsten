@@ -507,7 +507,7 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     queueLength.value = lists.queue.length + tasks.queue.length;
     lastError.value = lists.error ?? tasks.error ?? pullError;
     // Geparkeerde operaties over (#10): geen schone sync, het tijdstip en de
-    // fout in de sync-meta (gezet door `flushOutbox`) blijven staan. Taken die
+    // fout (gezet door `flushOutbox`) in de sync-meta blijven staan. Taken die
     // op de `tasks`-tabel wachten zijn geen fout, maar ook niet verstuurd: dan
     // ook geen nieuw tijdstip.
     const clean =
@@ -553,7 +553,6 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     // Onverwerkte fout (vangnet): status op error, leesbare tekst, retry.
     lastError.value = toUserFacingError(err);
     status.value = "error";
-    recordSync(userId, false); // de lijsten kunnen al verstuurd zijn
     const queue = loadAllQueues(userId);
     scheduleRetry(nextRetryAttempt(queue));
     return SEND_FAILED;
@@ -568,9 +567,9 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
 /**
  * Een schone sync: nieuw tijdstip, ook in de sync-meta, zodat andere
  * tabbladen het via `storage` volgen. De enige plek die dat tijdstip schrijft
- * (LST-0120). Best effort: een volle of geblokkeerde
- * opslag maakt een geslaagde sync niet alsnog tot een fout, start geen
- * retry-lus en laat `syncWithServer` nooit rejecten (§7.5).
+ * (LST-0120). Best effort: een volle of geblokkeerde opslag maakt een
+ * geslaagde sync niet alsnog tot een fout, start geen retry-lus en laat
+ * `syncWithServer` nooit rejecten (§7.5).
  */
 function markSynced(userId: string): void {
   lastSyncedAt.value = new Date().toISOString();
