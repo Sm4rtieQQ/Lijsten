@@ -38,7 +38,7 @@ All in `src/composables/useSync.ts`:
 - `runPulls` keeps a failed pull in `owedPulls`, like a thrown-away one. The line in `doCatchUp` that did this for the catch-up only is gone.
 - `doFlush` reports the queues it could not send (`unsent`: an error, offline, or an unexpected error). `doSync` marks their pull as open. A storage cleared elsewhere, another account and a missing tasks table are not in it.
 - Right after the lists are sent, `doFlush` puts the old time back in the storage when a pull still has to follow, and also when the user signed out or switched during the send.
-- `doSync` no longer forgets an earlier failed pull. If the next full sync cannot fetch that data either, the pill stays red until it is in.
+- `doSync` no longer forgets an earlier failed pull. If the next full sync cannot fetch that data either, the pill stays red until it is in. A pull that waits for a missing tasks table is the exception, as before.
 
 ## Notes / Follow-ups
 
@@ -50,27 +50,28 @@ All in `src/composables/useSync.ts`:
 ## Verification
 
 **Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** ec93ffc
+**Reviewed against commit:** 53a1c32
 **Score:** 9 / 10
 **Verdict:** PASS
 
 ### Reproduction
 
-**Failing test (3a):** `src/composables/useSync.dropped.spec.ts` with `npx vitest run src/composables/useSync.dropped.spec.ts`. Result: **PASS**, 65 of 65.
+**Failing test (3a):** `src/composables/useSync.dropped.spec.ts` with `npx vitest run src/composables/useSync.dropped.spec.ts`. Result: **PASS**, 70 of 70.
 
-The same specs against `useSync.ts` of the base branch (in a throwaway copy): 23 fail, 42 pass. The failures cover both LST-0104 and LST-0105, so both bugs reproduce without the fix and are gone with it.
+The same specs in a throwaway copy, with an older `useSync.ts`:
 
-Full suite: 88 files, 1117 tests pass. `vue-tsc -b` and `eslint src/composables` are clean.
+- base branch: 27 fail, 43 pass. The failures cover both LST-0104 and LST-0105, so both bugs reproduce without the fix and are gone with it.
+- ec93ffc (the first commit): 4 fail, 66 pass. These are the specs for an earlier failed pull followed by another sync, and for a user switch during the send.
 
-Extra check (throwaway copy only): the app closes during the fetch after a task was sent. The old time stays.
+Full suite: 88 files, 1122 tests pass. `vue-tsc -b`, `eslint src/composables` and the Prettier check on the touched files are clean.
 
 ### Regression scan
 
-| File                                    | Change | Note                                                                                                 |
-| --------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------- |
-| src/composables/useSync.ts              | OK     | A failed or skipped pull stays open; no new loop, no removed error handling, matches the Fix section |
-| src/composables/useSync.dropped.spec.ts | OK     | Only new specs and fake-server options; no test removed or weakened                                  |
-| AGENTS.md, CHANGELOG.md                 | OK     | Describe the new behaviour                                                                           |
+| File                                    | Change | Note                                                                                        |
+| --------------------------------------- | ------ | ------------------------------------------------------------------------------------------- |
+| src/composables/useSync.ts              | OK     | An earlier failed pull stays red until it is in; on a user switch only the time is restored |
+| src/composables/useSync.dropped.spec.ts | OK     | New specs; one existing spec checks more; none removed or weakened                          |
+| AGENTS.md, CHANGELOG.md                 | OK     | Describe the behaviour                                                                      |
 
 ### Required fixes before PR
 

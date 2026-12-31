@@ -125,8 +125,8 @@ let flushInFlightRetriesParked = false;
 let syncInFlight: Promise<void> | null = null;
 /** Wachtrijen waarvan een pull nog moet: weggegooid, mislukt of niet gestart. */
 const owedPulls = new Set<QueueKind>();
-/** Wachtrijen die sinds een echte fout (`pullError`) niet meer binnenkwamen. */
-const failedPulls = new Set<QueueKind>();
+/** De fout per wachtrij die sinds een mislukte pull niet meer binnenkwam. */
+const failedPulls = new Map<QueueKind, string>();
 /** De lopende stille inhaalpull; een volledige sync wacht erop. */
 let catchUpInFlight: Promise<void> | null = null;
 /** Verstuurd terwijl de inhaalpull liep: die ronde komt er meteen achteraan. */
@@ -635,25 +635,22 @@ async function runPulls(
   for (const kind of ["lists", "tasks"] as const) {
     if (!flushed[kind]) continue;
     let dropped = false;
-    let failed = false;
+    let failed: string | null = null;
     for (const pull of pullers[kind]) {
       try {
         const result = await pull();
         if (result === PULL_DROPPED) dropped = true;
-        else if (result !== null) {
-          error = result;
-          failed = true;
-        }
+        else if (result !== null) failed = result;
       } catch (err) {
-        error ??= toUserFacingError(err);
-        failed = true;
+        failed ??= toUserFacingError(err);
       }
       // Gebruiker gewisseld: niets bijhouden voor de nieuwe.
       if (boundUser !== userId) return { error: null, dropped: false };
     }
-    if (failed) failedPulls.add(kind);
+    if (failed !== null) failedPulls.set(kind, failed);
     else if (!dropped) failedPulls.delete(kind);
-    if (dropped || failed) owedPulls.add(kind);
+    error = failed ?? error;
+    if (dropped || failed !== null) owedPulls.add(kind);
     else owedPulls.delete(kind);
     anyDropped ||= dropped;
   }
@@ -761,7 +758,6 @@ async function doSync(): Promise<void> {
   const userId = boundUser;
   if (!userId || !supabase) return;
   lastFullSyncStartedAt = Date.now();
-  const earlierError = pullError;
   pullError = null; // tijdens de sync toont de pill de spinner
   if (catchUpInFlight) {
     // Eerst de stille inhaalpull afwachten, maar wel meteen de spinner.
@@ -799,7 +795,16 @@ async function doSync(): Promise<void> {
   // Een fout uit de flush (bv. van de andere wachtrij) blijft staan.
   lastError.value = pullError ?? lastError.value;
   // Mislukte een pull al eerder en kwam hij nu ook niet binnen: nog steeds rood.
-  if (failedPulls.size > 0) pullError ??= earlierError;
+  // Niet als hij op de ontbrekende `tasks`-tabel wacht (deploy-gat) of de opslag
+  // gewist is: dan komt er geen pull die het rood weer weghaalt.
+  for (const kind of failedPulls.keys()) {
+    const comes =
+      flushed[kind] ||
+      flushed.overtaken.includes(kind) ||
+      flushed.unsent.includes(kind);
+    if (!comes) failedPulls.delete(kind);
+  }
+  pullError ??= [...failedPulls.values()][0] ?? null;
   lastError.value ??= pullError;
   recordSync(userId, flushed.clean);
   refreshStatus();

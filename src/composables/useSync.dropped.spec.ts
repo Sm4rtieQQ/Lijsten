@@ -793,6 +793,41 @@ describe("useSync — ophalen mislukt: het oude tijdstip blijft (LST-0104)", () 
     expect(times()).toEqual([now(), now()]);
   });
 
+  it("mislukt in een inhaalpull waar een volledige sync op wacht, die niet kan versturen: ook dan rood", async () => {
+    during.lists = addItem;
+    await syncWithServer(); // weggegooid: de pull staat open
+    failing = "select";
+    holdPull();
+    await wait(FLUSH_DEBOUNCE_MS); // de inhaalpull mislukt, maar loopt nog
+    addItem();
+    failing = "write";
+    const syncing = syncWithServer();
+    release?.();
+    await syncing;
+    failing = null;
+    holdPull();
+    await wait(MAX_FLUSH_WAIT_MS);
+    expect(queueLength.value).toBe(0);
+    expect(status.value).toBe("error");
+    expect(times()).toEqual(OLD);
+    release?.();
+    await wait(0);
+    expect(status.value).toBe("synced");
+    expect(times()).toEqual([now(), now()]);
+  });
+
+  it("daarna geen taken-tabel meer (deploy-gat): de pill blijft niet rood", async () => {
+    failing = "select tasks";
+    await syncWithServer();
+    expect(status.value).toBe("error");
+    failing = null;
+    withoutTable = true;
+    addTask();
+    await syncWithServer();
+    expect(status.value).toBe("pending");
+    expect(times()).toEqual(OLD);
+  });
+
   it("daarna een weggegooide pull: rood tot de inhaalpull binnen is", async () => {
     failing = "select";
     await syncWithServer();
