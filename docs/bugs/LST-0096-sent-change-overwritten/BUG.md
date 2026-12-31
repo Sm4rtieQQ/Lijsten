@@ -35,7 +35,7 @@ On the base (`fix/lst-0089-queued-change-lost`, d7b894e) all five fail.
 
 Line numbers are those of the base (d7b894e).
 
-An operation leaves the outbox in two places: `settle` after sending (`sync.ts:171-177`) and
+An operation leaves the outbox in two places: `settle` after sending (`sync.ts:171-177`, now `takeOutSent`) and
 `compactOutbox` before sending (`sync.ts:131-132`, a row that was made and deleted). Neither checks
 that the local copy holds the change. The copy was saved right after the outbox, but that write may
 fail without a message (`useLists.ts:98`, `useTasks.ts:139`, `useTodoLists.ts:94`). From then on
@@ -68,15 +68,22 @@ were made and deleted.
 
 Not verified yet.
 
-## Work in progress (remove before the push request)
-
-- **Not done:** `bug-fix-verifier` and the branch review (both started at ba10899 and stopped before
-  they reported), a full gate run after ba10899, PR text, push request.
-- **Merging with #121 (LST-0070):** its `succeeded()` calls `settle()` in the middle of a run and
-  ignores the result. Without a change here, a parked operation that succeeds then leaves the outbox
-  without reaching the copy. `sync.ts` merges without a conflict, so nothing warns about it.
-
 ## Notes / Follow-ups
+
+- **Merge step with PR #121 (LST-0070).** There a parked operation that succeeds leaves the outbox in
+  the middle of a run: `succeeded()` calls `settle()`. That function is `takeOutSent()` here, so the
+  merge has no conflict at that place but the typecheck fails with `Cannot find name 'settle'`.
+  Whoever merges second replaces that `settle();` with:
+
+  ```ts
+  const { leaving, after } = takeOutSent();
+  keepInCopy(userId, kind, { before: leaving, leaving, after }, backend);
+  ```
+
+  Only the leaving operations go in, so waiting text does not take the room that the rest of the run
+  needs. Only renaming the call is not enough: with a full storage, an app that is closed before the
+  run ends then loses the change from both places. Checked in a trial merge: the whole test suite
+  passes with this step, and a spec for that moment fails without it.
 
 - **A device that never saved a copy** stays without one: a partial copy would count as everything
   there is. After an offline restart, sent changes are out of sight there until the next pull.
@@ -86,11 +93,11 @@ Not verified yet.
 - **A dropped `list.reorder` (LST-0097)** can leave the old order of the lists until the next pull.
   `deleteList` leaves no other stale copy: its `list.delete` stays in the outbox. Adding an operation
   never removes one.
-- **An older order of tasks can win over a later move (older than this branch, not fixed).** Merging
+- **An older order of tasks can win over a later move (LST-0099, older than this branch).** Merging
   puts a later move of a new task into its create, which comes before an order made in between. The
-  server then ends at the place from the order, not at the last place the person chose. LST-0089
-  notes the same. With 3000 seeds the random test at c18c6e9 finds it once (seed 1147): the place in the copy
-  is then the one on the server, and differs from the screen. The 150 seeds in the spec do not hit it.
+  server then ends at the place from the order, not at the last place the person chose. With 3000
+  seeds the random test finds only this (seed 281): the place in the copy is the one the server
+  gets, and differs from the screen. The 150 seeds in the spec do not hit it.
 - **Deliberate breakages, each caught by a spec:** no call after sending, no call after merging,
   always writing, no fallback, making a copy where none exists, counting a sent operation that was
   already taken out of the outbox, and writing waiting operations after merging.
