@@ -27,6 +27,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   account nu meteen opgehaald. Voorheen kwam er niets binnen tot de volgende sync (LST-0103).
 - Eindigt je sessie tijdens het versturen, dan blijven de wijzigingen die nog niet zeker zijn
   aangekomen bewaard tot je weer inlogt. Voorheen kon er een kwijtraken (LST-0128).
+- Kan de app je sessie even niet verlengen, dan blijven je wijzigingen in de wachtrij staan en
+  gaan ze later vanzelf alsnog weg. Voorheen kon er een kwijtraken, en konden je takenlijsten tot
+  de volgende sync van het scherm verdwijnen (LST-0130).
 
 ## [1.6.0] — 2026-12-08
 
