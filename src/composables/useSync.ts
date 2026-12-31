@@ -130,6 +130,8 @@ let pullError: string | null = null;
 let flushInFlight: Promise<FlushOutcome> | null = null;
 /** Probeert de lopende flush ook de geparkeerde operaties opnieuw (#10)? */
 let flushInFlightRetriesParked = false;
+/** Per account de lopende run van dit tabblad, ook van een vorige keer inloggen. */
+const running = new Map<string, Promise<unknown>>();
 let syncInFlight: Promise<void> | null = null;
 /** Wachtrijen waarvan een pull nog moet: weggegooid, mislukt of niet gestart. */
 const owedPulls = new Set<QueueKind>();
@@ -472,10 +474,20 @@ function lockedFlush(retryParked: boolean): Promise<FlushOutcome> {
   const userId = boundUser;
   if (!userId || !supabase) return Promise.resolve(NOT_FLUSHED);
   const isCurrent = currentSignIn();
-  return withFlushLock(userId, () =>
-    // Gebruiker gewisseld terwijl we op het slot wachtten: niets versturen.
-    isCurrent() ? doFlush(retryParked) : Promise.resolve(NOT_FLUSHED),
-  );
+  const run = () =>
+    withFlushLock(userId, () =>
+      // Gebruiker gewisseld terwijl we op het slot wachtten: niets versturen.
+      isCurrent() ? doFlush(retryParked) : Promise.resolve(NOT_FLUSHED),
+    );
+  // Na A, B en terug naar A loopt de oude run van A misschien nog. De lease
+  // laat hetzelfde tabblad door, dus hier wachten: anders voegt de nieuwe run
+  // een wijziging in een create die al onderweg is (LST-0128).
+  const before = running.get(userId);
+  const mine = (before ? before.then(run, run) : run()).finally(() => {
+    if (running.get(userId) === mine) running.delete(userId);
+  });
+  running.set(userId, mine);
+  return mine;
 }
 
 /** Een lege taakwachtrij hoeft niet langs `flushOutbox`. */

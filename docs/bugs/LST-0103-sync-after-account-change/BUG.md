@@ -13,7 +13,7 @@ A sync of account A is running. Sign out and sign in with B before it ends: B ge
 **Failing test (3a):** `src/composables/useSync.account.spec.ts`
 Run with: `npx --no-install vitest run src/composables/useSync.account.spec.ts`
 
-The specs for the defect fail on the base (`5b6576d`). The one that binds the same account again guards existing behaviour and passes there too.
+The specs for the defect fail on the base (`5b6576d`). The same-account spec, and the ones under "een item dat al onderweg was" where the item was changed before the switch, guard behaviour that must stay. The first and four of those six pass there too.
 
 ## Root Cause
 
@@ -34,64 +34,65 @@ A run belongs to one sign-in, counted by a number that goes up on every real cha
 ## Fix
 
 - `useSync.ts`: `bindSyncUser` raises `signIns` when the account really changes and lets go of the running send and full sync. Every check after an `await` now asks `currentSignIn()` instead of comparing the user id. `flushing` and `syncing` replace `flushingFor` and `syncingFor`: they always belong to the current sign-in.
-- `sync.ts`: `flushOutbox` takes `isCurrent`. It is asked right before a write request starts, also after waiting for the previous one, and again when the answer is in. After a change the run stops: nothing more leaves, and that answer does not count. One exception: a create that succeeded counts as sent. The insert policies refuse it without its own session, so it certainly arrived.
+- `sync.ts`: `flushOutbox` takes `isCurrent`. It is asked right before a write request starts, also after waiting for the previous one, and again when the answer is in. After a change the run stops: nothing more leaves, and that answer does not count. One exception: a create that arrived, or may have, see below.
+- `useSync.ts`, `running`: a new run of an account first waits for the previous run of that same account in this tab. Web Locks already does that; the lease (browsers without Web Locks) lets the same tab through.
 - `doFlush` logs the kind of an unexpected error in development (LST-0126). Only the kind: a message can hold content of the user.
 
 **What happens to a request of A that is on its way:**
 
 - B's own sync starts right away. Fetching runs next to it; B's first write waits until A's request has stopped (at most 10 s, AGENTS.md §7.3). B's spinner runs during that wait.
 - An update, delete or reorder stays in A's queue without an attempt, a backoff, an error or a sync time. If the queue is kept, it is sent again at A's next sign-in, with the same result.
-- A create that succeeded leaves A's queue. If it stayed as "never tried", `compactOutbox` would fold a later edit into it, or drop it together with a later delete; the server ignores the repeated create, so that edit or delete was lost. The branch review found this in the first version of the fix. A create that failed or got no answer stays, like the others.
+- A create that succeeded leaves A's queue. If it stayed as "never tried", `compactOutbox` would fold a later edit into it, or drop it together with a later delete; the server ignores the repeated create, so that edit or delete was lost. The insert policies refuse a create without its own session, so one that succeeded certainly arrived.
+- A create that was sent and got no answer (timeout, connection lost) may have arrived. It stays in A's queue as a failed attempt, exactly as without a change of account, so a later edit is not folded into it. A create that was never sent gets no attempt.
+- The branch review found both cases, and the one under "Back to A", in earlier versions of this fix.
 - If A signed out themselves, the queue was already cleared and stays cleared.
-- Back to A: the new run waits for the old write, so nothing goes out twice at the same time.
+- Back to A: the new run waits until A's old run has ended, before it reads the queue. So nothing goes out twice at the same time, and an edit is not folded into a create that is still on its way.
 - The same account again (`SIGNED_IN` or `TOKEN_REFRESHED` on return to the app) is not a change: the running sync goes on and no second one starts.
 
 ## Verification
 
 **Verified:** 2026-12-31 by bug-fix-verifier
-**Reviewed against commit:** eb7d500
-**Score:** 9 / 10
+**Reviewed against commit:** ceb37bd
+**Score:** 8 / 10
 **Verdict:** PASS
 
 ### Reproduction
 
-**Failing test (3a):** `src/composables/useSync.account.spec.ts` -> ran with `npx --no-install vitest run src/composables/useSync.account.spec.ts`. Result: **PASS**.
+**Failing test (3a):** `src/composables/useSync.account.spec.ts` -> ran with `npx --no-install vitest run` together with the dropped and park specs. Result: **PASS**.
 
 ```
- Test Files  1 passed (1)
-      Tests  12 passed (12)
+ Test Files  3 passed (3)
+      Tests  132 passed (132)
 ```
 
-Cross-check in a scratch copy with `useSync.ts` and `sync.ts` of `5b6576d`, running the account and dropped specs: 15 failed, 104 passed. 11 of the failures are account specs (the same-account guard passes, as stated above); the other 4 are the two changed specs and the two new LST-0126 cases.
+Cross-checks in a scratch copy:
 
-Full suite on HEAD: 89 files, 1173 tests passed. `vue-tsc -b` and `eslint src` reported nothing.
+- With `useSync.ts` and `sync.ts` of `5b6576d`: 13 of the 16 account specs fail. The three that pass are the same-account guard and the two "nieuw item dat al onderweg was" cases; those two guard against the first version of the fix, not against the original defect.
+- With `sync.ts` of `eb7d500`: the two "nieuw item" cases, the "bundel die los opnieuw gaat" case and two dropped specs fail; all pass on HEAD.
 
-**The two changed specs in `useSync.dropped.spec.ts` are justified:**
+Full suite on HEAD: 1177 tests passed (reported by the caller, not rerun). `vue-tsc -b` and `eslint src` reported nothing.
 
-- Switching account during a send now expects A's operation to stay queued (was: empty). This is the "answer does not count" rule under Fix.
-- A, B and back to A now expects the old run to leave the spinner alone and a new sync to send the queue (was: the old spinner runs on). This follows from "a run belongs to one sign-in" under Chosen Approach. The test still checks the spinner and now also the empty queue.
-
-During this pass `useSync.account.spec.ts` got an uncommitted edit that the verifier did not make (queue assertions now compare type, attempts and error). The results above are for eb7d500; with the edit the file also passes, 12 of 12.
+The changes in `useSync.dropped.spec.ts` against the base are justified: the new LST-0126 cases, and A, B, A now expects a new sync instead of the old spinner.
 
 ### Regression scan
 
 | File | Change | Note |
 |------|--------|------|
-| src/composables/useSync.ts | OK | Every former user-id check now uses `currentSignIn()`; rebinding the same account changes nothing in flight. Stale pulls after A, B, A are dropped by the existing bind tokens in `useLists`, `useTasks` and `useTodoLists`. |
-| src/lib/sync.ts | OK | `isCurrent` defaults to true; batches confirmed before the switch are still removed from the queue; meta is not written after a switch. |
-| src/lib/sync.ts (per-row reorder fallback) | MINOR | Later rows of the fallback can still leave after a switch. Already listed under Notes; `AGENTS.md` states "no write request leaves" without this exception. |
-| src/composables/useSync.park.spec.ts | OK | `toEqual` became `toMatchObject` only because the options now carry `isCurrent`; `retryParked` is still asserted. |
-| src/lib/testing/fakeSupabase.ts | OK | Test helper: adds `hold`. |
-| AGENTS.md, CHANGELOG.md, LST-0121 BUG.md | OK | Match the code, apart from the note above. |
+| src/lib/sync.ts (`stopped`) | OK | After a switch only a create that succeeded (or already exists) leaves the queue; update, delete and reorder stay; no meta is written. |
+| src/lib/sync.ts with the lease | MINOR | An edit can get lost without Web Locks, see below. Also in eb7d500, missed in that pass. |
+| src/composables/useSync.ts | OK | Unchanged since eb7d500. |
+| src/composables/useSync.account.spec.ts, dropped spec | OK | Specs added and made independent of the create marker; no expectation weakened without a reason under Fix. |
+| AGENTS.md | MINOR | The reorder exception is now listed. It sits before "Blijft de wachtrij bewaard, dan gaat die wijziging ...", so "die wijziging" now reads as the reorder. |
+
+**The lease case**, reproduced with a temporary spec in the scratch copy (the test environment has no Web Locks): A's create is on its way, A edits that item, the session ends with the queue kept, B signs in and A signs in again before the request ends. A's new run passes the lease and `compactOutbox` folds the edit into the create that is still on its way. The old answer then removes it: the server keeps "melk" instead of "karnemelk" and the queue is empty. On `5b6576d` the edit arrives. By the same path a delete would be folded away too (not run). With Web Locks the new run waits for the old one before it reads the queue (from the code, not run). It takes a browser without Web Locks and A, B, A within one request (at most 10 s), so it does not block the PR.
 
 ### Required fixes before PR
 
-None. Optional: mention the per-row reorder exception in the new `AGENTS.md` bullet. The session behaviour of supabase-js against a real server was not tried (see Root Cause); the specs use a fake client.
+None required. Optional: add the lease case to Notes (or check that #136 closes it, not checked here), and move the reorder sentence in `AGENTS.md` after the "volgende login" sentence. The session behaviour of supabase-js against a real server was not tried; the specs use a fake client.
 
 ## Notes / Follow-ups
 
 - **Sent again after a later change elsewhere:** if A changes the same thing on another device before signing in here again, the repeated older change wins. That already holds for every change that waits in a queue; the alternative is losing it without a trace.
 - **Small gap:** supabase-js reads the session after our last check, so a request can still start with another session or none. Its answer is then not counted, so nothing is lost. With B's session the server refuses A's rows, so nothing reaches B's data.
 - **Reorder without the SQL functions:** the call to the function and the fallback, one update per row, count as one write, and only its start is checked. After a change during that write the updates still leave. The server lets them match only rows of whoever is signed in, and their answers do not count.
-- **Web Locks or lease:** with Web Locks the new run of A waits for the old one's lock. The lease (browsers without Web Locks) lets the same tab through, and the queue of writes per client then keeps the requests one after another. When the old run ends it also removes the lease of the new one, so a second open tab could send at the same time. That needs two tabs, no Web Locks and A, B, A within seconds; nothing is built for it.
-- **A create without an answer:** if the connection drops or the request times out exactly around the change of account, the create stays as "never tried" while it may have arrived. A later edit can then still be folded into it. #136 (LST-0109) marks a create before it is sent and closes this.
+- **A create with an error answer:** after a change of account it stays without an attempt. The database refused it, so the row is not there and a later edit may be folded into it.

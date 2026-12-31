@@ -335,33 +335,63 @@ describe("useSync — een ander account tijdens een lopende sync (LST-0103)", ()
     expect(waitingFor(A)).toEqual([["item.create", 0, null]]);
   });
 
-  // Een create kan alleen met de eigen sessie lukken en telt dus wel. Bleef hij
-  // wachten, dan verdween een latere wijziging in een create die niets meer doet.
-  it.each([
+  // Een create die aankwam mag niet als "nooit geprobeerd" blijven wachten: dan
+  // verdwijnt een latere wijziging in een create die niets meer doet.
+  describe.each([
     ["gewijzigd", "karnemelk"],
     ["verwijderd", undefined],
-  ])(
-    "een nieuw item dat al onderweg was en daarna is %s (LST-0128)",
-    async (_name, text) => {
+  ])("een item dat al onderweg was en daarna is %s (LST-0128)", (_, text) => {
+    let old: Promise<unknown>;
+
+    beforeEach(async () => {
       addItem(A);
       const { id } = L.lists.value[0]!.items[0]!;
       holding = isWrite;
-      const old = syncWithServer();
+      old = syncWithServer();
       await wait(0);
       if (text) L.renameItem(id, text);
       else L.deleteItem(id);
       signOut(true);
+    });
+
+    const expectArrived = () => {
+      const texts = text ? [text] : [];
+      expect(server.rows("list_items").map((row) => row.text)).toEqual(texts);
+      expect(L.lists.value[0]!.items.map((item) => item.text)).toEqual(texts);
+      expect(loadQueue(A)).toEqual([]);
+    };
+
+    it("het antwoord komt na het wisselen", async () => {
       const own = signIn(B);
       release?.();
       await Promise.all([old, own]);
       expect(writes).toHaveLength(1);
       signOut();
       await signIn(A);
-      const texts = text ? [text] : [];
-      expect(server.rows("list_items").map((row) => row.text)).toEqual(texts);
-      expect(L.lists.value[0]!.items.map((item) => item.text)).toEqual(texts);
-    },
-  );
+      expectArrived();
+    });
+
+    it("er komt geen antwoord", async () => {
+      const own = signIn(B);
+      await wait(10_000);
+      release?.();
+      await Promise.all([old, own]);
+      expect(waitingFor(A)[0]).toEqual(["item.create", 1, expect.any(String)]);
+      signOut();
+      await signIn(A);
+      expectArrived();
+    });
+
+    it("terug naar hetzelfde account vóór het antwoord", async () => {
+      void signIn(B);
+      signOut();
+      const back = signIn(A);
+      await wait(0);
+      release?.();
+      await Promise.all([old, back]);
+      expectArrived();
+    });
+  });
 
   it("wat op een lopend request wacht, vertrekt na het wisselen niet meer", async () => {
     addItem(A);

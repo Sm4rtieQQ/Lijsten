@@ -307,19 +307,20 @@ export async function flushOutbox(
   /**
    * Gewisseld of uitgelogd terwijl dit onderweg was (LST-0128)? Dan stopt de
    * run en telt het antwoord niet, ook niet als het goed lijkt: zonder sessie
-   * raakt een update niets en geeft de server toch geen fout. Alleen een
-   * gelukte create telt wel: die weigert de server zonder de eigen sessie. Bleef
-   * hij wachten, dan voegde `compactOutbox` er een latere wijziging in, die de
-   * server met de dubbele create negeert.
+   * raakt een update niets en geeft de server toch geen fout. Alleen een create
+   * die is aangekomen of dat kan zijn, telt wel, anders voegt `compactOutbox`
+   * er een latere wijziging in, die de server met de dubbele create negeert.
+   * Gelukt is zeker aangekomen: de server weigert hem zonder de eigen sessie.
    */
   const stopped = (
     entries: readonly OutboxEntry[],
     result: ApplyResult,
   ): boolean => {
     if (isCurrent()) return false;
-    const arrived = result.ok || isAlreadyCreated(entries, result);
-    if (arrived && entries.every((entry) => primaryKeyOf(entry) !== null))
-      succeeded(entries);
+    if (entries.every((entry) => primaryKeyOf(entry) !== null)) {
+      if (result.ok || isAlreadyCreated(entries, result)) succeeded(entries);
+      else if (result.unanswered) markFailed(entries, result);
+    }
     return true;
   };
 
@@ -443,6 +444,8 @@ interface ApplyResult {
   code: string | null;
   /** Ruwe servermelding, alleen om de constraint te herkennen; nooit tonen. */
   detail: string | null;
+  /** Verstuurd, maar de database gaf geen antwoord: kan zijn aangekomen. */
+  unanswered?: boolean;
 }
 
 /** Postgres: unique-constraint geschonden. */
@@ -619,6 +622,7 @@ async function guarded(
   const previous = lastWrite.get(client);
   let markEnded!: () => void;
   lastWrite.set(client, new Promise<void>((resolve) => (markEnded = resolve)));
+  let sent = false;
   try {
     // Het vorige request kreeg bv. een timeout en is afgebroken, maar loopt
     // mogelijk nog (de server kan hem al verwerken). Niet een tweede kopie
@@ -640,6 +644,7 @@ async function guarded(
     // blokkeren (anders blijft `runFlush` op "syncing" hangen). Na de timeout
     // wordt het request afgebroken, de entry als mislukt gemarkeerd en gaat
     // de backoff-cyclus verder.
+    sent = true;
     const { result, ended } = withTimeout(run, REQUEST_TIMEOUT_MS);
     void ended.then(markEnded);
     const error = await result;
@@ -649,6 +654,8 @@ async function guarded(
           error: toUserFacingError(error),
           code: error.code ?? null,
           detail: error.message,
+          // Een fout zonder code komt van het netwerk of een tussenstation.
+          unanswered: !error.code,
         }
       : { ok: true, error: null, code: null, detail: null };
   } catch (err) {
@@ -660,6 +667,7 @@ async function guarded(
       error: toUserFacingError(err),
       code: null,
       detail: null,
+      unanswered: sent,
     };
   }
 }
