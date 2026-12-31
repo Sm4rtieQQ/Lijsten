@@ -20,6 +20,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   nog steeds. Eerder kon je de oude stand zien, kwam iets wat je had verwijderd soms terug, en
   overschreef je volgende aanpassing wat al verstuurd was. Is er na het versturen nog steeds geen
   plek, dan kan dit nog gebeuren tot de app de lijsten weer heeft opgehaald.
+- Verplaats je een taak naar een andere takenlijst en verwijder je die lijst meteen daarna, dan blijft
+  de taak weg. Eerder kwam hij na het synchroniseren terug in zijn oude lijst.
 
 ## [1.6.0] — 2026-12-08
 

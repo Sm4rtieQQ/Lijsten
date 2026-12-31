@@ -317,7 +317,8 @@ function toggleTask(id: string): TaskResult {
 /** Bewaart een gewijzigde taak met `updatedAt` = nu en stuurt `task.update`. */
 function commit(next: Task): TaskResult {
   const task = { ...next, updatedAt: new Date().toISOString() };
-  enqueue({ type: "task.update", task });
+  const fromTodoListId = findTask(task.id)?.todoListId;
+  enqueue({ type: "task.update", task, fromTodoListId });
   place(task);
   return { ok: true, id: task.id };
 }
@@ -396,7 +397,11 @@ function moveTask(
     updatedAt: new Date().toISOString(),
   };
   enqueue([
-    { type: "task.update", task: moved },
+    {
+      type: "task.update",
+      task: moved,
+      fromTodoListId: current.todoListId,
+    },
     ...(othersShift
       ? [
           {
@@ -447,9 +452,8 @@ function taskIdsOfList(todoListId: string): string[] {
 
 /**
  * Haalt alle taken van takenlijst `todoListId` lokaal weg (cache en oudere
- * dagen), zonder operaties: de server verwijdert ze met de lijst mee
- * (cascade). Geeft hun ids. `useTodoLists` schrapt hun wachtende operaties
- * eerst (met `taskIdsOfList`) en roept dit pas daarna aan (LST-0058).
+ * dagen), zonder operaties. Geeft hun ids. `useTodoLists` werkt eerst de
+ * wachtrij bij (met `taskIdsOfList`) en roept dit pas daarna aan (LST-0058).
  */
 function removeTasksOfList(todoListId: string): string[] {
   const ids = taskIdsOfList(todoListId);

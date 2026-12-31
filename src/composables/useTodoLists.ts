@@ -1,5 +1,6 @@
 import {
   createOutboxEntry,
+  deletedTaskIds,
   pinnedKeys,
   pruneQueueForTodoList,
 } from "../lib/outbox";
@@ -8,6 +9,7 @@ import { replayTodoLists } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
+  loadTasks,
   loadTodoLists,
   saveTaskQueue,
   saveTodoLists,
@@ -135,8 +137,9 @@ function renameTodoList(id: string, title: string): TaskResult {
 
 /**
  * Verwijdert een takenlijst met al zijn taken: lokaal weg, hun wachtende
- * operaties geschrapt (`pruneQueueForTodoList`), en één `todo_list.delete`
- * (de server verwijdert de taken mee).
+ * operaties geschrapt, een `task.delete` voor elke taak die er met een
+ * wachtende wijziging heen verhuisde (`pruneQueueForTodoList`), en één
+ * `todo_list.delete` (de server verwijdert de andere taken mee).
  */
 function deleteTodoList(id: string): void {
   const user = boundUser;
@@ -147,13 +150,19 @@ function deleteTodoList(id: string): void {
     loadTaskQueue(user, browserStorage),
     id,
     tasks.taskIdsOfList(id),
+    (loadTasks(user, browserStorage) ?? []).flatMap((task) =>
+      task.todoListId === id ? [] : [task.id],
+    ),
   );
   // Een wachtende verhuizing uit deze lijst moet eerst aankomen; is hij
   // geparkeerd, dan wacht de delete (anders neemt de cascade de taak mee).
+  // Op een taak die toch weggaat, wacht hij niet.
+  const deleted = deletedTaskIds(queue);
   const waitForTaskIds = [
     ...new Set(
       queue.flatMap((entry) =>
-        entry.type === "task.create" || entry.type === "task.update"
+        (entry.type === "task.create" || entry.type === "task.update") &&
+        !deleted.has(entry.task.id)
           ? [entry.task.id]
           : [],
       ),

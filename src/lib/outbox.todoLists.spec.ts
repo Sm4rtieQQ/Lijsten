@@ -222,6 +222,80 @@ describe("pruneQueueForTodoList", () => {
     ]);
   });
 
+  describe("een taak die hierheen verhuisde (LST-0093)", () => {
+    const move = (id: string, to: string, from?: string): OutboxEntry =>
+      entry({
+        type: "task.update",
+        task: task(id, to),
+        ...(from ? { fromTodoListId: from } : {}),
+      });
+    const del = { type: "task.delete", taskId: "T1" };
+
+    it("krijgt een task.delete, ook als er daarna nog iets wijzigde", () => {
+      const q = [move("T1", "A", "B"), move("T1", "A", "A")];
+      expect(pruneQueueForTodoList(q, "A", ["T1"])).toMatchObject([del]);
+      expect(
+        pruneQueueForTodoList(compactOutbox(q), "A", ["T1"]),
+      ).toMatchObject([del]);
+    });
+
+    it("alleen een andere wijziging: geen task.delete", () => {
+      const q = [move("T1", "A", "A")];
+      expect(pruneQueueForTodoList(q, "A", ["T1"])).toEqual([]);
+    });
+
+    it("oudere wachtrij zonder herkomst: alleen als de vorige operatie hem elders zet", () => {
+      const create = entry({ type: "task.create", task: task("T1", "B") });
+      const old = move("T1", "A");
+      expect(pruneQueueForTodoList([old], "A", ["T1"])).toEqual([]);
+      expect(pruneQueueForTodoList([create, old], "A", ["T1"])).toMatchObject([
+        create,
+        del,
+      ]);
+      expect(
+        pruneQueueForTodoList([parked(move("T1", "B")), old], "A", ["T1"]),
+      ).toMatchObject([del]);
+    });
+
+    it("een al geprobeerde create vervalt, de task.delete blijft", () => {
+      const create = parked(
+        entry({ type: "task.create", task: task("T1", "B") }),
+      );
+      const q = [create, move("T1", "A", "B")];
+      const out = pruneQueueForTodoList(q, "A", ["T1"]);
+      expect(out).toHaveLength(1);
+      expect(out).toMatchObject([del]);
+    });
+
+    it("een samengevoegde create: de kopie zegt dat hij elders stond", () => {
+      const create = entry({ type: "task.create", task: task("T1", "A") });
+      expect(pruneQueueForTodoList([create], "A", ["T1"])).toEqual([]);
+      const out = pruneQueueForTodoList([create], "A", ["T1"], ["T1"]);
+      expect(out).toMatchObject([create, del]);
+      expect(compactOutbox(out)).toEqual([]);
+    });
+
+    it("een delete die al wacht blijft staan en komt er niet dubbel", () => {
+      const waiting = entry({ type: "task.delete", taskId: "T1" });
+      expect(pruneQueueForTodoList([waiting], "A", ["T1"])).toEqual([waiting]);
+      expect(
+        pruneQueueForTodoList([move("T1", "A", "B"), waiting], "A", ["T1"]),
+      ).toEqual([waiting]);
+    });
+
+    it("volgens de wachtrij al door naar een andere lijst: alles blijft staan", () => {
+      const q = [move("T1", "A", "B"), move("T1", "C", "A")];
+      expect(pruneQueueForTodoList(q, "A", ["T1"])).toEqual(q);
+    });
+
+    it("samenvoegen houdt de eerste herkomst vast", () => {
+      const onward = move("T1", "C", "A");
+      expect(compactOutbox([move("T1", "A", "B"), onward])).toEqual([
+        { ...onward, fromTodoListId: "B" },
+      ]);
+    });
+  });
+
   it("raakt de lijstenwachtrij-operaties en andere takenlijsten niet", () => {
     const other = entry({ type: "todo_list.delete", todoListId: "B" });
     const reorder = entry({

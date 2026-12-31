@@ -123,6 +123,12 @@ export interface CreateTaskOp extends OutboxEntryBase {
 interface UpdateTaskOp extends OutboxEntryBase {
   type: "task.update";
   task: Task;
+  /**
+   * De takenlijst waar de taak vóór deze wijziging in stond, ook als hij daar
+   * blijft. Zo is een verhuizing te onderscheiden van een andere wijziging
+   * (LST-0093). Ontbreekt in oudere wachtrijen = onbekend.
+   */
+  fromTodoListId?: string | undefined;
 }
 
 interface DeleteTaskOp extends OutboxEntryBase {
