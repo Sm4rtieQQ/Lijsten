@@ -120,6 +120,11 @@
 
   --spacing-touch: 44px;
 
+  /* Alleen voor de sync-pill (LST-0125): nooit kleiner dan 44px, en groter als
+     iemand in de browser een grotere lettergrootte kiest. Gewone knoppen
+     gebruiken `touch`. */
+  --spacing-touch-grow: max(var(--spacing-touch), 2.75rem);
+
   /* Ruimte voor het tijdstip in de sync-pill. In px, net als
      de tekst (12px): de ruimte mag niet krimpen als iemand in de browser een
      kleinere lettergrootte kiest. */

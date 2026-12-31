@@ -162,19 +162,21 @@ const tooltip = computed(
 /*
  * Klikzone (§7.4/§9): een transparante rand (13px boven/onder, 14px
  * links/rechts) maakt de pill, ook ingeklapt tot alleen de dot (16×18),
- * minstens 44×44 px raakbaar zonder dat hij groter oogt. De negatieve marge
+ * minstens 44×44 px raakbaar zonder dat hij groter oogt. `touch-grow` groeit mee
+ * met een grotere tekstgrootte van de browser, maar krimpt niet mee met een
+ * kleinere (LST-0125). De negatieve marge
  * houdt de lay-out gelijk en `bg-clip-padding` houdt de achtergrond binnen de
  * rand. Maten = zichtbare maat + 2 × de rand.
  */
 const pill = [
-  "-mx-[14px] -my-[13px] inline-flex min-h-11 max-w-[328px] min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
+  "-mx-[14px] -my-[13px] inline-flex min-h-touch-grow max-w-[328px] min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
   "[transition:min-width_0.3s_ease,min-height_0.3s_ease,max-width_0.3s_ease,padding_0.3s_ease,background-color_0.18s_ease,color_0.18s_ease]",
   "disabled:cursor-default disabled:px-1 focus-visible:outline-offset-[-13px]",
   "group-data-[status=synced]:bg-positive-soft group-data-[status=synced]:text-positive",
   "group-data-[status=pending]:bg-warning-soft group-data-[status=pending]:text-warning",
   "group-data-[status=error]:bg-negative-soft group-data-[status=error]:text-negative",
   // Ingeklapt: alleen de dot, in een pill van 16×18 zichtbaar.
-  "group-data-[collapsed=true]:max-w-[46px] group-data-[collapsed=true]:min-w-11 group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:p-0",
+  "group-data-[collapsed=true]:max-w-[46px] group-data-[collapsed=true]:min-w-touch-grow group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:p-0",
 ];
 
 const dot =
