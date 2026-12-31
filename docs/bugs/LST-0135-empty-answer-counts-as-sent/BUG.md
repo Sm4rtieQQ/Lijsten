@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31
 **Issue:** LST-0135 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -16,7 +16,7 @@ Something between the app and the database (a proxy, a Wi-Fi network) answers in
 **Failing test (3a):** `src/composables/useSync.session.spec.ts`
 Run with: `npx --no-install vitest run src/composables/useSync.session.spec.ts`
 
-It uses the installed supabase-js (2.120.0) and the real `lib/supabase`; only `fetch` is fake. All 15 kinds of change and a pull, each with the three answers: all 48 failed before the fix. `src/lib/supabase.spec.ts` covers the check itself.
+It uses the installed supabase-js (2.120.0) and the real `lib/supabase`; only `fetch` is fake. 15 of the 16 kinds of change and a pull, each with the three answers: all 48 failed before the fix. A pull answered with a 204 came later and fails without the fix too, so 49 in all. `item.reorder` is not in the table; it takes the same route as `list.reorder`, which is. `src/lib/supabase.spec.ts` covers the check itself.
 
 Not tried with a real proxy or on a real server. `origin/development` has the same library version, no check on answers, and the same `data ?? []` in its pulls (read, not run).
 
@@ -54,7 +54,7 @@ Always refusing an empty 200 on a write was rejected: if the database does answe
 
 ## Fix
 
-`src/lib/supabase.ts`, `isFromDatabase`, only for database requests. Anything that fails it throws the same kind of `TypeError` as in LST-0130: temporary, never parked, with the existing connection text.
+`src/lib/supabase.ts`, `isFromDatabase`, only for database requests. Anything that fails it throws the same kind of `TypeError` as in LST-0130: temporary, never parked, with the existing connection text. A pull stopped by `selectAll` (below) shows the existing general sync text.
 
 - **404:** without a body or with a JSON array it fails. With an object it passes, so a missing table or function works as before. A web page passes too: supabase-js already reports that as an error.
 - **Success with an empty body on a pull:** fails.
@@ -65,9 +65,55 @@ Always refusing an empty 200 on a write was rejected: if the database does answe
 
 ## Notes / Follow-ups
 
-- **Not covered:** a proxy that answers a write with an empty 201 or 204. That looks exactly like the real answer, so the change counts as sent.
+- **Not covered.** In these cases a change still counts as sent although the database never saw it. All of them were there before this fix:
+  - A proxy answers a write with an empty 201 or 204. That looks exactly like the real answer.
+  - A proxy answers a write with an empty 200 and lets reads through, or the network recovers just before the question. The question shows that the database is there, not that the change arrived.
+  - A proxy answers a write with a success and other JSON, such as `{"ok":true}`, or with an error and only `null`, `0`, `false` or `""` as JSON. supabase-js reports no error, or an empty one. A web page is reported as an error.
+- **Not covered, pull:** a proxy that answers a pull with a 200 and `[]`. That still shows as empty.
 - **Not measured:** the table above comes from the source of PostgREST, not from our own project.
 - A pull that gets such an answer is tried up to four times by supabase-js, about 7 seconds, as with a lost connection.
 - The first full test run had two failures in a second file. Which one is not known, because the output was not kept. They did not come back in the three full runs after it.
 
 ## Verification
+
+**Verified:** 2026-12-31 by bug-fix-verifier
+**Reviewed against commit:** 55c9b12
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/useSync.session.spec.ts` → ran with `npx --no-install vitest run src/composables/useSync.session.spec.ts src/lib/supabase.spec.ts`. Result: **PASS**.
+
+```
+ Test Files  2 passed (2)
+      Tests  166 passed (166)
+```
+
+Counter-checks in a scratch copy with the source of 0d67bd0 (same session spec):
+
+| Source                       | Result                                         |
+| ---------------------------- | ---------------------------------------------- |
+| Both files from the base     | 49 failed, 42 passed: the defect reproduces    |
+| Only `supabase.ts` from HEAD | 1 failed (pull answered with a 204), 90 passed |
+| Only `sync.ts` from HEAD     | 46 failed, 45 passed                           |
+
+So both parts of the fix are needed. Full suite on HEAD: 92 files, 1393 tests passed. `vue-tsc -p tsconfig.app.json` and `eslint` on the four changed source files: no output.
+
+Not tried with a real proxy or a real server.
+
+### Regression scan
+
+| File                                                              | Change | Note                                                                                                                         |
+| ----------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| src/lib/supabase.ts:146-173                                       | OK     | Checks a copy of the answer. 201, 204, non-404 errors pass unread; the app only uses `from` and `rpc`, no HEAD requests.     |
+| src/lib/supabase.ts:196-211                                       | OK     | Session check unchanged in effect; the extra question goes through `fetch` directly, once, with the same session and signal. |
+| src/lib/sync.ts:1034-1037                                         | OK     | Data that is not an array now throws, on the same path as an incomplete pull.                                                |
+| src/composables/useSync.session.spec.ts, src/lib/supabase.spec.ts | OK     | Only additions.                                                                                                              |
+| AGENTS.md, CHANGELOG.md                                           | OK     | Match the code.                                                                                                              |
+
+No debug logging left in the diff.
+
+### Required fixes before PR
+
+None. Small note: under Reproduction Steps, "all 48 failed" does not count the pull answered with a 204; the spec now has 49 cases that fail on the base.
