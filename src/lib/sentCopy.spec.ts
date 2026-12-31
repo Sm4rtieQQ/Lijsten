@@ -448,6 +448,49 @@ describe("geen teken meer vrij", () => {
     }
   });
 
+  it("past alleen de sync-meta niet, dan komt het verstuurde toch in de kopie", async () => {
+    // Afvinken lukt en maakt plek; daarna valt de verbinding weg en nemen de
+    // foutmeldingen bij de nieuwe items die plek weer in. Bij een deel van de
+    // lengtes past de wachtrij dan nog wel, maar de meta niet meer.
+    let metaRefused = 0;
+    for (let length = 1; length <= 80; length += 1) {
+      const bread = item(11, "x".repeat(length));
+      const mem = setup(
+        {
+          lists: [
+            { type: "item.update", item: { ...bread, done: true } },
+            ...[12, 13, 14, 15].map((n): OutboxOpPayload => ({
+              type: "item.create",
+              item: item(n, "Kaas", n),
+            })),
+          ],
+        },
+        { lists: [list(L1, "Een", [bread])] },
+      );
+      const meta = mem.backend.getItem(`lijstjes:sync:${USER}`);
+      mem.fill();
+      const { client } = fakeSupabase({
+        errorFor: ({ op }) =>
+          op === "update" ? null : { code: "", message: "Failed to fetch" },
+      });
+
+      const result = await flushOutbox(USER, client, mem.backend).catch(
+        (error: unknown) => error,
+      );
+
+      // Paste de wachtrij zelf al niet, dan is er niets uit en niets kwijt.
+      if (loadQueue(USER, mem.backend).length === 5) continue;
+      if (mem.backend.getItem(`lijstjes:sync:${USER}`) !== meta) continue;
+      metaRefused += 1;
+      expect(loadLists(USER, mem.backend)![0]!.items[0]).toEqual({
+        ...bread,
+        done: true,
+      });
+      expect(result).toMatchObject({ ok: false, queuedCount: 4 });
+    }
+    expect(metaRefused).toBeGreaterThan(0);
+  });
+
   it("past de kopie echt niet, dan blijft de oude heel en gaat het versturen door", async () => {
     const old = [list(L1, "Boodschappen", [item(11, "oud")])];
     const mem = setup(

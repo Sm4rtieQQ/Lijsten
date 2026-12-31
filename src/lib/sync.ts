@@ -25,6 +25,7 @@ import {
   saveTaskQueue,
   loadTaskSyncMeta,
   saveTaskSyncMeta,
+  storageWasFull,
   queueKey,
   taskQueueKey,
   type StorageBackend,
@@ -281,16 +282,16 @@ export async function flushOutbox(
       (parked.length > 0
         ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
         : null);
-    store.saveMeta(
-      userId,
+    const meta: SyncMeta =
       error === null && !missingTable
         ? { lastSyncedAt: new Date().toISOString(), lastError: null }
         : {
             lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,
             lastError: error,
-          },
-      backend,
-    );
+          };
+    // Best effort, zoals `markSynced` (§7.5): past de meta niet, dan gaat het
+    // verstuurde toch de kopie in en gaat de run gewoon door.
+    storageWasFull(() => store.saveMeta(userId, meta, backend));
     // Pas na de meta: de kopie neemt nooit de ruimte in die zij nodig heeft.
     keepInCopy(userId, kind, settled, backend);
     return {

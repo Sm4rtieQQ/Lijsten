@@ -18,7 +18,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   hebt: je ziet `Nog geen takenlijsten` met de knop om er een te maken.
 - Een wijziging die al verstuurd is terwijl je opslag vol was, staat er na heropenen zonder internet
   nog steeds. Eerder kon je de oude stand zien, kwam iets wat je had verwijderd soms terug, en
-  overschreef je volgende aanpassing wat al verstuurd was.
+  overschreef je volgende aanpassing wat al verstuurd was. Alleen als er na het versturen nog steeds
+  geen plek is, zie je de oude stand tot de app weer internet heeft.
 
 ## [1.6.0] — 2026-12-08
 
