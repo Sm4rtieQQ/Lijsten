@@ -101,11 +101,15 @@ describe("fetchWithSession", () => {
   });
 });
 
-describe("komt het antwoord van de database? (LST-0135)", () => {
+describe("komt het antwoord van de database? (LST-0135, LST-0136)", () => {
   const own = { Authorization: "Bearer eigen" };
   const ROWS = `${URL_BASE}/rest/v1/lists?select=id&limit=1`;
-  const text = (status: number, body: string | null) => () =>
-    new Response(body, { status });
+  const text =
+    (status: number, body: string | null, range = "") =>
+    () =>
+      new Response(body, { status, headers: { "content-range": range } });
+  const ROW = text(200, '{"id":"a"}');
+  const NO_ROW = text(406, '{"code":"PGRST116","message":"0 rows"}');
   const send = (method: string, init: RequestInit = {}) =>
     fetchWithSession(REST, { method, headers: own, ...init });
   /** Eerst dit antwoord, daarna dat op de vraag of de database er is. */
@@ -116,11 +120,13 @@ describe("komt het antwoord van de database? (LST-0135)", () => {
   it.each<[string, string, () => Response]>([
     ["een nieuwe rij", "POST", text(201, null)],
     ["een update", "PATCH", text(204, null)],
-    ["een functie van vóór PostgREST 10", "POST", text(200, "null")],
-    ["een lege lijst", "GET", text(200, "[]")],
+    ["een lege lijst met een totaal", "GET", text(200, "[]", "*/0")],
+    ["rijen zonder totaal", "GET", text(200, "[{}]", "0-0/*")],
     ["een deel van de rijen", "GET", text(206, "[{}]")],
     ["een ontbrekende tabel", "GET", text(404, '{"code":"PGRST205"}')],
     ["een ontbrekende functie", "POST", text(404, '{"code":"PGRST202"}')],
+    ["geen toegang", "POST", text(403, '{"code":"42501"}')],
+    ["een dubbele rij", "POST", text(409, '{"code":"23505"}')],
     ["een webpagina", "GET", text(404, "<html></html>")],
     ["een storing", "PATCH", text(503, null)],
   ])("%s: ongewijzigd, zonder vraag", async (_name, method, answer) => {
@@ -137,6 +143,11 @@ describe("komt het antwoord van de database? (LST-0135)", () => {
     ["een lege 404", "GET", text(404, "")],
     ["een 404 met een lijst", "POST", text(404, "[]")],
     ["een lege 200", "GET", text(200, "")],
+    ["een 404 met null", "PATCH", text(404, "null")],
+    ["een 500 met null", "PATCH", text(500, "null")],
+    ["een 500 met 0", "POST", text(500, "0")],
+    ["een 403 met false", "DELETE", text(403, "false")],
+    ["een 400 met een lege tekst", "POST", text(400, '""')],
   ])("%s op %s: een fout, zonder vraag", async (_name, method, answer) => {
     server.answer = answer;
     await expect(send(method)).rejects.toThrow(TypeError);
@@ -144,26 +155,60 @@ describe("komt het antwoord van de database? (LST-0135)", () => {
   });
 
   it("een lege 200 op een wijziging: vraagt het één keer, met dezelfde sessie", async () => {
-    first(text(200, ""), text(200, "[]"));
+    first(text(200, ""), ROW);
     const { signal } = new AbortController();
     expect((await send("POST", { signal })).status).toBe(200);
     expect(sent).toHaveLength(2);
     expect(String(sent[1]!.url)).toBe(ROWS);
     expect(sent[1]!.init).toMatchObject({
-      headers: { ...own, apikey: KEY },
+      headers: {
+        ...own,
+        apikey: KEY,
+        Accept: "application/vnd.pgrst.object+json",
+      },
       signal,
     });
   });
 
+  it.each<[string, string, () => Response]>([
+    ["een lege 200", "POST", text(200, "")],
+    ["een functie van vóór PostgREST 10", "POST", text(200, "null")],
+    ["andere JSON", "PATCH", text(200, '{"ok":true}')],
+    ["een 201 met inhoud", "POST", text(201, '{"ok":true}')],
+    ["een lege lijst zonder totaal", "GET", text(200, "[]")],
+    ["een lege lijst met een onbekend totaal", "GET", text(200, "[]", "*/*")],
+  ])(
+    "%s op %s: ongewijzigd als de database er is, met of zonder rij",
+    async (_name, method, answer) => {
+      for (const then of [ROW, NO_ROW]) {
+        sent.length = 0;
+        first(answer, then);
+        const received = await send(method);
+        expect(await received.text()).toBe(await answer().text());
+        expect(sent).toHaveLength(2);
+      }
+    },
+  );
+
   it.each<[string, () => Response]>([
     ["ook leeg", text(200, "")],
     ["een webpagina", text(200, "<html></html>")],
-    ["een object", text(200, "{}")],
-    ["een storing met een lijst", text(503, "[]")],
+    ["een object zonder id", text(200, '{"ok":true}')],
+    ["een lege lijst", text(200, "[]")],
+    ["null", text(200, "null")],
+    ["een 406 zonder foutcode", text(406, "{}")],
+    ["een 406 met een webpagina", text(406, "<html></html>")],
+    ["een storing met een foutcode", text(503, '{"code":"PGRST001"}')],
   ])("het antwoord op de vraag is %s: een fout", async (_name, then) => {
-    first(text(200, ""), then);
-    await expect(send("POST")).rejects.toThrow(TypeError);
-    expect(sent).toHaveLength(2);
+    for (const [method, body] of [
+      ["POST", ""],
+      ["GET", "[]"],
+    ] as const) {
+      sent.length = 0;
+      first(text(200, body), then);
+      await expect(send(method)).rejects.toThrow(TypeError);
+      expect(sent).toHaveLength(2);
+    }
   });
 
   it("afgebroken tijdens de vraag blijft afgebroken", async () => {

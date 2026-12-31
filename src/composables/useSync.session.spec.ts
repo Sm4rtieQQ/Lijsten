@@ -56,7 +56,8 @@ import { useTodoLists } from "./useTodoLists";
 const USER = "00000000-0000-4000-8000-0000000000a1";
 const LISTS = [1, 2].map((n) => `00000000-0000-4000-8001-00000000000${n}`);
 const TODO_LISTS = [1, 2].map((n) => `00000000-0000-4000-8002-00000000000${n}`);
-const ITEM = "00000000-0000-4000-8003-000000000001";
+const ITEMS = [1, 2].map((n) => `00000000-0000-4000-8003-00000000000${n}`);
+const ITEM = ITEMS[0]!;
 const TASKS = [1, 2].map((n) => `00000000-0000-4000-8004-00000000000${n}`);
 const START = new Date("2026-12-30T10:00:00.000Z");
 const HOUR = 3_600_000;
@@ -78,6 +79,8 @@ let loginServerDown = false;
 let proxy: ((request: Request, url: URL) => Response) | null = null;
 /** Kent de database de reorder-functies voor taken (`tasks.sql`)? */
 let taskFunctions = true;
+/** Is het totaal bij een pull te lezen? */
+let totals = true;
 let tokens = 0;
 let expiresAt = 0;
 /** Elk request naar de database: wat, en met de eigen sessie of zonder. */
@@ -88,9 +91,14 @@ let signedOut = 0;
 const at = { created_at: START.toISOString(), updated_at: START.toISOString() };
 const TABLES: Record<string, Array<{ id: string }>> = {
   lists: LISTS.map((id, position) => {
-    const item = { id: ITEM, list_id: id, text: "melk", done: false, ...at };
-    const items = position === 0 ? [{ ...item, position: 0 }] : [];
-    return { id, title: "Lijst", position, ...at, items, last_item: items };
+    const item = { list_id: id, text: "melk", done: false, ...at };
+    const items = (position === 0 ? ITEMS : []).map((itemId, n) => ({
+      ...item,
+      id: itemId,
+      position: n,
+    }));
+    const last_item = items.slice(-1);
+    return { id, title: "Lijst", position, ...at, items, last_item };
   }),
   todo_lists: TODO_LISTS.map((id, position) => ({
     id,
@@ -141,7 +149,16 @@ function database(request: Request, url: URL): Response {
   if (request.method === "GET") {
     const rows =
       own && !url.searchParams.get("completed_on") ? TABLES[table]! : [];
-    return json(rows, 200, { "content-range": `0-9/${rows.length}` });
+    // De vraag of de database er is: één rij als object, anders een 406.
+    if (request.headers.get("Accept")?.includes("pgrst.object")) {
+      const limit = Number(url.searchParams.get("limit") ?? Infinity);
+      const found = rows.slice(0, limit);
+      return found.length === 1
+        ? json(found[0])
+        : json({ code: "PGRST116", message: "not one row" }, 406);
+    }
+    const total = totals ? rows.length : "*";
+    return json(rows, 200, { "content-range": `0-9/${total}` });
   }
   if (request.method === "POST") {
     if (!own) return json({ code: "42501", message: "permission denied" }, 401);
@@ -149,6 +166,17 @@ function database(request: Request, url: URL): Response {
       return json({ code: "PGRST202", message: "no function" }, 404);
   }
   return new Response(null, { status: 204 });
+}
+
+/** Voert `run` uit terwijl deze tabellen op de server andere rijen hebben. */
+async function withRows(rows: typeof TABLES, run: () => Promise<unknown>) {
+  const saved = { ...TABLES };
+  Object.assign(TABLES, rows);
+  try {
+    await run();
+  } finally {
+    Object.assign(TABLES, saved);
+  }
 }
 
 const writes = () => requests.filter((request) => !request.startsWith("GET"));
@@ -175,6 +203,7 @@ beforeEach(async () => {
   loginServerDown = false;
   proxy = null;
   taskFunctions = true;
+  totals = true;
   answer.to = (request) => {
     const url = new URL(request.url);
     expect(url.origin).toBe(URL_BASE);
@@ -192,7 +221,7 @@ beforeEach(async () => {
   await L.hydrate(USER);
   expect(onDevice()).toEqual([
     [
-      [LISTS[0], 1],
+      [LISTS[0], 2],
       [LISTS[1], 0],
     ],
     TODO_LISTS,
@@ -226,6 +255,7 @@ const CHANGES: Array<[string, () => unknown]> = [
   ["item.create", () => L.addItem(LISTS[0]!, "brood")],
   ["item.update", () => L.toggleItem(ITEM)],
   ["item.delete", () => L.deleteItem(ITEM)],
+  ["item.reorder", () => L.reorderItems(LISTS[0]!, [...ITEMS].reverse())],
   ["task.create", () => T.addTask({ name: "x", todoListId: TODO_LISTS[0]! })],
   ["task.update", () => T.toggleTask(TASKS[0]!)],
   ["task.delete", () => T.deleteTask(TASKS[0]!)],
@@ -241,30 +271,39 @@ describe.each<[string, () => Response]>([
   ["een 404 zonder inhoud", () => new Response(null, { status: 404 })],
   ["een 200 zonder inhoud", () => new Response(null, { status: 200 })],
   ["een 404 met een lege lijst", () => json([], 404)],
-])("useSync — %s komt niet van de database (LST-0135)", (_name, answered) => {
-  it.each(CHANGES)(
-    "%s: blijft in de wachtrij en gaat later alsnog weg",
-    async (type, change) => {
-      proxy = answered;
-      change();
-      const changed = onDevice();
-      void syncWithServer();
-      await wait(5 * 60_000);
-      expect(waiting()).toEqual([type]);
-      const [entry] = [...loadQueue(USER), ...loadTaskQueue(USER)];
-      expect(entry).toMatchObject({ rejections: 0 });
-      expect(entry?.parkedAt).toBeUndefined();
-      expect(onDevice()).toEqual(changed);
-      expect(status.value).toBe("error");
+  ["een 200 met andere JSON", () => json({ ok: true })],
+  ["een 201 met andere JSON", () => json({ ok: true }, 201)],
+  ["een 200 met een lege lijst", () => json([])],
+  ["een 200 met null", () => json(null)],
+  ["een 404 met null", () => json(null, 404)],
+  ["een 500 met false", () => json(false, 500)],
+])(
+  "useSync — %s komt niet van de database (LST-0135, LST-0136)",
+  (_name, answered) => {
+    it.each(CHANGES)(
+      "%s: blijft in de wachtrij en gaat later alsnog weg",
+      async (type, change) => {
+        proxy = answered;
+        change();
+        const changed = onDevice();
+        void syncWithServer();
+        await wait(5 * 60_000);
+        expect(waiting()).toEqual([type]);
+        const [entry] = [...loadQueue(USER), ...loadTaskQueue(USER)];
+        expect(entry).toMatchObject({ rejections: 0 });
+        expect(entry?.parkedAt).toBeUndefined();
+        expect(onDevice()).toEqual(changed);
+        expect(status.value).toBe("error");
 
-      proxy = null;
-      await wait(MAX_FLUSH_WAIT_MS);
-      expect(writes()).toHaveLength(1);
-      expect(queueLength.value).toBe(0);
-      expect(status.value).toBe("synced");
-    },
-  );
-});
+        proxy = null;
+        await wait(MAX_FLUSH_WAIT_MS);
+        expect(writes()).toHaveLength(1);
+        expect(queueLength.value).toBe(0);
+        expect(status.value).toBe("synced");
+      },
+    );
+  },
+);
 
 describe("useSync — antwoorden zonder inhoud (LST-0135)", () => {
   it.each<[string, () => Response]>([
@@ -273,6 +312,7 @@ describe("useSync — antwoorden zonder inhoud (LST-0135)", () => {
     ["een 204", () => new Response(null, { status: 204 })],
     ["een 404 met een lege lijst", () => json([], 404)],
     ["een object in plaats van een lijst", () => json({})],
+    ["een 200 met een lege lijst (LST-0136)", () => json([])],
   ])(
     "ophalen, %s: wat op het apparaat staat blijft staan",
     async (_name, answered) => {
@@ -299,12 +339,49 @@ describe("useSync — antwoorden zonder inhoud (LST-0135)", () => {
     expect(status.value).toBe("synced");
   });
 
-  it.each(CHANGES)(
-    "%s: een lege 200 terwijl de database er is, telt als verstuurd",
-    async (_type, change) => {
+  it.each<[string, boolean, number]>([
+    ["leesbaar: geen request extra", true, 1],
+    ["onleesbaar: één vraag per lege pull", false, 2],
+  ])(
+    "ophalen, alles is op een ander apparaat verwijderd: alles is weg (totaal %s)",
+    async (_name, readable, times) => {
+      await syncWithServer();
+      const pulls = requests.length;
+      requests = [];
+      totals = readable;
+      await withRows({ lists: [], todo_lists: [], tasks: [] }, syncWithServer);
+      expect(requests).toHaveLength(pulls * times);
+      expect(onDevice()).toEqual([[], [], []]);
+      expect(status.value).toBe("synced");
+    },
+  );
+
+  it.each([0, 1, 2, 200])(
+    "een onzeker antwoord met %d lijsten op de server: telt als verstuurd",
+    async (count) => {
+      const lists = Array.from({ length: count }, (_, n) => ({ id: `${n}` }));
       proxy = (request, url) => {
         const real = database(request, url);
-        return request.method === "GET" ? real : new Response(null);
+        return request.method === "GET" ? real : json(null);
+      };
+      L.renameList(LISTS[0]!, "Anders");
+      await withRows({ lists }, flushNow);
+      expect(requests).toEqual(["PATCH lists eigen", "GET lists eigen"]);
+      expect(queueLength.value).toBe(0);
+    },
+  );
+
+  it.each(
+    CHANGES.flatMap(([type, change]) => [
+      [type, "lege 200", change, () => new Response(null)] as const,
+      [type, "200 met null", change, () => json(null)] as const,
+    ]),
+  )(
+    "%s: een %s terwijl de database er is, telt als verstuurd",
+    async (_type, _name, change, answered) => {
+      proxy = (request, url) => {
+        const real = database(request, url);
+        return request.method === "GET" ? real : answered();
       };
       change();
       await flushNow();

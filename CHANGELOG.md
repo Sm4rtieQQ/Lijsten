@@ -37,9 +37,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Kreeg de app bij het verlengen van je sessie te horen dat het te druk was, of een webpagina van
   een wifi-netwerk als antwoord, dan werd je uitgelogd. Nu probeert ze het later opnieuw
   (LST-0134).
-- Kwam er een leeg antwoord van een wifi-netwerk in plaats van de server, dan telde een wijziging
+- Kwam er een antwoord van een wifi-netwerk in plaats van de server, dan telde een wijziging soms
   als verstuurd en konden je lijstjes en taken van het apparaat verdwijnen. Herkent de app zo'n
-  antwoord, dan blijft nu alles staan en probeert ze het later opnieuw (LST-0135).
+  antwoord, dan blijft nu alles staan en probeert ze het later opnieuw (LST-0135, LST-0136).
 
 ## [1.6.0] — 2026-12-08
 
