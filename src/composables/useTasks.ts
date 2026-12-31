@@ -146,7 +146,7 @@ function enqueue(
 }
 
 /**
- * De enige plek die de taken-cache schrijft. Zijn de taken nog nooit opgehaald,
+ * De enige plek hier die de taken-cache schrijft. Zijn de taken nog nooit opgehaald,
  * dan staat dat er al bij vóór de cache er staat, en gaat het pas weg als de
  * opgehaalde taken zijn opgeslagen. Mislukt een schrijfactie, dan telt een
  * onvolledige cache dus nooit als opgehaald (LST-0077).
