@@ -47,9 +47,9 @@ const slots = useSlots();
 
 const variants: Record<Variant, string> = {
   primary:
-    "flex justify-center gap-2.5 rounded-md bg-accent p-3.5 font-bold text-on-accent hover:bg-accent-dark",
+    "flex justify-center gap-button-gap rounded-md bg-accent p-button font-bold text-on-accent hover:bg-accent-dark",
   secondary:
-    "min-h-touch rounded-md border border-line p-3 font-bold text-accent enabled:hover:border-accent enabled:hover:bg-accent-soft disabled:cursor-default disabled:opacity-60",
+    "min-h-touch rounded-md border border-line p-button-sm font-bold text-accent enabled:hover:border-accent enabled:hover:bg-accent-soft disabled:cursor-default disabled:opacity-60",
   /* Onzichtbaar klikvlak van 44px hoog: het uiterlijk en de indeling blijven. */
   text: "relative font-bold text-accent after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 hover:text-accent-dark disabled:cursor-default disabled:text-disabled",
   /* 30px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). */

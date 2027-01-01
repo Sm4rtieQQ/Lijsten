@@ -59,6 +59,7 @@ describe("main.css", () => {
     expect(mainCss).toMatch(
       /:focus-visible\s*\{\s*outline: var\(--outline-width-focus\) solid var\(--color-accent\);/,
     );
+    expect(token(tokensCss, "--outline-width-focus")).toBe("2px");
   });
 });
 
@@ -250,7 +251,7 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     ["--container-hint-password", "45px + 0.75rem", PASSWORD],
     ["--container-segments", "2px + 2.125rem", 3 * SYSTEM],
     ["--container-segments-two", "2px + 1.5rem", 2 * OVERVIEW],
-    ["--container-save-password", "2.375rem", SAVE],
+    ["--container-save-password", "38px", SAVE],
   ])("%s is net genoeg voor zijn tekst", (name, around, ch) => {
     const value = /^calc\((.+) \+ ([\d.]+)ch\)$/.exec(
       token(tokensCss, name) ?? "",
@@ -530,6 +531,20 @@ describe("klikvlakken (§9, LST-0137)", () => {
   });
 
   // De eerste rij ligt anders over de onderkant van het klikvlak.
+  it.each([
+    "--spacing-button",
+    "--spacing-button-sm",
+    "--spacing-button-gap",
+    "--spacing-field-line",
+    "--spacing-icon-button",
+    "--spacing-icon-button-pad",
+  ])(
+    "%s staat in px: een kleine letter in de browser maakt hem niet kleiner",
+    (name) => {
+      expect(token(tokensCss, name)).toMatch(/^\d+px$/);
+    },
+  );
+
   it("`Verwijder afgevinkte items` ligt boven de eerste rij (LST-0140)", () => {
     expect(sources["components/ListDetailView.vue"]).toMatch(
       /class="z-1"\s+data-testid="clear-completed"/,

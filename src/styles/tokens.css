@@ -200,6 +200,14 @@
   --spacing-icon-button: 32px;
   --spacing-icon-button-pad: 8px;
 
+  /* Ruimte in een knop en boven en onder de tekst van een veld met een streep. In
+     px, want de tekst erin is dat ook: met een kleine letter in de browser blijven
+     ze 44px hoog om op te tikken. */
+  --spacing-button: 14px;
+  --spacing-button-sm: 12px;
+  --spacing-button-gap: 10px;
+  --spacing-field-line: 12px;
+
   /* De accountknop. In px: het klikvlak van de sync-pill rekent erop (LST-0149). */
   --spacing-icon-button-lg: 38px;
 
@@ -282,9 +290,9 @@
   --container-day-month: 3.56ch;
 
   /* Ruimte die `Wachtwoord opslaan` met de pijl ernaast minstens nodig heeft
-     (`@max-save-password:` in ResetPasswordView): de padding en de afstand in `rem`,
+     (`@max-save-password:` in ResetPasswordView): 38px aan padding en afstand, en
      `Wachtwoord` en de pijl in `ch`. Is er minder, dan vervalt de pijl (LST-0141). */
-  --container-save-password: calc(2.375rem + 11.03ch);
+  --container-save-password: calc(38px + 11.03ch);
 }
 
 /*

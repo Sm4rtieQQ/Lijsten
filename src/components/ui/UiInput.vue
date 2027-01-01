@@ -27,7 +27,7 @@ const variants: Record<Variant, string> = {
   boxed:
     "w-full rounded-md border border-line bg-paper p-3 text-field outline-none placeholder:text-field-placeholder focus:border-accent focus:shadow-focus",
   underline:
-    "w-full border-0 border-b border-line bg-transparent py-3 text-base text-ink outline-none placeholder:text-field-placeholder focus:border-accent",
+    "w-full border-0 border-b border-line bg-transparent py-field-line text-base text-ink outline-none placeholder:text-field-placeholder focus:border-accent",
   bare: "min-w-0 border-0 bg-transparent text-ink outline-none",
 };
 

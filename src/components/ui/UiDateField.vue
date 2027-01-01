@@ -83,7 +83,7 @@ function clear(): void {
       <button
         ref="openButton"
         type="button"
-        class="flex min-w-0 flex-1 items-center justify-between gap-2 py-3 text-left text-base text-ink data-empty:text-field-placeholder"
+        class="flex min-w-0 flex-1 items-center justify-between gap-2 py-field-line text-left text-base text-ink data-empty:text-field-placeholder"
         data-testid="date-field-open"
         :data-empty="text ? undefined : ''"
         :aria-label="openLabel"

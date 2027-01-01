@@ -203,7 +203,9 @@ defineExpose({ handleBack });
         aria-live="polite"
         data-testid="calendar-range"
       >
-        <span class="text-lg leading-tight font-bold">{{ rangeTitle }}</span>
+        <span class="text-lg leading-tight font-bold tracking-normal">{{
+          rangeTitle
+        }}</span>
         <span
           class="font-sans text-xs leading-caption font-medium tracking-normal text-muted"
           >5 weken</span
