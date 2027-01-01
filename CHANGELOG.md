@@ -15,6 +15,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Heb je een grote letter ingesteld op je telefoon, dan is de tekst in het veld voor een nieuw item
   of een nieuwe taak niet meer afgeknipt. Past de lange tekst niet, dan staat er `Nieuw item` of
   `Nieuwe taak`.
+- Ook de tekst in een wachtwoordveld is met een grote letter niet meer afgeknipt: past
+  `Minimaal 6 tekens` niet, dan staat er `Min. 6 tekens`.
 - Met een grote letter staan `Licht`, `Donker` en `Systeem` in het menu onder elkaar, in plaats van
   over elkaar heen.
 - Op de pagina voor een nieuw wachtwoord steken de velden en de knop met een grote letter niet meer

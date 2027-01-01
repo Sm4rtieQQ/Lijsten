@@ -95,7 +95,7 @@ async function onForgot() {
           v-model="form.password"
           toggle-name="wachtwoord"
           autocomplete="current-password"
-          placeholder="Minimaal 6 tekens"
+          hint
           aria-label="Wachtwoord"
         />
       </UiField>

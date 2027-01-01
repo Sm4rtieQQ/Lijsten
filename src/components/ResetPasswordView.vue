@@ -65,7 +65,7 @@ onMounted(async () => {
           v-model="form.password"
           toggle-name="wachtwoord"
           autocomplete="new-password"
-          placeholder="Minimaal 6 tekens"
+          hint
           aria-label="Nieuw wachtwoord"
           aria-describedby="reset-message"
         />

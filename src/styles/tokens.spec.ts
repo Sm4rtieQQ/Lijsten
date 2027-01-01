@@ -223,11 +223,13 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
  */
 describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141)", () => {
   const add = sources["components/AddInput.vue"] ?? "";
+  const password = sources["components/PasswordInput.vue"] ?? "";
   const segmented = sources["components/ui/UiSegmented.vue"] ?? "";
   const theme = sources["components/AccountMenu.vue"] ?? "";
   const reset = sources["components/ResetPasswordView.vue"] ?? "";
   const ITEM = 15.014; // Wat wil je onthouden?
   const TASK = 15.928; // Wat moet er gebeuren?
+  const PASSWORD = 12.565; // Minimaal 6 tekens (700)
   const SYSTEM = 6.06; // Systeem
   // Wachtwoord, en de pijl (20px; uit het systeemfont van Android, niet DM Sans)
   const SAVE = 9.184 + 1.828;
@@ -235,6 +237,7 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   it.each([
     ["--container-hint-item", 24, ITEM],
     ["--container-hint-task", 24, TASK],
+    ["--container-hint-password", 57, PASSWORD],
     ["--container-segments", 36, 3 * SYSTEM],
     ["--container-save-password", 38, SAVE],
   ])("%s is net genoeg voor zijn tekst", (name, px, ch) => {
@@ -250,6 +253,7 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   it("de teksten zijn nog de gemeten teksten", () => {
     expect(add).toContain('item: { long: "Wat wil je onthouden?"');
     expect(add).toContain('task: { long: "Wat moet er gebeuren?"');
+    expect(password).toContain("hint ? 'Minimaal 6 tekens'");
     expect([...theme.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual([
       "Licht",
       "Donker",
@@ -265,6 +269,14 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
       expect(add).toContain(`${at}peer-placeholder-shown:text-placeholder`);
     },
   );
+
+  it("onder de grens wisselt ook de hint van het wachtwoord", () => {
+    const at = "@max-hint-password:";
+    expect(password).toContain(`${at}placeholder:text-transparent`);
+    expect(password).toContain(
+      `${at}peer-placeholder-shown:text-field-placeholder`,
+    );
+  });
 
   it("onder de grens staat de keuze onder elkaar", () => {
     expect(segmented).toContain("@max-segments:grid-flow-row");

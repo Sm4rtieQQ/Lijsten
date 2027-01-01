@@ -22,6 +22,20 @@ describe("PasswordInput", () => {
     wrapper.unmount();
   });
 
+  it("toont alleen met `hint` een hint, met een korte buiten de schermlezer", async () => {
+    const wrapper = mountField();
+    expect(wrapper.get("input").attributes("placeholder")).toBeUndefined();
+    expect(wrapper.text()).toBe("");
+
+    await wrapper.setProps({ hint: true });
+    expect(wrapper.get("input").attributes("placeholder")).toBe(
+      "Minimaal 6 tekens",
+    );
+    const short = wrapper.get("span[aria-hidden='true']");
+    expect(short.text()).toBe("Min. 6 tekens");
+    wrapper.unmount();
+  });
+
   it("wisselt met het oogje tussen verborgen en zichtbaar", async () => {
     const wrapper = mountField();
     const toggle = wrapper.get("button");
