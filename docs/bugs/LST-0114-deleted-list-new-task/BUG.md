@@ -17,16 +17,18 @@ refuses it for good.
 ## Reproduction Steps
 
 **Failing test (3a):** `src/composables/deletedListNewTask.spec.ts` (two devices, real sync and storage, fake server
-with the foreign key, the access rule and the cascades of the database)
+with the access rules and the cascades of the database)
 Run with: `npx vitest run src/composables/deletedListNewTask.spec.ts`
 
-On the base (`a4d8d61`) 16 of its 20 tests fail: the queue never becomes empty. The 4 that pass guard what must not
+On the base (`a4d8d61`) 19 of its 24 tests fail: the queue never becomes empty. The 5 that pass guard what must not
 change.
 
 ## Root Cause
 
-- The server refuses a task whose list does not exist (`23503`, foreign key) and a shopping item whose list does not
-  exist (`42501`, access rule). Sending it again never helps, so after 3 refusals it is parked.
+- The server refuses a new or moved task, or a new shopping item, whose list does not exist. The code is `42501`: the
+  access rules (`with check`) require the list, and Postgres checks them before the foreign key (`23503`).
+  `supabase-sql.yml` now checks this on a real Postgres. Sending it again never helps, so after 3 refusals it is
+  parked.
 - `compactOutbox` (`src/lib/outbox.ts`) never replaced an operation that was tried before. A later change that would
   solve the problem (move the task to a list that exists, or delete it) therefore waited behind the refused one.
 - The pull keeps the parked task, but not its list: that list is gone on the server, so it leaves the screen.
@@ -45,14 +47,22 @@ No change of the database, its rules or the screen.
 
 - `compactOutbox`: a later `task.update` or `task.delete` replaces a refused `task.update`. The first `fromTodoListId`
   stays and the waiting delete of the old list stays behind it. A later `task.update` also replaces a `task.create`
-  that was refused with `23503`: it becomes a new create with the latest state.
+  that was refused because its list may be missing (`42501` or `23503`): it becomes a new create with the latest state.
+- `refusedOnly` (new optional field on a waiting `task.create`): every attempt was refused, so the task is certainly
+  not on the server. Only then is the create replaced. Otherwise it may have arrived earlier, and the server would
+  ignore the new create with the later change in it.
 - `reviveLists` (`src/lib/outbox.ts`), used by the pulls of `useTodoLists` and `useLists`: when the server does not
   have the list of a refused task or item and this device still does, a create of that list goes to the front of the
-  queue, the refusals of those operations are cleared, and a reorder puts the list back in its place.
+  queue, the refusals of those operations are cleared, and a reorder puts the list back in its place. The code alone
+  proves nothing (an unconfirmed email address also gives `42501`), so the server's own lists decide. The queue is saved
+  last, so with full storage the pulled lists still come in (LST-0090).
 - `prepare` (`src/lib/sync.ts`): a refused create or move that is sent again also gets the `SENDING` mark. Such a retry
   can succeed, because the list can be back by then. If the app closes before the answer, the change may be on the
   server, and then it must not be replaced: the server ignores a second create, so the later change would be lost.
-  For the same reason an operation is only replaced when its last attempt ended in a refusal.
+  For the same reason an operation is only replaced when its last attempt ended in a refusal. Only the first
+  retry of a move after `reviveLists` gets no mark: its refusals are cleared, so it is not replaced anyway.
+- `finish` (`src/lib/sync.ts`): the mark is an empty error text, so a parked operation that still has it now gives the
+  general error instead of an empty one.
 
 Older specs that expected the old behaviour and changed:
 
@@ -76,6 +86,8 @@ Known limits, not solved here:
 - When the other device deletes the list again, or its delete arrives later, the list and the new task are gone. If
   the old list of a moved task is deleted too, the task is gone everywhere.
 - When the task is moved on or deleted after the list was already on its way back, the list stays, empty.
+- A new task that had an attempt with an unknown result (timeout, app closed) or a refusal before this update is not
+  replaced by a later change. It waits until its list is back; if this device deleted that list too, until `Weggooien`.
 - A task that got stuck before this update, whose list this device no longer knows, keeps waiting until `Weggooien`:
   the title of the list is unknown.
 - A move that is refused, arrives on a retry while the app closes, and is then moved back, after which that other list
