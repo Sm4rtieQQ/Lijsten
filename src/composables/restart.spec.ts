@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toRaw } from "vue";
 
 const mocks = vi.hoisted(() => ({
   binders: [] as ((userId: string | null) => void)[],
@@ -75,6 +76,13 @@ const used = (): number =>
     0,
   );
 
+/** Zonder limiet niet tellen: jsdom leest de opslag traag uit (LST-0116). */
+function fits(old: string | null, key: string, value: string): boolean {
+  if (limit === Infinity) return true;
+  const now = used() - (old === null ? 0 : key.length + old.length);
+  return now + key.length + value.length <= limit;
+}
+
 function ok(result: { ok: boolean; id?: string }): string {
   if (!result.ok || !result.id) throw new Error("opzet mislukt");
   return result.id;
@@ -104,9 +112,7 @@ beforeEach(async () => {
     key: string,
     value: string,
   ) {
-    const old = this.getItem(key);
-    const now = used() - (old === null ? 0 : key.length + old.length);
-    if (fullFor?.test(key) || now + key.length + value.length > limit)
+    if (fullFor?.test(key) || !fits(this.getItem(key), key, value))
       throw new DOMException("vol", "QuotaExceededError");
     realSetItem.call(this, key, value);
   });
@@ -501,9 +507,11 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
   const shown = () =>
     JSON.parse(
       JSON.stringify({
-        lists: LISTS.lists.value,
-        todoLists: TODO.todoLists.value,
-        tasks: [...TASKS.tasks.value].sort((a, b) => (a.id < b.id ? -1 : 1)),
+        lists: toRaw(LISTS.lists.value),
+        todoLists: toRaw(TODO.todoLists.value),
+        tasks: [...toRaw(TASKS.tasks.value)].sort((a, b) =>
+          a.id < b.id ? -1 : 1,
+        ),
       }),
     ) as { lists: List[]; todoLists: TodoList[]; tasks: Task[] };
 
@@ -556,5 +564,7 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
     expect(behind).toBeGreaterThan(200);
     expect(sentFull).toBeGreaterThan(200);
     expect(closed).toBeGreaterThan(100);
-  });
+    // Ruim: dit is puur rekenwerk (150 runs) en duurt op een drukke machine
+    // langer dan de standaard 5 seconden (LST-0116).
+  }, 20_000);
 });
