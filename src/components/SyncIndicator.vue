@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
+import { useParkedDialog } from "../composables/useParkedDialog";
 import { useSync, type SyncStatus } from "../composables/useSync";
 import { formatDateTime, formatTime } from "../lib/taskFormat";
 import UiSpinner from "./ui/UiSpinner.vue";
 
-const { status, lastSyncedAt, queueLength, syncNow } = useSync();
+const { status, lastSyncedAt, queueLength, parked, syncNow } = useSync();
 
 const isSyncing = computed(() => status.value === "syncing");
 
@@ -46,8 +47,53 @@ const labels: Record<SyncStatus, string> = {
 };
 
 const statusLabel = computed(() => labels[status.value]);
-const actionLabel = computed(() =>
-  status.value === "error" ? "Probeer opnieuw" : "Synchroniseer nu",
+const hasParked = computed(() => parked.value.length > 0);
+const actionLabel = computed(() => {
+  if (hasParked.value) return "Bekijk niet verstuurde wijzigingen";
+  return status.value === "error" ? "Probeer opnieuw" : "Synchroniseer nu";
+});
+
+/**
+ * Een tik synchroniseert meteen, behalve zolang er iets geparkeerd is: dan
+ * opent hij het venster met die wijzigingen (LST-0070).
+ */
+const { showParked } = useParkedDialog();
+function onTap(): void {
+  if (hasParked.value) showParked.value = true;
+  else void syncNow();
+}
+
+/**
+ * Na het sluiten hoort de focus weer op de pill. De browser doet dat zelf,
+ * behalve als de pill dan net synchroniseert (`disabled`): dan zodra hij klaar
+ * is, tenzij de gebruiker intussen ergens anders is. Begint er daarna nog een
+ * sync, dan raakt de pill de focus weer kwijt en krijgt hij hem opnieuw terug.
+ * Elke pill luistert: is de pagina achter het venster verdwenen, dan krijgt de
+ * pill van de zichtbare pagina de focus (een verborgen pill kan hem niet
+ * krijgen).
+ */
+const pillEl = ref<HTMLButtonElement | null>(null);
+let returnFocus = false;
+/** De pill heeft de focus door het sluiten van het venster. */
+let returned = false;
+// Vóór de DOM-update: daarna is de knop `disabled` en de focus al weg.
+watch(isSyncing, (busy) => {
+  if (!busy || !returned) return;
+  returned = false;
+  returnFocus = document.activeElement === pillEl.value;
+});
+watch(
+  [showParked, isSyncing],
+  ([open], [wasOpen]) => {
+    if (wasOpen && !open) returnFocus = true;
+    if (!returnFocus || open || isSyncing.value) return;
+    returnFocus = false;
+    if (document.activeElement === document.body) {
+      pillEl.value?.focus({ preventScroll: true });
+    }
+    returned = document.activeElement === pillEl.value;
+  },
+  { flush: "post" },
 );
 
 /**
@@ -72,16 +118,19 @@ function syncTime(iso: string): string {
 /**
  * Een gesynchroniseerde pill met een datum (een sync van een andere dag)
  * laat het woord weg: dot en datum passen dan op één rij naast
- * `Mijn taken >` op 360px (LST-0068). Het woord blijft in `aria-label` en
- * tooltip. Fout en wachtrij houden hun tekst altijd.
+ * `Mijn taken >` op 360px (LST-0068). Fout en wachtrij houden hun woorden
+ * altijd en laten zo nodig het tijdstip weg (`visibleTime`). `aria-label` en
+ * tooltip houden altijd beide. Net als `visibleTime` geen `computed`: die
+ * onthoudt "vandaag" en klopt na middernacht niet meer.
  */
-const hidesLabel = computed(
-  () =>
+function hidesLabel(): boolean {
+  return (
     status.value === "synced" &&
     !!lastSyncedAt.value &&
     !Number.isNaN(new Date(lastSyncedAt.value).getTime()) &&
-    !isToday(lastSyncedAt.value),
-);
+    !isToday(lastSyncedAt.value)
+  );
+}
 
 function fullTimestamp(iso: string | null): string {
   if (!iso) return "nog niet gesynchroniseerd";
@@ -89,15 +138,25 @@ function fullTimestamp(iso: string | null): string {
   return formatDateTime(iso) || "—";
 }
 
-/** Tijd voor naast de pill. */
-function shortTime(iso: string | null): string {
+/**
+ * Tijdstip in de pill, of `null` als het er niet bij past op 360px (LST-0076):
+ * bij een fout nooit, in de wachtrij alleen als de laatste sync vandaag was.
+ */
+function visibleTime(): string | null {
+  const iso = lastSyncedAt.value;
+  if (status.value === "error") return null;
+  if (status.value === "pending") {
+    return iso && isToday(iso) ? formatTime(iso) : null;
+  }
   return iso ? syncTime(iso) : "—";
 }
 
+/** Hele zinnen; `Synchroniseren…` heeft zijn leesteken al. */
 const tooltip = computed(
   () =>
-    `${statusLabel.value} · laatste sync: ${fullTimestamp(lastSyncedAt.value)}` +
-    (queueLength.value > 0 ? ` · wachtrij: ${queueLength.value}` : ""),
+    `${statusLabel.value}${isSyncing.value ? "" : "."} ` +
+    `Laatste sync: ${fullTimestamp(lastSyncedAt.value)}.` +
+    (queueLength.value > 0 ? ` ${queueLength.value} in de wachtrij.` : ""),
 );
 
 /*
@@ -125,7 +184,7 @@ const fades =
   "ml-[5px] flex-none whitespace-nowrap transition-[max-width,margin-left,opacity] duration-300 ease-[ease] group-data-[collapsed=true]:ml-0 group-data-[collapsed=true]:max-w-0 group-data-[collapsed=true]:opacity-0";
 
 const label = `${fades} max-w-[260px]`;
-const time = `${fades} max-w-[120px] overflow-hidden text-xs text-muted tabular-nums`;
+const time = `${fades} max-w-sync-time overflow-hidden text-xs text-muted`;
 
 const ariaLabel = computed(
   () =>
@@ -142,22 +201,26 @@ const ariaLabel = computed(
     aria-live="polite"
   >
     <button
+      ref="pillEl"
       :class="pill"
       type="button"
       :disabled="isSyncing"
       :title="tooltip"
       :aria-label="ariaLabel"
-      @click="syncNow()"
+      :aria-haspopup="hasParked ? 'dialog' : undefined"
+      @click="onTap"
     >
       <!-- Bezig: alleen een spinner. -->
       <UiSpinner v-if="isSyncing" />
       <!-- Niet bezig: gekleurde dot + status. -->
       <template v-else>
         <span :class="dot" data-testid="sync-dot" aria-hidden="true" />
-        <span v-if="!hidesLabel" :class="label" data-testid="sync-label">{{
+        <span v-if="!hidesLabel()" :class="label" data-testid="sync-label">{{
           statusLabel
         }}</span>
-        <span :class="time">{{ shortTime(lastSyncedAt) }}</span>
+        <span v-if="visibleTime()" :class="time" data-testid="sync-time">{{
+          visibleTime()
+        }}</span>
       </template>
     </button>
   </div>

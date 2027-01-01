@@ -91,7 +91,7 @@ describe("taakdetail — verhuizen naar een andere lijst", () => {
     expect(ids(w, "day-list")).toEqual([taskId]);
 
     await w
-      .get(`[data-task-id="${taskId}"] [data-testid=task-name]`)
+      .get(`[data-task-id="${taskId}"] [data-testid=task-edit]`)
       .trigger("click");
     await w.get("[data-testid=detail-list]").setValue(listB);
     await w.get("dialog form").trigger("submit");
@@ -118,7 +118,7 @@ describe("taakdetail — verhuizen naar een andere lijst", () => {
 
     const w = mountList(listA);
     await w
-      .get(`[data-task-id="${loose.id}"] [data-testid=task-name]`)
+      .get(`[data-task-id="${loose.id}"] [data-testid=task-edit]`)
       .trigger("click");
     await w.get("[data-testid=detail-list]").setValue(listB);
     await w.get("dialog form").trigger("submit");
@@ -133,7 +133,7 @@ describe("taakdetail — verhuizen naar een andere lijst", () => {
     const before = loadTaskQueue(USER).length;
     const w = mountList(listA);
     await w
-      .get(`[data-task-id="${taskId}"] [data-testid=task-name]`)
+      .get(`[data-task-id="${taskId}"] [data-testid=task-edit]`)
       .trigger("click");
     await w.get("[data-testid=detail-list]").setValue(listB);
     await w.get("dialog form").trigger("submit");
