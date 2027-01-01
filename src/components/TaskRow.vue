@@ -68,22 +68,24 @@ const meta = computed(() => {
 });
 
 const rowBase =
-  "group flex min-h-[54px] items-center gap-[11px] rounded-md border py-[6px] pr-[10px] pl-[5px] max-sm:pl-[7px]";
+  "group isolate flex min-h-[54px] items-center gap-[11px] rounded-md border py-[6px] pr-[10px] pl-[5px] max-sm:pl-[7px]";
 const rowInList =
   "mb-2 border-row-line bg-row transition-all duration-180 ease-[ease] hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
 const rowGhost = "m-0 border-line bg-surface shadow-md";
 
 /** Sleephandvat, zelfde als bij een item; alleen hier neemt een vinger het gebaar over (§8.15). */
 const handleClasses =
-  "relative block w-[22px] flex-none touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:-left-[5px] after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
+  "relative block w-[22px] flex-none touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:my-auto after:min-h-touch after:-left-[5px] after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
 
 /**
  * Afgevinkt grijs en doorgestreept, net als een item (§8.5). Een `<button>`
  * (LST-0057): focusbaar en met Enter of spatie te openen; `text-left` en
- * `cursor-pointer` houden het uiterlijk van de tekst die het was.
+ * `cursor-pointer` houden het uiterlijk van de tekst die het was. Een
+ * onzichtbaar klikvlak maakt hem 44px hoog (§9, LST-0139); waar dat van het
+ * vinkje overlapt, ligt het vinkje boven (`z-1`, binnen de rij: `isolate`).
  */
 const nameClasses =
-  "min-w-0 flex-1 cursor-pointer px-[2px] py-[7px] text-left text-base leading-[1.35] break-words text-ink group-data-done:text-done group-data-done:line-through";
+  "relative min-w-0 flex-1 cursor-pointer px-[2px] py-[7px] text-left text-base leading-[1.35] break-words text-ink after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-[''] group-data-done:text-done group-data-done:line-through";
 </script>
 
 <template>
@@ -108,6 +110,7 @@ const nameClasses =
       <IconDragHandle />
     </button>
     <UiCheck
+      class="z-1"
       :checked="done"
       :label="done ? 'Afvinken ongedaan maken' : 'Taak afvinken'"
       @click="emit('toggle')"

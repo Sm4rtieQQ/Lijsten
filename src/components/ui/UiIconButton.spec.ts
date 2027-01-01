@@ -59,6 +59,15 @@ describe("UiIconButton", () => {
     wrapper.unmount();
   });
 
+  it("ghost-round: het klikvlak is nooit kleiner dan 44px (§9, LST-0137)", () => {
+    const classes = mount(UiIconButton, {
+      props: { label: "x", variant: "ghost-round" },
+    }).classes();
+    expect(classes).toEqual(
+      expect.arrayContaining(["after:absolute", "after:size-touch-grow"]),
+    );
+  });
+
   it("reveal: verborgen tot hover of focus, maar altijd zichtbaar op smal en touch", () => {
     const hidden = mount(UiIconButton, {
       props: { label: "x", variant: "ghost", reveal: true },

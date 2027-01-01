@@ -45,7 +45,7 @@ const track =
   "grid auto-cols-fr grid-flow-col gap-[2px] rounded-md border border-line bg-paper p-[3px]";
 /* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). */
 const segment =
-  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm";
+  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:my-auto after:min-h-touch after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm";
 </script>
 
 <template>

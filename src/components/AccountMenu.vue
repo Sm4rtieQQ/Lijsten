@@ -101,8 +101,9 @@ async function onLogout(): Promise<void> {
 const menu = {
   panel:
     "absolute top-12 right-0 z-5 grid w-[232px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
+  /* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9, LST-0139). */
   action:
-    "rounded-sm px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
+    "relative rounded-sm px-2 py-[10px] text-left after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-[''] hover:bg-accent-soft hover:text-accent-dark",
   /* Kopje van een blok; het tweede blok (Account) krijgt een dunne lijn erboven. */
   heading: "mx-2",
   divider: "mx-2 mt-[10px] border-t border-line pt-[10px]",

@@ -26,6 +26,12 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   op een heel smal scherm; op andere schermen blijft de pill met een gewone letter zoals hij was.
 - Met een kleine letter in de browser blijft de sync-pill goed te raken met je vinger.
 
+### Bediening
+
+- Ook andere kleine knoppen blijven met een kleine letter in de browser goed te raken: het vinkje,
+  verwijderen op een kaart, de knoppen onder de titel, de weergave in het menu en het sleephandvat.
+- De naam van een taak en `Uitloggen` zijn makkelijker te raken. Je ziet geen verschil.
+
 ## [1.6.0] — 2026-12-08
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)

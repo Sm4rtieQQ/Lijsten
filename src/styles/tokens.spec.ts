@@ -216,6 +216,21 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
   });
 });
 
+describe("klikvlakken (§9, LST-0137)", () => {
+  // Een stap van de spacing-schaal is rem en krimpt mee met een kleine
+  // lettergrootte in de browser: dan hoort het minimum van 44px erbij.
+  it("een klikvlak in rem heeft altijd een minimum van 44px", () => {
+    const areas = Object.values(sources).flatMap(
+      (source) =>
+        source.match(/"[^"\n]*after:-inset(-[xy])?-[\d.]+ [^"\n]*"/g) ?? [],
+    );
+    expect(areas.length).toBeGreaterThan(0);
+    expect(
+      areas.filter((area) => !area.includes(" after:min-h-touch ")),
+    ).toEqual([]);
+  });
+});
+
 /** De inhoud van het eerste blok `<selector> {` … `}` (zonder geneste blokken). */
 function block(css: string, selector: string): string {
   const start = css.indexOf(`${selector} {`);
