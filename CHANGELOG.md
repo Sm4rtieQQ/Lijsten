@@ -71,6 +71,8 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   scherm en bleef de synchronisatie rood (LST-0114, LST-0146).
 - Verplaats of verwijder je een taak die de server weigerde, dan komt dat nu aan. Eerder bleef het wachten
   en bleef de synchronisatie rood (LST-0114).
+- Staat er een heel lang woord in een item, dan breekt het nu af. Eerder liep de tekst onder het potlood
+  en het prullenbakje door, tot buiten de rij (LST-0154).
 
 ### Taken
 

@@ -26,4 +26,10 @@ describe("UiRowText", () => {
       ]),
     );
   });
+
+  it("breekt een lang woord af, zodat de knoppen in de rij blijven (LST-0154)", () => {
+    expect(mount(UiRowText).classes()).toEqual(
+      expect.arrayContaining(["min-w-0", "flex-1", "break-words"]),
+    );
+  });
 });
