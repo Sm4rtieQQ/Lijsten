@@ -109,7 +109,9 @@ describe("UiDialog (native <dialog>, GitHub-issue #18)", () => {
 
     wrapper = mountDialog({ closable: true });
     await nextTick();
-    await wrapper.get('button[aria-label="Sluiten"]').trigger("click");
+    const close = wrapper.get('button[aria-label="Sluiten"]');
+    expect(close.find("svg[aria-hidden=true]").exists()).toBe(true);
+    await close.trigger("click");
     expect(wrapper.emitted("cancel")).toHaveLength(1);
     expect(wrapper.emitted("submit")).toBeUndefined();
   });

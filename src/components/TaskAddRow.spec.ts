@@ -24,6 +24,7 @@ describe("TaskAddRow (LST-0041)", () => {
     const { wrapper } = mountRow();
     const button = wrapper.get("[data-testid=task-add-open]");
     expect(button.text()).toBe("Taak toevoegen");
+    expect(button.find("svg[aria-hidden=true]").exists()).toBe(true);
     expect(button.attributes("aria-expanded")).toBe("false");
     expect(wrapper.find("input").exists()).toBe(false);
     wrapper.unmount();

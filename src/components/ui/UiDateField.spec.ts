@@ -113,7 +113,9 @@ describe("UiDateField", () => {
 
   it("wissen maakt de datum leeg", async () => {
     mountField("2026-12-07");
-    await wrapper!.get('button[aria-label="Datum wissen"]').trigger("click");
+    const clear = wrapper!.get('button[aria-label="Datum wissen"]');
+    expect(clear.find("svg[aria-hidden=true]").exists()).toBe(true);
+    await clear.trigger("click");
     expect(wrapper!.emitted("update:modelValue")?.at(-1)).toEqual([""]);
     expect(button().text()).toBe("Geen datum");
     // De wisknop is weg; de focus staat weer op het veld.
