@@ -9,9 +9,17 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 - De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
   kaart in het overzicht.
+- Elke taak heeft een potlood waarmee je hem wijzigt. Tikken op de naam vinkt de taak nu af,
+  en nog eens tikken maakt dat ongedaan, net als bij een lijstje.
+- Een takenlijst heeft nu twee weergaven: `Overzicht` en `Per dag`. Het overzicht is een
+  kalender van vijf weken met per dag hoeveel taken er open staan. Tik op een dag voor de
+  taken van die dag, en op `Open deze dag` om hem in `Per dag` te openen. De app onthoudt welke
+  weergave je het laatst gebruikte.
 
 ### Synchroniseren
 
+- Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk
+  apparaat. Voorheen kon de server het antwoord afkappen en ontbrak de rest zonder melding.
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.
@@ -78,6 +86,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Is de opslag van je toestel vol, dan blijft je scherm gelijk aan wat er is opgeslagen: een wijziging die niet kan worden bewaard, verschijnt ook niet half op het scherm.
 - Nieuwe meldingen bij een geweigerde wijziging: `Geen toegang tot deze gegevens.` en `De server kon deze wijziging niet verwerken.`
 - Een mislukte wijziging zonder serverfout (bijvoorbeeld door een slechte verbinding) wordt weer samen met andere wijzigingen verstuurd, zodat je wachtrij sneller leegloopt.
+- Verplaats je een taak naar een andere takenlijst en verwijder je daarna de oude lijst, dan blijft de taak bestaan, ook als je hem vóór het synchroniseren nog eens wijzigt.
 
 ### Taal en vorm
 

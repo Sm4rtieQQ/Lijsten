@@ -29,6 +29,8 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  *   zodat hij ná de create van zijn nieuwe lijst komt; een `task.reorder` vervangt alleen een
  *   eerdere `task.reorder` van dezelfde takenlijst waarvan hij alle ids noemt
  *   (een reorder zet een deel van de taken, bv. één dag);
+ *   een `todo_list.delete` die op de taak wacht, blijft ná de samengevoegde
+ *   `task.update` (LST-0092);
  * - takenlijsten (LST-0050) net als lijsten: aangemaakt en hernoemd → één
  *   `todo_list.create`, aangemaakt en weer verwijderd → beide weg, meerdere
  *   `todo_list.reorder` → alleen de laatste.
@@ -36,6 +38,8 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  * Alleen operaties die **nog nooit geprobeerd** zijn worden samengevoegd of
  * geschrapt. Een gefaalde operatie kan na een timeout tóch op de server zijn
  * aangekomen; die blijft daarom ongemoeid en niets wordt erin opgevouwen.
+ * Alleen zijn plek kan veranderen: een `todo_list.delete` schuift ook dan mee
+ * naar achteren (LST-0092).
  * Puur: de invoer wordt niet gewijzigd.
  */
 export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
@@ -133,15 +137,33 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
           }
           break;
         }
-        // De server kent de taak nog van vóór de eerste van de twee.
-        const earlier = out[lookup(`task.update:${entry.task.id}`) ?? -1];
+        const earlier = lookup(`task.update:${entry.task.id}`);
+        const replaced = earlier !== undefined ? out[earlier] : null;
         drop(`task.update:${entry.task.id}`);
         remember(
           `task.update:${entry.task.id}`,
-          earlier?.type === "task.update"
-            ? { ...entry, fromTodoListId: earlier.fromTodoListId }
+          // De server kent de taak nog van vóór de eerste van de twee. Weet die
+          // (oudere wachtrij) zijn herkomst niet, dan blijft hij onbekend.
+          replaced?.type === "task.update"
+            ? { ...entry, fromTodoListId: replaced.fromTodoListId }
             : entry,
         );
+        if (earlier === undefined) break;
+        // De vervallen update kan de verhuizing uit een intussen verwijderde
+        // lijst zijn (LST-0092). Die delete schuift ongewijzigd mee tot ná
+        // deze update, ook als hij al geprobeerd is; anders neemt de cascade
+        // de taak mee. Na de delete noemt niets die lijst nog.
+        const end = out.length;
+        for (let index = earlier + 1; index < end; index += 1) {
+          const passed = out[index];
+          if (
+            passed?.type === "todo_list.delete" &&
+            passed.waitForTaskIds?.includes(entry.task.id)
+          ) {
+            out[index] = null;
+            out.push(passed);
+          }
+        }
         break;
       }
       case "task.delete": {
