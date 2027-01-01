@@ -199,20 +199,22 @@ describe("TasksSection — dag en Niet ingepland", () => {
     );
   });
 
-  it("afvinken en tikken op de naam", async () => {
+  it("afvinken via het vinkje en via de naam; de naam opent niets (LST-0079)", async () => {
     mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
     const w = mountSection();
     await w
       .get('[data-task-id=a] button[aria-label="Taak afvinken"]')
       .trigger("click");
-    expect(mocks.toggleTask).toHaveBeenCalledWith("a");
+    await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+    expect(mocks.toggleTask.mock.calls).toEqual([["a"], ["a"]]);
+    expect(w.find("dialog").exists()).toBe(false);
   });
 });
 
 describe("TasksSection — taakdetail (LST-0042)", () => {
   const dialog = (w: VueWrapper) => w.find("dialog");
 
-  it("tikken op de naam opent het detailvenster van die taak, uit beide blokken", async () => {
+  it("het potlood opent het detailvenster van die taak, uit beide blokken", async () => {
     mocks.tasks.value = [
       task({ id: "a", name: "Dagtaak", plannedDate: TODAY }),
       task({ id: "b", name: "Losse taak" }),
@@ -220,7 +222,7 @@ describe("TasksSection — taakdetail (LST-0042)", () => {
     const w = mountSection();
     expect(dialog(w).exists()).toBe(false);
 
-    await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+    await w.get("[data-task-id=a] [data-testid=task-edit]").trigger("click");
     expect(dialog(w).attributes("open")).toBeDefined();
     expect(
       w.get<HTMLInputElement>("[data-testid=detail-name]").element.value,
@@ -229,7 +231,7 @@ describe("TasksSection — taakdetail (LST-0042)", () => {
     await w.get("[data-testid=detail-cancel]").trigger("click");
     expect(dialog(w).exists()).toBe(false);
 
-    await w.get("[data-task-id=b] [data-testid=task-name]").trigger("click");
+    await w.get("[data-task-id=b] [data-testid=task-edit]").trigger("click");
     expect(
       w.get<HTMLInputElement>("[data-testid=detail-name]").element.value,
     ).toBe("Losse taak");
@@ -238,7 +240,7 @@ describe("TasksSection — taakdetail (LST-0042)", () => {
   it("de terugknop sluit het venster vóór de sectie (§8.13)", async () => {
     mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
     const w = mountSection();
-    await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+    await w.get("[data-task-id=a] [data-testid=task-edit]").trigger("click");
     await nextTick();
     await nextTick();
     expect(handleBack()).toBe(true);
@@ -249,7 +251,7 @@ describe("TasksSection — taakdetail (LST-0042)", () => {
   it("sluit als de taak weg is (verwijderd of door sync verhuisd)", async () => {
     mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
     const w = mountSection();
-    await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+    await w.get("[data-task-id=a] [data-testid=task-edit]").trigger("click");
     expect(dialog(w).exists()).toBe(true);
 
     mocks.tasks.value = [];
@@ -271,7 +273,7 @@ describe("TasksSection — taakdetail (LST-0042)", () => {
       const a = task({ id: "a", plannedDate: TODAY });
       mocks.tasks.value = [a];
       const w = mountSection();
-      await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+      await w.get("[data-task-id=a] [data-testid=task-edit]").trigger("click");
       expect(dialog(w).exists()).toBe(true);
 
       mocks.tasks.value = [];
@@ -290,7 +292,7 @@ describe("TasksSection — taakdetail (LST-0042)", () => {
     mocks.tasks.value = [task({ id: "a", plannedDate: TODAY })];
     mocks.updateTask.mockReturnValue({ ok: true, id: "a" });
     const w = mountSection();
-    await w.get("[data-task-id=a] [data-testid=task-name]").trigger("click");
+    await w.get("[data-task-id=a] [data-testid=task-edit]").trigger("click");
     await w.get("[data-testid=detail-name]").setValue("Anders");
     await w.get("dialog form").trigger("submit");
     expect(mocks.updateTask).toHaveBeenCalledWith("a", { name: "Anders" });

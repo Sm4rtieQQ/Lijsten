@@ -5,12 +5,14 @@ import { createOutboxEntry } from "./outbox";
 import {
   clearUserData,
   loadQueue,
+  loadSeenVersion,
   loadTaskQueue,
   loadTaskSyncMeta,
   loadTasks,
   loadTodoLists,
   queueKey,
   saveQueue,
+  saveSeenVersion,
   saveTaskQueue,
   saveTaskSyncMeta,
   saveTasks,
@@ -20,6 +22,7 @@ import {
   taskSyncMetaKey,
   tasksKey,
   todoListsKey,
+  whatsNewKey,
   type StorageBackend,
 } from "./storage";
 
@@ -172,5 +175,20 @@ describe("storage — takenlijsten per gebruiker (LST-0050, §7.1)", () => {
     expect(loadTaskQueue("A", mem).map((e) => e.type)).toEqual([
       "todo_list.create",
     ]);
+  });
+});
+
+describe("storage — laatst geziene versie (LST-0082, §7.1)", () => {
+  it("staat per gebruiker in een eigen key en gaat mee met clearUserData", () => {
+    const mem = memoryStorage();
+    expect(whatsNewKey("u")).toBe("lijstjes:whats-new:u");
+    expect(loadSeenVersion("A", mem)).toBeNull();
+    saveSeenVersion("A", "1.7.0", mem);
+    saveSeenVersion("B", "1.8.0", mem);
+
+    clearUserData("A", mem);
+
+    expect(loadSeenVersion("A", mem)).toBeNull();
+    expect(loadSeenVersion("B", mem)).toBe("1.8.0");
   });
 });

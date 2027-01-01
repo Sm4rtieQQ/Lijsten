@@ -1,4 +1,4 @@
-import type { List, Task, TodoList } from "../types/app";
+import type { List, Task, TodoList, TodoTab } from "../types/app";
 import { isList, isTask, isTodoList } from "../types/app";
 import { isOutboxEntryArray, type OutboxEntry } from "../types/sync";
 
@@ -74,6 +74,7 @@ const dataKey = (userId: string): string => `lijstjes:data:${userId}`;
 const queueKey = (userId: string): string => `lijstjes:queue:${userId}`;
 const syncMetaKey = (userId: string): string => `lijstjes:sync:${userId}`;
 const viewKey = (userId: string): string => `lijstjes:view:${userId}`;
+const todoTabKey = (userId: string): string => `lijstjes:todo-tab:${userId}`;
 const flushLeaseKey = (userId: string): string =>
   `lijstjes:flush-lease:${userId}`;
 /**
@@ -93,6 +94,8 @@ const taskSyncMetaKey = (userId: string): string =>
  */
 const todoListsKey = (userId: string): string =>
   `lijstjes:todo-lists:${userId}`;
+/** De versie waarvan "Wat is er nieuw" hier het laatst gezien is (LST-0082). */
+const whatsNewKey = (userId: string): string => `lijstjes:whats-new:${userId}`;
 
 export interface SyncMeta {
   /** ISO-tijdstip van de laatste succesvolle sync, of null als nog nooit. */
@@ -307,6 +310,28 @@ export function saveView(
 }
 
 /**
+ * De laatst gebruikte weergave van een takenlijst (LST-0088, AGENTS.md §8.13),
+ * per gebruiker en voor al zijn takenlijsten. Een eigen key, zodat het formaat
+ * van `viewKey` gelijk blijft. Ontbreekt hij, of staat er iets onbekends, dan
+ * is het Per dag.
+ */
+export function loadTodoTab(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): TodoTab {
+  const parsed = parseJson<unknown>(backend.getItem(todoTabKey(userId)));
+  return parsed === "overview" ? "overview" : "day";
+}
+
+export function saveTodoTab(
+  userId: string,
+  tab: TodoTab,
+  backend: StorageBackend = browserStorage,
+): void {
+  write(backend, todoTabKey(userId), JSON.stringify(tab));
+}
+
+/**
  * Lease op het versturen van de outbox (terugval als Web Locks ontbreekt, zie
  * `lib/flushLock.ts`): welke instantie verstuurt nu, en tot wanneer geldt dat
  * als er geen verlenging komt.
@@ -348,9 +373,26 @@ export function releaseFlushLease(
   }
 }
 
+/** De laatst geziene versie zoals opgeslagen; `null` = nog nooit. */
+export function loadSeenVersion(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): string | null {
+  return backend.getItem(whatsNewKey(userId));
+}
+
+export function saveSeenVersion(
+  userId: string,
+  version: string,
+  backend: StorageBackend = browserStorage,
+): void {
+  write(backend, whatsNewKey(userId), version);
+}
+
 /**
- * Wist alle per-user keys (data + outbox + sync-meta + pagina + lease, de
- * drie taakkeys en de takenlijsten). Wordt aangeroepen bij uitloggen.
+ * Wist alle per-user keys (data + outbox + sync-meta + pagina + weergave van
+ * een takenlijst + lease, de drie taakkeys, de takenlijsten en de laatst
+ * geziene versie). Wordt aangeroepen bij uitloggen.
  */
 export function clearUserData(
   userId: string,
@@ -360,11 +402,13 @@ export function clearUserData(
   backend.removeItem(queueKey(userId));
   backend.removeItem(syncMetaKey(userId));
   backend.removeItem(viewKey(userId));
+  backend.removeItem(todoTabKey(userId));
   backend.removeItem(flushLeaseKey(userId));
   backend.removeItem(tasksKey(userId));
   backend.removeItem(taskQueueKey(userId));
   backend.removeItem(taskSyncMetaKey(userId));
   backend.removeItem(todoListsKey(userId));
+  backend.removeItem(whatsNewKey(userId));
 }
 
 export {
@@ -372,9 +416,11 @@ export {
   queueKey,
   syncMetaKey,
   viewKey,
+  todoTabKey,
   flushLeaseKey,
   tasksKey,
   taskQueueKey,
   taskSyncMetaKey,
   todoListsKey,
+  whatsNewKey,
 };

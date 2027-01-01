@@ -60,19 +60,22 @@ const CASES: Array<{
 describe("flushOutbox — opslag gewist tijdens de flush (LST-0058)", () => {
   it.each(
     CASES.flatMap((c) => [
-      { ...c, outcome: "gelukt", error: null },
+      { ...c, outcome: "gelukt", patch: {}, error: null },
+      // Een geparkeerde die alsnog lukt, gaat meteen uit de opslag (LST-0070).
+      { ...c, outcome: "alsnog gelukt", patch: { parkedAt: T0 }, error: null },
       {
         ...c,
         outcome: "geweigerd",
+        patch: {},
         error: { code: "42501", message: "permission denied" } as PgError,
       },
     ]),
   )(
     "$kind, request $outcome: geen wachtrij- of meta-key terug",
-    async ({ kind, op, keys, error }) => {
+    async ({ kind, op, keys, patch, error }) => {
       const mem = memoryStorage();
       const save = kind === "lists" ? saveQueue : saveTaskQueue;
-      save(USER, [createOutboxEntry(op)], mem);
+      save(USER, [{ ...createOutboxEntry(op), ...patch }], mem);
       const server = fakeSupabase({
         errorFor: () => {
           clearUserData(USER, mem); // uitloggen terwijl het request loopt
@@ -82,6 +85,7 @@ describe("flushOutbox — opslag gewist tijdens de flush (LST-0058)", () => {
 
       const result = await flushOutbox(USER, server.client, mem, {
         queue: kind,
+        retryParked: true,
       });
 
       expect(result.cleared).toBe(true);
