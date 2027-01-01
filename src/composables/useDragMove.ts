@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 
+import { rowInGap, type RowBox } from "../lib/rowInGap";
 import { storageWasFull } from "../lib/storage";
 import { showStorageFull } from "./useStorageNotice";
 
@@ -29,21 +30,72 @@ export interface DropTarget {
   overId: string | null;
 }
 
-/** Zone en rij onder een schermpunt; de kopie zelf telt niet mee (geen `data-drag-id`, `pointer-events: none`). */
+const ZONE = "[data-drop-zone]";
+const ROW = "[data-drag-id]";
+
+/** De rijen in `element` die op het scherm staan, in de getoonde volgorde. */
+function rowsIn(element: Element): RowBox[] {
+  return [...element.querySelectorAll(ROW)].flatMap((row) => {
+    const { left, top, right, bottom } = row.getBoundingClientRect();
+    return right > left
+      ? [{ id: row.getAttribute("data-drag-id")!, left, top, right, bottom }]
+      : [];
+  });
+}
+
+/** Het doel bij dit element: zijn zone, en de rij eronder of de rij bij het gat. */
+function targetInZone(
+  element: Element,
+  fromId: string,
+  x: number,
+  y: number,
+): DropTarget | null {
+  const zone = element.closest(ZONE);
+  const row = element.closest(ROW);
+  if (!zone && !row) return null;
+  const name = zone?.getAttribute("data-drop-zone") ?? "";
+  if (row) return { zone: name, overId: row.getAttribute("data-drag-id") };
+  const rows = rowsIn(zone!);
+  const above = rows[0] && y < rows[0].top ? rows[0].id : null;
+  return { zone: name, overId: above ?? rowInGap(rows, fromId, x, y) };
+}
+
+/**
+ * Zone en rij bij een schermpunt; de kopie zelf telt niet mee (geen
+ * `data-drag-id`, `pointer-events: none`). Geen dode ruimte (LST-0153):
+ *
+ * - tussen twee rijen kiest `rowInGap` een van de buren;
+ * - boven de eerste rij is de eerste plek, onder de laatste rij de laatste (in
+ *   een zone: achteraan, zonder rij);
+ * - naast een blok, in de paginamarge, telt alleen de hoogte. Het handvat
+ *   loopt tot de schermrand (LST-0152), dus daar hangt de vinger vaak.
+ */
 export function targetAtPointInDocument(
   x: number,
   y: number,
+  fromId: string,
 ): DropTarget | null {
   if (typeof document.elementFromPoint !== "function") return null;
   const element = document.elementFromPoint(x, y);
   if (!element) return null;
-  const zone = element.closest("[data-drop-zone]");
-  const row = element.closest("[data-drag-id]");
-  if (!zone && !row) return null;
-  return {
-    zone: zone?.getAttribute("data-drop-zone") ?? "",
-    overId: row?.getAttribute("data-drag-id") ?? null,
-  };
+  const hit = targetInZone(element, fromId, x, y);
+  if (hit) return hit;
+
+  const from = [...document.querySelectorAll(ROW)].find(
+    (row) => row.getAttribute("data-drag-id") === fromId,
+  );
+  if (!from?.parentElement) return null;
+  if (!from.closest(ZONE)) {
+    const rows = rowsIn(from.parentElement);
+    const end = rows.length && y < rows[0]!.top ? rows[0] : rows.at(-1);
+    const overId = rowInGap(rows, fromId, x, y) ?? end?.id;
+    return overId ? { zone: "", overId } : null;
+  }
+  const { left, right } = from.getBoundingClientRect();
+  if (x >= left && x <= right) return null;
+  const middle = (left + right) / 2;
+  const beside = document.elementFromPoint(middle, y);
+  return beside && targetInZone(beside, fromId, middle, y);
 }
 
 interface Pending {
@@ -62,7 +114,7 @@ interface DragMoveOptions {
   /** Een geslaagde drop op een geaccepteerd doel (één keer per sleep). */
   onDrop: (fromId: string, target: DropTarget) => void;
   /** Alleen voor tests: wat ligt er onder dit punt. */
-  targetAt?: (x: number, y: number) => DropTarget | null;
+  targetAt?: (x: number, y: number, fromId: string) => DropTarget | null;
 }
 
 /**
@@ -146,7 +198,7 @@ export function useDragMove(options: DragMoveOptions) {
       top: lastY - pending.offsetY,
       width: pending.width,
     };
-    const hit = targetAt(lastX, lastY);
+    const hit = targetAt(lastX, lastY, pending.id);
     const valid =
       hit && hit.overId !== pending.id && options.accepts(pending.id, hit)
         ? hit

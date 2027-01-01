@@ -42,12 +42,96 @@ describe("targetAtPointInDocument", () => {
       <p id="outside">los</p>`;
     const at = (id: string): DropTarget | null => {
       document.elementFromPoint = () => document.getElementById(id);
-      return targetAtPointInDocument(0, 0);
+      return targetAtPointInDocument(0, 0, "x");
     };
     expect(at("name")).toEqual({ zone: "unassigned", overId: "t1" });
     expect(at("empty")).toEqual({ zone: "unassigned", overId: null });
     expect(at("icon")).toEqual({ zone: "next", overId: null });
     expect(at("outside")).toBeNull();
+  });
+});
+
+/** Geen dode ruimte: jsdom kent geen layout, dus de plekken staan hier vast. */
+describe("targetAtPointInDocument tussen en naast de rijen (LST-0153)", () => {
+  const realElementFromPoint = document.elementFromPoint;
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.elementFromPoint = realElementFromPoint;
+  });
+
+  /** `data-box="links boven rechts onder"`; een latere doos ligt bovenop. */
+  function layout(html: string): void {
+    document.body.innerHTML = html;
+    const boxed = [...document.querySelectorAll<HTMLElement>("[data-box]")];
+    for (const element of boxed) {
+      const [left, top, right, bottom] = element.dataset
+        .box!.split(" ")
+        .map(Number) as [number, number, number, number];
+      element.getBoundingClientRect = () =>
+        ({ left, top, right, bottom }) as DOMRect;
+    }
+    document.elementFromPoint = (x, y) =>
+      boxed
+        .filter((element) => {
+          const box = element.getBoundingClientRect();
+          return (
+            x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+          );
+        })
+        .at(-1) ?? document.body;
+  }
+  const over = (fromId: string, x: number, y: number) =>
+    targetAtPointInDocument(x, y, fromId)?.overId;
+
+  it("items: elke hoogte heeft een plek, ook naast, boven en onder de rijen", () => {
+    layout(`<ul data-box="18 0 342 300">
+      <li data-drag-id="a" data-box="18 100 342 160"></li>
+      <li data-drag-id="b" data-box="18 170 342 230"></li>
+      <li data-drag-id="c" data-box="18 240 342 300"></li></ul>`);
+    for (const x of [0, 150, 355]) {
+      expect(over("a", x, 235)).toBe("b"); // naar beneden: ná de rij erboven
+      expect(over("c", x, 165)).toBe("b"); // naar boven: vóór de rij eronder
+      expect(over("a", x, 165)).toBe("a"); // naast zichzelf: eigen plek
+      expect(over("c", x, 200)).toBe("b");
+      expect(over("c", x, 20)).toBe("a");
+      expect(over("a", x, 500)).toBe("c");
+    }
+  });
+
+  it("taken: het gat hoort bij de rijen, niet bij `achteraan`", () => {
+    layout(`<section data-box="18 0 342 500">
+      <button data-drop-zone="prev" data-box="18 0 62 44"></button>
+      <div data-drop-zone="day" data-box="18 84 342 260">
+        <ul><li data-drag-id="d1" data-box="18 100 342 150"></li>
+        <li data-drag-id="d2" data-box="18 160 342 210"></li></ul></div>
+      <div data-drop-zone="unassigned" data-box="18 300 342 500">
+        <ul><li data-drag-id="u1" data-box="18 340 342 390"></li>
+        <li data-drag-id="u2" data-box="18 400 342 450"></li></ul></div>
+      </section>`);
+    const at = (fromId: string, x: number, y: number) =>
+      targetAtPointInDocument(x, y, fromId);
+    for (const x of [0, 150]) {
+      expect(at("u1", x, 155)).toEqual({ zone: "day", overId: "d2" });
+      expect(at("d1", x, 155)).toEqual({ zone: "day", overId: "d1" });
+      expect(at("d1", x, 395)).toEqual({ zone: "unassigned", overId: "u2" });
+      expect(at("u1", x, 240)).toEqual({ zone: "day", overId: null });
+      // Boven de eerste taak, ook op de kop, is de eerste plek (d46).
+      expect(at("d1", x, 320)).toEqual({ zone: "unassigned", overId: "u1" });
+      expect(at("u1", x, 90)).toEqual({ zone: "day", overId: "d1" });
+    }
+    // De pijl telt alleen als de vinger er echt op staat.
+    expect(at("d1", 30, 20)).toEqual({ zone: "prev", overId: null });
+    expect(at("d1", 0, 20)).toBeNull();
+  });
+
+  it("taken: een leeg blok neemt de taak overal aan, ook op de kop", () => {
+    layout(`<div data-drop-zone="day" data-box="18 100 342 260">
+        <ul><li data-drag-id="d1" data-box="18 100 342 150"></li></ul></div>
+      <div data-drop-zone="unassigned" data-box="18 300 342 500"></div>`);
+    expect(targetAtPointInDocument(150, 310, "d1")).toEqual({
+      zone: "unassigned",
+      overId: null,
+    });
   });
 });
 
