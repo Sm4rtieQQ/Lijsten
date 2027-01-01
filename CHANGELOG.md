@@ -52,6 +52,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   de andere lijst (LST-0118).
 - Verwijder je een nieuw item of een nieuwe taak die de server weigert, dan is daarmee ook de fout weg.
   Eerder bleef de synchronisatie rood, voor iets wat je niet meer zag (LST-0106, LST-0129).
+- Maak je nieuwe lijstjes of takenlijsten terwijl je opslag bijna vol is en weigert de server er een,
+  dan blijven ze na heropenen zonder internet in dezelfde volgorde staan. Eerder sprong de geweigerde
+  naar boven (LST-0127).
 - Verwijder je een takenlijst met een taak die je meer dan 90 dagen geleden hebt afgerond, dan
   verdwijnt de lijst ook op je andere apparaten als de server een wijziging van die taak had
   geweigerd. Eerder kon de lijst daar blijven staan.
