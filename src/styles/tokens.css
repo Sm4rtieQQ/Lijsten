@@ -125,6 +125,12 @@
      ronde knop op een kaart (LST-0137). Andere knoppen gebruiken `touch`. */
   --spacing-touch-grow: max(var(--spacing-touch), 2.75rem);
 
+  /* Doorzichtige rand die een klikvlak groter maakt, met een even grote
+     negatieve marge zodat de lay-out gelijk blijft: de sync-pill en het
+     bewerkveld van een item (LST-0140). Eén maat voor marge en rand. */
+  --spacing-touch-edge: 13px;
+  --border-width-touch-edge: var(--spacing-touch-edge);
+
   /* Grootste breedte van het tijdstip, van de woorden en van de hele
      sync-pill. In `ch` (de `0` van de letter die er echt staat): zo groeit de
      ruimte mee met een minimale lettergrootte in de browser en met de

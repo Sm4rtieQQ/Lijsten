@@ -254,7 +254,7 @@ describe("klikvlakken (§9, LST-0137)", () => {
     expect(text).toContain("after:h-touch ");
     // Rand en marge even groot: de rij verspringt niet bij bewerken.
     expect(row).toContain(
-      'fieldHitArea = "-my-[13px] border-y-[13px] border-transparent"',
+      'fieldHitArea = "-my-touch-edge border-y-touch-edge border-transparent"',
     );
     expect(row).toContain("[textClasses, textHitArea,");
     expect(row).toContain("[textClasses, fieldHitArea,");
@@ -278,6 +278,16 @@ describe("klikvlakken (§9, LST-0137)", () => {
     );
     expect(classes).toContain("overflow-hidden");
     expect(classes).not.toMatch(/["\s]relative["\s]/);
+  });
+
+  it("de doorzichtige rand en zijn marge zijn één maat (LST-0140)", () => {
+    expect(token(tokensCss, "--spacing-touch-edge")).toBe("13px");
+    expect(token(tokensCss, "--border-width-touch-edge")).toBe(
+      "var(--spacing-touch-edge)",
+    );
+    expect(sources["components/SyncIndicator.vue"]).toMatch(
+      / -my-touch-edge .* border-y-touch-edge border-transparent /,
+    );
   });
 
   // De eerste rij ligt anders over de onderkant van het klikvlak.

@@ -72,7 +72,7 @@ const textHitArea =
  * Een doorzichtige rand met een even grote negatieve marge, zoals de sync-pill:
  * zo blijft de rij bij elke lettergrootte even hoog als zonder bewerken.
  */
-const fieldHitArea = "-my-[13px] border-y-[13px] border-transparent";
+const fieldHitArea = "-my-touch-edge border-y-touch-edge border-transparent";
 
 const rowEl = ref<HTMLElement | null>(null);
 const inputEl = ref<InstanceType<typeof UiInput> | null>(null);

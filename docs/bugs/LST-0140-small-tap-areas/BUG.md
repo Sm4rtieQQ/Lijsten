@@ -36,7 +36,7 @@ Only the invisible areas change, with tokens and steps of the spacing scale; app
 - **Pill:** the area of the `outline` button (the account button and the two day arrows) stays 44x44, but ends at the visible bottom edge instead of 3 px below it, and has `z-1`. In `SyncIndicator.vue` a second invisible area of 44 px sits a little lower than the pill. It is positioned against the root, because the pill itself has `overflow-hidden`.
 - **Drag handle:** `after:w-touch` instead of a left offset, so the area grows 2 px to the left. The side of the title stays the same.
 - **Item text:** the pattern of the name of a task (LST-0139), with the tick box on top.
-- **Edit field:** a transparent border of 13 px with an equal negative margin, the pattern of the sync pill. The row keeps its height at any text size.
+- **Edit field:** a transparent border of 13 px with an equal negative margin, the pattern of the sync pill. Both now use one token, `touch-edge`. The row keeps its height at any text size.
 - **`Verwijder afgevinkte items`** has `z-1`: the first row now forms its own layer and would otherwise cover the bottom of that button's area.
 
 Measured after the fix on the built app at 360 px wide:
