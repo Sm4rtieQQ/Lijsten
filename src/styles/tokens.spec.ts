@@ -206,7 +206,9 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
   });
 
   it("de wortel is de container waar de grenzen naar kijken", () => {
-    expect(pill).toMatch(/class="group @container flex min-w-0 flex-1 /);
+    expect(pill).toMatch(
+      /class="group @container relative flex min-w-0 flex-1 /,
+    );
   });
 
   it("de klikzone krimpt niet mee met een kleine tekstgrootte van de browser (LST-0125)", () => {
@@ -334,6 +336,60 @@ describe("klikvlakken (§9, LST-0137)", () => {
     // Het vinkje ligt boven het klikvlak van de naam, alleen binnen de rij.
     expect(/rowBase =\s*"([^"]*)"/.exec(row)?.[1]).toContain("isolate");
     expect(row).toMatch(/<UiCheck\s+class="z-1"/);
+  });
+
+  it("tekst en bewerkveld van een item zijn 44px hoog te raken, onder het vinkje (LST-0140)", () => {
+    const row = sources["components/ItemRow.vue"] ?? "";
+    expect(/rowBase =\s*"([^"]*)"/.exec(row)?.[1]).toContain("isolate ");
+    expect(row).toMatch(/<UiCheck\s+class="z-1"/);
+    const text = /textHitArea =\s*"([^"]*)"/.exec(row)?.[1];
+    expect(text).toContain("relative after:absolute ");
+    expect(text).toContain("after:h-touch ");
+    // Rand en marge even groot: de rij verspringt niet bij bewerken.
+    expect(row).toContain(
+      'fieldHitArea = "-my-touch-edge border-y-touch-edge border-transparent"',
+    );
+    expect(row).toContain("[textClasses, textHitArea,");
+    expect(row).toContain("[textClasses, fieldHitArea,");
+  });
+
+  it("het handvat op een kaart is 44px breed te raken (LST-0140)", () => {
+    const card = sources["components/OverviewCard.vue"] ?? "";
+    expect(/handleClass =\s*"([^"]*)"/.exec(card)?.[1]).toContain(
+      "after:-right-[9px] after:w-touch ",
+    );
+  });
+
+  // De accountknop ligt over de bovenkant van de pill: onder de knop houdt de
+  // pill een eigen klikvlak van 44px. Dat hangt aan de wortel, want de pill
+  // zelf knipt af (`overflow-hidden`).
+  it("de ingeklapte pill is onder de accountknop 44px hoog te raken (LST-0140)", () => {
+    const pill = sources["components/SyncIndicator.vue"] ?? "";
+    const classes = /const pill = (\[[\s\S]*?\n\]);/.exec(pill)?.[1] ?? "";
+    expect(classes).toContain(
+      "after:top-1/2 after:mt-1.5 after:h-touch after:w-touch-grow ",
+    );
+    expect(classes).toContain("overflow-hidden");
+    expect(classes).not.toMatch(/["\s]relative["\s]/);
+  });
+
+  it("de doorzichtige rand en zijn marge zijn één maat (LST-0140)", () => {
+    // Alleen een token in `@theme` levert een utility op.
+    const theme = /^@theme \{[\s\S]*?^\}/m.exec(tokensCss)?.[0] ?? "";
+    expect(token(theme, "--spacing-touch-edge")).toBe("13px");
+    expect(token(theme, "--border-width-touch-edge")).toBe(
+      "var(--spacing-touch-edge)",
+    );
+    expect(sources["components/SyncIndicator.vue"]).toMatch(
+      / -my-touch-edge .* border-y-touch-edge border-transparent /,
+    );
+  });
+
+  // De eerste rij ligt anders over de onderkant van het klikvlak.
+  it("`Verwijder afgevinkte items` ligt boven de eerste rij (LST-0140)", () => {
+    expect(sources["components/ListDetailView.vue"]).toMatch(
+      /class="z-1"\s+data-testid="clear-completed"/,
+    );
   });
 });
 
