@@ -10,10 +10,10 @@ import { STORAGE_FULL } from "../lib/errorMessages";
 import { storageWasFull } from "../lib/storage";
 import AddInput from "./AddInput.vue";
 import EditableTitle from "./EditableTitle.vue";
-import IconChevronLeft from "./icons/IconChevronLeft.vue";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiAddForm from "./ui/UiAddForm.vue";
+import UiBackRow from "./ui/UiBackRow.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
@@ -227,22 +227,9 @@ function onClearCompleted(): void {
         :save="saveTitle"
       />
 
-      <header
-        class="mb-6 flex items-center justify-between gap-4"
-        data-testid="back-row"
-      >
-        <UiButton
-          variant="text-muted"
-          class="whitespace-nowrap"
-          @click="goBack"
-        >
-          <template #icon>
-            <IconChevronLeft class="w-5" />
-          </template>
-          Alle lijstjes
-        </UiButton>
+      <UiBackRow label="Alle lijstjes" data-testid="back-row" @back="goBack">
         <SyncIndicator />
-      </header>
+      </UiBackRow>
 
       <UiAddForm @submit="onAddItem">
         <AddInput

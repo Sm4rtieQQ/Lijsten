@@ -8,11 +8,10 @@ import { useTodoLists } from "../composables/useTodoLists";
 import { countOpenTasks, openTasksText } from "../lib/openTasks";
 import type { TodoTab } from "../types/app";
 import EditableTitle from "./EditableTitle.vue";
-import IconChevronLeft from "./icons/IconChevronLeft.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import TaskCalendar from "./TaskCalendar.vue";
 import TasksSection from "./TasksSection.vue";
-import UiButton from "./ui/UiButton.vue";
+import UiBackRow from "./ui/UiBackRow.vue";
 import UiSegmented from "./ui/UiSegmented.vue";
 import UiTextLine from "./ui/UiTextLine.vue";
 
@@ -108,20 +107,7 @@ onBeforeUnmount(() => {
         :save="saveTitle"
       />
 
-      <header
-        class="mb-6 flex items-center justify-between gap-4"
-        data-testid="back-row"
-      >
-        <UiButton
-          variant="text-muted"
-          class="whitespace-nowrap"
-          @click="goBack"
-        >
-          <template #icon>
-            <IconChevronLeft class="w-5" />
-          </template>
-          Mijn taken
-        </UiButton>
+      <UiBackRow label="Mijn taken" data-testid="back-row" @back="goBack">
         <!-- Het aantal ligt los boven de pill, zodat niets verschuift; het
              klikvlak van de pill eronder blijft heel. -->
         <div class="relative min-w-0 flex-1">
@@ -134,7 +120,7 @@ onBeforeUnmount(() => {
           </p>
           <SyncIndicator />
         </div>
-      </header>
+      </UiBackRow>
 
       <template v-if="todoList">
         <UiSegmented

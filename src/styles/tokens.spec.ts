@@ -396,7 +396,10 @@ describe("klikvlakken (§9, LST-0137)", () => {
   it("de naam van een taak en `Uitloggen` zijn 44px hoog te raken (LST-0139)", () => {
     const text = sources["components/ui/UiRowText.vue"] ?? "";
     const menu = sources["components/AccountMenu.vue"] ?? "";
-    expect(/class="([^"]*)"/.exec(text)?.[1]).toContain(" after:h-touch ");
+    const hitArea = /class="([^"]*)"/.exec(text)?.[1]?.split(" ");
+    expect(hitArea).toEqual(
+      expect.arrayContaining(["relative", "after:absolute", "after:h-touch"]),
+    );
     expect(/action:\s*"([^"]*)"/.exec(menu)?.[1]).toContain("after:h-touch");
     // Het vinkje ligt boven het klikvlak van de naam, alleen binnen de rij.
     const frame = sources["components/ui/UiRow.vue"] ?? "";
@@ -729,7 +732,7 @@ describe("geen losse waarden (LST-0091)", () => {
 
   /** `mb-[18px]`, `w-(--x)`, `bg-accent/[0.3]` of `[margin:3px]`. */
   const looseUtility =
-    /^[!-]?[a-z@][\w./-]*[-/][[(]|^!?\[(?:--)?[a-z][a-z-]*:[^\]]/;
+    /^[!-]?[a-z@][\w./-]*[-/][[(]|^!?\[(?:--)?[a-z][\w-]*:[^\]]/;
   /** Een maat als voorwaarde: `max-[600px]:`. Haken om een toestand mogen. */
   const looseCondition = /\[[^\]]*\d(?:px|r?em|ch|%|d?v[hw])/;
 
@@ -752,19 +755,26 @@ describe("geen losse waarden (LST-0091)", () => {
       /<svg\b[^>]*\s:?(?:width|height)=/g,
       /\s:?stroke-width=/g,
       /(?<![&\w])#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b/gi,
-      /\b(?:rgb|hsl|oklch)a?\(/g,
+      /\b(?:(?:rgb|hsl)a?|hwb|(?:ok)?l(?:ab|ch)|color(?:-mix)?)\(/g,
+      /\s:?(?:fill|stroke|color|stop-color)="(?!none"|currentColor")[a-z]+"/gi,
     ].flatMap((pattern) => text.match(pattern) ?? []);
   }
 
-  /** Declaraties met een getal dat geen nul is en niet uit een token komt. */
+  /** Een kleur in `main.css` is een token, of helemaal geen kleur. */
+  const looseColor =
+    /^(?:[\w-]+-)?(?:color|background|fill|stroke):(?!\s*(?:var\(--[\w-]+\)|transparent|inherit|none|currentcolor)\s*;)/i;
+
+  /** Declaraties met een vaste kleur, of een getal (geen nul) buiten een token. */
   function looseDeclarations(css: string): string[] {
     return [
       ...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/[\w-]+:\s*([^;{}]+);/g),
     ]
-      .filter((match) =>
-        /(?<![\w-])[\d.]*[1-9]|#[\da-f]{3}/i.test(
-          (match[1] ?? "").replace(/var\(--[\w-]+\)/g, ""),
-        ),
+      .filter(
+        (match) =>
+          looseColor.test(match[0]) ||
+          /(?<!\w|\w-)[\d.]*[1-9]|#[\da-f]{3}/i.test(
+            (match[1] ?? "").replace(/var\(--[\w-]+\)/g, ""),
+          ),
       )
       .map((match) => match[0]);
   }
@@ -811,6 +821,7 @@ describe("geen losse waarden (LST-0091)", () => {
     "w-(--spacing-touch)",
     "bg-accent/[0.28]",
     "[margin:3px]",
+    "[--gap2:3px]",
     "max-sm:mb-[18px]",
     "after:-right-[7px]",
     "data-[state=open]:p-[3px]",
@@ -845,6 +856,8 @@ describe("geen losse waarden (LST-0091)", () => {
     '<path stroke-width="1.7" d="M1 1h2" />',
     '<path fill="#e66d35" d="M1 1h2" />',
     '<path fill="rgb(1 2 3)" d="M1 1h2" />',
+    '<path fill="red" d="M1 1h2" />',
+    '<p :style="tint" title="color-mix(in srgb, red, blue)">',
   ])("ziet de losse waarde in %s", (markup) => {
     expect(looseMarkup(markup)).toHaveLength(1);
   });
@@ -859,13 +872,19 @@ describe("geen losse waarden (LST-0091)", () => {
 
   it.each([
     "margin: 3px;",
+    "margin: -3px;",
+    "top: -12px;",
     "line-height: 1.2;",
     "opacity: 0.5;",
     "color: #fff;",
+    "color: red;",
+    "background-color: white;",
   ])("ziet de losse declaratie %s", (declaration) => {
     expect(looseDeclarations(`p {\n  ${declaration}\n}`)).toHaveLength(1);
     expect(
-      looseDeclarations("p { margin: 0; gap: var(--spacing-2x); }"),
+      looseDeclarations(
+        "p { margin: 0; gap: var(--spacing-2x); color: var(--color-ink); }",
+      ),
     ).toEqual([]);
   });
 });
