@@ -19,9 +19,11 @@ vi.mock("../composables/useTodoLists", async (importOriginal) => {
 
 import TodoListsOverview from "./TodoListsOverview.vue";
 import { stubDialog } from "../lib/testing/dialogStub";
+import { bindSyncUser } from "../composables/useSync";
 import { useLists } from "../composables/useLists";
 import { useTasks } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
+import { saveTasks, saveTasksPartial, saveTodoLists } from "../lib/storage";
 
 const TODO = useTodoLists();
 const L = useLists();
@@ -211,6 +213,83 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
     expect(mocks.deleteTodoList).toHaveBeenCalledWith("A");
     expect(wrapper.find("#confirm-list-input").exists()).toBe(false);
   });
+
+  async function openDelete(): Promise<void> {
+    wrapper = mount(TodoListsOverview, { attachTo: document.body });
+    await wrapper
+      .get('button[aria-label="Takenlijst Werk verwijderen"]')
+      .trigger("click");
+    await nextTick();
+  }
+  const deleteLine = () => wrapper!.find('[data-testid="delete-open-tasks"]');
+
+  it("verwijderen vóór de eerste keer ophalen noemt geen aantal, ook niet met eigen taken (LST-0110)", async () => {
+    TODO.todoLists.value = [todoList("A", "Werk")];
+    tasksKnown.value = false;
+    await openDelete();
+    expect(deleteLine().text()).toBe(
+      "Verwijdert ook alle taken in deze lijst.",
+    );
+
+    tasks.value = [task("1", "A")]; // hier toegevoegd, nog niets opgehaald
+    await nextTick();
+    expect(deleteLine().text()).toBe(
+      "Verwijdert ook alle taken in deze lijst.",
+    );
+
+    const confirm = wrapper!.get("#confirm-list-input");
+    await confirm.setValue("Werk");
+    (confirm.element as HTMLInputElement).form!.dispatchEvent(
+      new Event("submit"),
+    );
+    await nextTick();
+    expect(mocks.deleteTodoList).toHaveBeenCalledWith("A");
+  });
+
+  it("de taken komen binnen terwijl de dialoog open is: het aantal, of geen regel bij nul (LST-0110)", async () => {
+    TODO.todoLists.value = [todoList("A", "Werk")];
+    tasksKnown.value = false;
+    await openDelete();
+    expect(deleteLine().text()).toBe(
+      "Verwijdert ook alle taken in deze lijst.",
+    );
+
+    tasks.value = [task("1", "A"), task("2", "A"), task("3", "A", true)];
+    tasksKnown.value = true;
+    await nextTick();
+    expect(deleteLine().text()).toBe("Verwijdert ook 2 open taken.");
+
+    tasks.value = [task("3", "A", true)];
+    await nextTick();
+    expect(deleteLine().exists()).toBe(false);
+  });
+
+  it.each([
+    ["ooit opgehaald: het aantal", false, "Verwijdert ook 1 open taak."],
+    [
+      "nog nooit opgehaald: geen aantal",
+      true,
+      "Verwijdert ook alle taken in deze lijst.",
+    ],
+  ])(
+    "offline gestart met een opgeslagen lijst en taak, %s (LST-0110)",
+    async (_, partial, text) => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      const user = "user-a";
+      const listId = "11111111-1111-4111-8111-111111111111";
+      saveTodoLists(user, [todoList(listId, "Werk")]);
+      saveTasks(user, [task("22222222-2222-4222-8222-222222222222", listId)]);
+      saveTasksPartial(user, partial);
+      try {
+        bindSyncUser(user); // laadt alleen de opslag, zoals bij het starten
+        await openDelete();
+        expect(deleteLine().text()).toBe(text);
+      } finally {
+        bindSyncUser(null);
+        localStorage.clear();
+      }
+    },
+  );
 
   it("slepen herschikt via reorderTodoLists (§8.15)", () => {
     TODO.todoLists.value = [todoList("A"), todoList("B")];
