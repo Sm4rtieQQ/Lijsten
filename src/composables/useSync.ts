@@ -746,6 +746,16 @@ function flushAndCatchUp(): Promise<FlushOutcome> {
 }
 
 /**
+ * De sessie is ververst (LST-0132): haal in wat intussen niet lukte. Zonder
+ * open pull gebeurt er niets, dus een gewone verversing merkt niemand.
+ */
+export async function resumeSync(): Promise<void> {
+  const isCurrent = currentSignIn();
+  await syncInFlight;
+  if (isCurrent() && owedPulls.size > 0) await flushAndCatchUp();
+}
+
+/**
  * De stille inhaalpull (LST-0080): haalt binnen wat een weggegooide pull liet
  * liggen. Geen `syncing`: de gebruiker vroeg er niet om. Hooguit één keer per
  * verzending of timer, dus nooit een eigen lus. Mislukte het versturen, dan

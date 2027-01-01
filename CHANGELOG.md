@@ -100,6 +100,13 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Kan de app je sessie even niet verlengen, dan blijven je wijzigingen in de wachtrij staan en
   gaan ze later vanzelf alsnog weg. Voorheen kon er een kwijtraken, en konden je takenlijsten tot
   de volgende sync van het scherm verdwijnen (LST-0130).
+- Open je de app zonder verbinding nadat je sessie is verlopen, dan zie je meteen je lijstjes en
+  taken. Voorheen kwam na zo'n 25 seconden laden het inlogscherm (LST-0132).
+- Log je uit zonder verbinding, dan ben je op dit apparaat ook echt uitgelogd. Voorheen was je
+  bij de volgende start weer ingelogd (LST-0133).
+- Kreeg de app bij het verlengen van je sessie te horen dat het te druk was, of een webpagina van
+  een wifi-netwerk als antwoord, dan werd je uitgelogd. Nu probeert ze het later opnieuw
+  (LST-0134).
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.

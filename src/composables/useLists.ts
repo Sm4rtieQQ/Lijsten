@@ -238,7 +238,11 @@ registerPuller(pullFromServer, "lists", dropDiscarded);
  */
 function reset(options: { keepStoredData?: boolean } = {}): void {
   if (boundUser && !options.keepStoredData) {
-    clearUserData(boundUser, browserStorage);
+    try {
+      clearUserData(boundUser, browserStorage);
+    } catch {
+      // Geen werkende opslag: uitloggen gaat door (LST-0133).
+    }
   }
   boundUser = null;
   hydrateToken.value += 1;
