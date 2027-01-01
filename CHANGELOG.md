@@ -75,6 +75,20 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Verwijder je een takenlijst terwijl je taken nog niet zijn opgehaald, dan staat er
   `Verwijdert ook alle taken in deze lijst.` in plaats van een te laag aantal.
 
+### Weergave
+
+- Heb je een grote letter ingesteld op je telefoon, dan is de tekst in het veld voor een nieuw item
+  of een nieuwe taak niet meer afgeknipt. Past de lange tekst niet, dan staat er `Nieuw item` of
+  `Nieuwe taak`.
+- Ook de tekst in een wachtwoordveld is met een grote letter niet meer afgeknipt: past
+  `Minimaal 6 tekens` niet, dan staat er `Min. 6 tekens`. Alleen op een heel smal scherm met de
+  grootste letter past ook die niet helemaal.
+- Met een grote letter staan `Licht`, `Donker` en `Systeem` in het menu onder elkaar, in plaats van
+  over elkaar heen.
+- Op de pagina voor een nieuw wachtwoord steken de velden en de knop met een grote letter niet meer
+  naar rechts uit. Past de pijl in de knop niet, dan vervalt hij. Op een heel smal scherm met de
+  grootste letter steken ze nog een klein stukje uit.
+
 ### Synchroniseren
 
 - Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk

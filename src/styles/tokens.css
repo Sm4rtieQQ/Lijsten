@@ -133,6 +133,11 @@
      ronde knop op een kaart (LST-0137). Andere knoppen gebruiken `touch`. */
   --spacing-touch-grow: max(var(--spacing-touch), 2.75rem);
 
+  /* Ruimte rechts in een wachtwoordveld voor de oog-knop. In px, net als de
+     knop: in `rem` zou een lang wachtwoord er met een kleine lettergrootte in
+     de browser onder verdwijnen. */
+  --spacing-field-eye: 43px;
+
   /* Grootste breedte van het tijdstip, van de woorden en van de hele
      sync-pill. In `ch` (de `0` van de letter die er echt staat): zo groeit de
      ruimte mee met een minimale lettergrootte in de browser en met de
@@ -166,6 +171,26 @@
   /* De melding boven in beeld (`UiBanner`, LST-0071): nooit breder dan het
      scherm min 14px aan elke kant. */
   --container-banner: calc(100% - 28px);
+
+  /* Ruimte die een hint in een toevoegveld nodig heeft (`@max-hint-*:` in
+     AddInput): de padding in `rem` en de tekst in `ch`. Is er minder, dan staat
+     er een korte hint (LST-0138). `tokens.spec.ts` bewaakt de getallen. */
+  --container-hint-item: calc(1.5rem + 15.04ch);
+  --container-hint-task: calc(1.5rem + 15.95ch);
+
+  /* Hetzelfde voor `Minimaal 6 tekens` in PasswordInput: de rand en de
+     oog-knop in px, de padding links in `rem` en de tekst in `ch`. */
+  --container-hint-password: calc(45px + 0.75rem + 12.57ch);
+
+  /* Ruimte die `Licht`, `Donker` en `Systeem` naast elkaar nodig hebben
+     (`@max-segments:` in UiSegmented): de rand in px, de afstanden in `rem`, en
+     drie keer het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
+  --container-segments: calc(2px + 2.125rem + 18.2ch);
+
+  /* Ruimte die `Wachtwoord opslaan` met de pijl ernaast minstens nodig heeft
+     (`@max-save-password:` in ResetPasswordView): 38px aan padding en afstand, en
+     `Wachtwoord` en de pijl in `ch`. Is er minder, dan vervalt de pijl (LST-0141). */
+  --container-save-password: calc(38px + 11.03ch);
 }
 
 /*
