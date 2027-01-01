@@ -39,11 +39,11 @@ A browser font size changes `rem`, not `px`. Three things then move towards each
 
 ## Verification
 
-Chromium, `development` against this branch, font sizes 9, 10, 11, 12, 16 and 24 px at 360 px wide, and 9 px at 320 and 900 px. On both overviews, with cards and empty, with the pill folded and unfolded:
+Chromium, `development` against this branch, on both overviews, with the pill folded and unfolded. At 360 px wide with font sizes 9, 10, 11, 12, 16 and 24 px, with cards and empty. At 320 and 900 px wide with 9 px, with cards:
 
 - No point of a card, the empty box or another button goes to the pill, at any size.
 - At 9 px and 360 px wide, the folded pill is 44 px high or more over 45 px of its width (before: 11 px).
-- From 12 px up, all pictures are the same, pixel by pixel. So are a list and the calendar, at 9 and 16 px.
+- From 12 px up, the pictures (pill folded) are the same, pixel by pixel. So are a list and the calendar, at 9 and 16 px.
 - At 9 px the cards start 5.75 px lower, at 11 px 1.25 px.
 - `tokens.spec.ts` and `UiIconButton.spec.ts` fail on the old code.
 
