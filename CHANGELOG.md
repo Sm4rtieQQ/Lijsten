@@ -14,8 +14,6 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 
 - **Taken.** Naast je lijstjes maak je nu takenlijsten, met een kalender en een weergave per dag.
 - **Donkere modus.** Kies in het menu voor `Licht`, `Donker` of `Systeem`.
-- **Niet verstuurd.** Weigert de server een wijziging, dan zie je na een tik op de rode melding welke
-  dat is.
 - **Grote letters.** Staat de letter op je telefoon groot, dan past de tekst beter op je scherm.
 
 ### Taken (nieuw)
