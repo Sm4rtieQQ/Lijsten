@@ -330,7 +330,8 @@ export async function flushOutbox(
    * `failure` = de fout die de run stopte. Blijven er geparkeerde operaties
    * over, dan is de run wel `ok` (niets houdt de rest op), maar geen schone
    * sync: de reden van de eerste geparkeerde wordt de fout en het tijdstip
-   * van de laatste sync blijft staan.
+   * van de laatste sync blijft staan. Het tijdstip van de lijsten blijft altijd
+   * staan: het geldt voor beide wachtrijen, dus `useSync` schrijft het (LST-0120).
    */
   const finish = (
     failure: string | null,
@@ -358,7 +359,7 @@ export async function flushOutbox(
         ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
         : null);
     const meta: SyncMeta =
-      error === null && !missingTable
+      kind === "tasks" && error === null && !missingTable
         ? { lastSyncedAt: new Date().toISOString(), lastError: null }
         : {
             lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,

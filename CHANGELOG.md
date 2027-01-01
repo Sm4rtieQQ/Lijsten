@@ -71,6 +71,8 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Mislukt het ophalen of het versturen, dan blijft het tijdstip van de laatste volledig gelukte
   sync staan. De ontbrekende gegevens komen vanzelf alsnog zodra versturen weer lukt of de
   verbinding terug is; daarna wordt de pill weer groen.
+- Zijn je lijstjes verstuurd maar je taken niet, dan toont de app ook na opnieuw openen het
+  tijdstip van de laatste volledig gelukte sync. Voorheen stond er dan een te nieuw tijdstip.
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.
