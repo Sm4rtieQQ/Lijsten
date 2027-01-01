@@ -12,6 +12,30 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   melding onder het veld en blijft je tekst staan; bij afvinken, verwijderen of slepen staat ze
   5 seconden boven in beeld. Eerder gebeurde er niets.
 
+### Taken
+
+- De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
+  kaart in het overzicht.
+- Elke taak heeft een potlood waarmee je hem wijzigt. Tikken op de naam vinkt de taak nu af,
+  en nog eens tikken maakt dat ongedaan, net als bij een lijstje.
+- Een takenlijst heeft nu twee weergaven: `Overzicht` en `Per dag`. Het overzicht is een
+  kalender van vijf weken met per dag hoeveel taken er open staan. Tik op een dag voor de
+  taken van die dag, en op `Open deze dag` om hem in `Per dag` te openen. De app onthoudt welke
+  weergave je het laatst gebruikte.
+
+### Synchroniseren
+
+- Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk
+  apparaat. Voorheen kon de server het antwoord afkappen en ontbrak de rest zonder melding.
+- Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
+  Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
+  laatste sync vandaag was.
+- Weigert de server een wijziging, dan opent een tik op de rode sync-pill het venster
+  `Niet verstuurd`. Daar zie je welke wijzigingen niet verstuurd zijn, probeer je het opnieuw of
+  gooi je een wijziging weg. Na `Weggooien` staat de versie van de server er weer.
+- De tooltip van de sync-pill bestaat uit zinnen in plaats van stukken met een teken ertussen:
+  `In wachtrij. Laatste sync: 08/12/2026, 14:05. 2 in de wachtrij.`
+
 ## [1.6.0] — 2026-12-08
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)
@@ -69,6 +93,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Is de opslag van je toestel vol, dan blijft je scherm gelijk aan wat er is opgeslagen: een wijziging die niet kan worden bewaard, verschijnt ook niet half op het scherm.
 - Nieuwe meldingen bij een geweigerde wijziging: `Geen toegang tot deze gegevens.` en `De server kon deze wijziging niet verwerken.`
 - Een mislukte wijziging zonder serverfout (bijvoorbeeld door een slechte verbinding) wordt weer samen met andere wijzigingen verstuurd, zodat je wachtrij sneller leegloopt.
+- Verplaats je een taak naar een andere takenlijst en verwijder je daarna de oude lijst, dan blijft de taak bestaan, ook als je hem vóór het synchroniseren nog eens wijzigt.
 
 ### Taal en vorm
 
