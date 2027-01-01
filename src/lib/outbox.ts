@@ -27,9 +27,11 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt);
  * - taken (LST-0039) net als items, behalve een update naar een andere
  *   takenlijst: die schuift de create naar de plek van de update (LST-0056),
- *   zodat hij ná de create van zijn nieuwe lijst komt; een `task.reorder` vervangt alleen een
- *   eerdere `task.reorder` van dezelfde takenlijst waarvan hij alle ids noemt
- *   (een reorder zet een deel van de taken, bv. één dag);
+ *   zodat hij ná de create van zijn nieuwe lijst komt. Dat gebeurt ook als een
+ *   `task.reorder` ertussen de taak noemt: de laatste plek wint (LST-0099). Een
+ *   `task.reorder` vervangt alleen een eerdere `task.reorder` van dezelfde
+ *   takenlijst waarvan hij alle ids noemt (een reorder zet een deel van de
+ *   taken, bv. één dag);
  *   een `todo_list.delete` die op de taak wacht, blijft ná de samengevoegde
  *   `task.update` (LST-0092);
  * - takenlijsten (LST-0050) net als lijsten: aangemaakt en hernoemd → één
@@ -151,7 +153,14 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         const target = created !== undefined ? out[created] : null;
         if (target?.type === "task.create") {
           const merged = { ...target, task: entry.task };
-          if (target.task.todoListId === entry.task.todoListId) {
+          const reordered = out
+            .slice(created! + 1)
+            .some(
+              (passed) =>
+                passed?.type === "task.reorder" &&
+                passed.taskIds.includes(entry.task.id),
+            );
+          if (target.task.todoListId === entry.task.todoListId && !reordered) {
             out[created!] = merged;
           } else {
             // Naar een andere takenlijst (LST-0056): die kan ná de taak zijn
@@ -159,6 +168,8 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
             // daarom mee naar de plek van de update, ná alles waar hij nu
             // van afhangt. Een `task.reorder` die hij overslaat, slaat een
             // nog onbekend id gewoon over; de create draagt de eindpositie.
+            // Noemt zo'n reorder de taak, dan ook binnen dezelfde lijst: ná
+            // de create zou hij de oudere plek terugzetten (LST-0099).
             out[created!] = null;
             remember(`task.create:${entry.task.id}`, merged);
           }

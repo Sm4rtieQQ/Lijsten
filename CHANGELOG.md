@@ -42,6 +42,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Maak je nieuwe lijstjes of takenlijsten terwijl je opslag bijna vol is en weigert de server er een,
   dan blijven ze na heropenen zonder internet in dezelfde volgorde staan. Eerder sprong de geweigerde
   naar boven (LST-0127).
+- Maak je zonder internet een taak, zet je de taken in een andere volgorde en verplaats je de nieuwe
+  taak daarna, dan blijft hij op de laatst gekozen plek staan. Eerder sprong hij na het synchroniseren
+  terug naar de plek van daarvoor (LST-0099).
 
 ## [1.6.0] — 2026-12-08
 
