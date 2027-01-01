@@ -15,8 +15,9 @@ const props = withDefaults(defineProps<{ grow?: boolean }>(), {
 });
 
 const classes = computed(() => [
-  "h-[3px] w-[46px] rounded-sm bg-accent",
-  props.grow && "transition-all duration-200 ease-[ease] peer-focus:w-full",
+  "h-accent-line w-11.5 rounded-sm bg-accent",
+  props.grow &&
+    "transition-width duration-calm ease-standard peer-focus:w-full",
 ]);
 </script>
 

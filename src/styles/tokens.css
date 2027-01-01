@@ -89,11 +89,46 @@
   --leading-compact: 1.1; /* het nummer in een dagvak */
   --leading-caption: 1.3; /* de regel onder een kop */
 
+  /* Letterafstand: kleiner naarmate de letter groter is. */
+  --tracking-tighter: -0.05em; /* koppen en titels vanaf 28px */
+  --tracking-tight: -0.025em; /* titels van 24px */
+  --tracking-wide: 0.025em; /* kleine kopjes */
+
+  /* Regelhoogtes van titels en langere tekst. */
+  --leading-title: 1.12; /* h1, ruimer dan 1: de staart van de 'j' blijft heel (§8.10) */
+  --leading-heading: 1.2; /* titel van een kleine dialoog */
+  --leading-text: 1.4; /* tekst over meer regels, bv. een notitie */
+
   /* Regelhoogte van een lijstregel. */
   --leading-row: 1.35; /* regel in een lijst waarvan de naam mag afbreken */
 
   /* Verloop van een overgang: de standaardcurve van CSS. */
   --ease-standard: ease;
+
+  /* Duur van een overgang. */
+  --transition-duration-quick: 180ms; /* hover, aan en uit */
+  --transition-duration-calm: 200ms; /* iets dat van plek of maat verandert */
+
+  /* Wat er in een overgang beweegt, genoemd naar wat er verandert. */
+  --transition-property-surface: background-color, border-color;
+  --transition-property-armed: background-color, color, opacity, padding;
+  --transition-property-width: width;
+
+  /* Lijndikte van iconen, naast `stroke-2`: dunne en vette
+     iconen. Niet `icon` of `line`: zo heten al kleuren. */
+  --stroke-width-thin: 1.7;
+  --stroke-width-bold: 2.4;
+
+  /* Randen die geen hele pixel zijn: het vinkje en de kleine spinner. */
+  --border-width-check: 1.6px;
+  --border-width-spinner: 1.5px;
+
+  /* De focusring (main.css). */
+  --outline-width-focus: 2px;
+  --outline-offset-focus: 2px;
+
+  /* Vervaging achter een modale dialoog. */
+  --blur-scrim: 2px;
 
   /* Schaduwen: drie dieptes plus de focusring. */
   --shadow-*: initial;
@@ -159,6 +194,18 @@
      rand, 7px rij). Met de 21px tot het vinkje is het minstens 44px breed. */
   --spacing-handle-edge: 26px;
 
+  /* Kleine icoonknop en de ruimte om zijn icoon. In px, net als zijn klikvlak van
+     44px: met een tussenruimte van 12px raken twee klikvlakken elkaar nooit, ook
+     niet met een kleine letter in de browser. */
+  --spacing-icon-button: 32px;
+  --spacing-icon-button-pad: 8px;
+
+  /* De accountknop. In px: het klikvlak van de sync-pill rekent erop (LST-0149). */
+  --spacing-icon-button-lg: 38px;
+
+  /* De oranje streep onder een titel. */
+  --spacing-accent-line: 3px;
+
   /* Ruimte rechts in een wachtwoordveld voor de oog-knop. In px, net als de
      knop: in `rem` zou een lang wachtwoord er met een kleine lettergrootte in
      de browser onder verdwijnen. */
@@ -194,6 +241,13 @@
      tekst, plus het vinkje (`size-5`, dat met de browserletter meegroeit). */
   --spacing-item-text: calc(46px + 1.25rem);
 
+  /* Smalste scherm waarvoor de app gemaakt is. */
+  --container-app-min: 320px;
+
+  /* Dialogen: nooit breder dan het scherm min 18px aan elke kant. */
+  --container-dialog: min(calc(100% - 36px), 440px);
+  --container-dialog-sm: min(calc(100% - 36px), 420px);
+
   /* De melding boven in beeld (`UiBanner`, LST-0071): nooit breder dan het
      scherm min 14px aan elke kant. */
   --container-banner: calc(100% - 28px);
@@ -228,9 +282,9 @@
   --container-day-month: 3.56ch;
 
   /* Ruimte die `Wachtwoord opslaan` met de pijl ernaast minstens nodig heeft
-     (`@max-save-password:` in ResetPasswordView): 38px aan padding en afstand, en
+     (`@max-save-password:` in ResetPasswordView): de padding en de afstand in `rem`,
      `Wachtwoord` en de pijl in `ch`. Is er minder, dan vervalt de pijl (LST-0141). */
-  --container-save-password: calc(38px + 11.03ch);
+  --container-save-password: calc(2.375rem + 11.03ch);
 }
 
 /*

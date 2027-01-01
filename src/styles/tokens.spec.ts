@@ -57,7 +57,7 @@ describe("main.css", () => {
 
   it("heeft een globale :focus-visible-ring in de accentkleur", () => {
     expect(mainCss).toMatch(
-      /:focus-visible\s*\{\s*outline: 2px solid var\(--color-accent\);/,
+      /:focus-visible\s*\{\s*outline: var\(--outline-width-focus\) solid var\(--color-accent\);/,
     );
   });
 });
@@ -250,7 +250,7 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     ["--container-hint-password", "45px + 0.75rem", PASSWORD],
     ["--container-segments", "2px + 2.125rem", 3 * SYSTEM],
     ["--container-segments-two", "2px + 1.5rem", 2 * OVERVIEW],
-    ["--container-save-password", "38px", SAVE],
+    ["--container-save-password", "2.375rem", SAVE],
   ])("%s is net genoeg voor zijn tekst", (name, around, ch) => {
     const value = /^calc\((.+) \+ ([\d.]+)ch\)$/.exec(
       token(tokensCss, name) ?? "",
@@ -458,13 +458,17 @@ describe("klikvlakken (§9, LST-0137)", () => {
     const home = sources["components/HomeView.vue"];
     const title =
       px(token(tokensCss, "--text-3xl"), /^(\d+)px$/) *
-        px(mainCss, /h1 \{[^}]*line-height: ([\d.]+);/) +
+        px(token(tokensCss, "--leading-title"), /^([\d.]+)$/) +
       px(home, /<h1 class="[^"]*\bpb-\[(\d+)px\]/);
     const row = px(home, /class="mt-\[(\d+)px\] flex h-\[3px\]/) + 3 / 2;
     const account = px(
-      sources["components/ui/UiIconButton.vue"],
-      /outline: `[^`]*\bsize-\[(\d+)px\]/,
+      token(tokensCss, "--spacing-icon-button-lg"),
+      /^(\d+)px$/,
     );
+    expect(sources["components/ui/UiIconButton.vue"]).toMatch(
+      /outline: `[^`]*\bsize-icon-button-lg /,
+    );
+    expect(mainCss).toMatch(/h1 \{[^}]*line-height: var\(--leading-title\);/);
     const touch = px(token(tokensCss, "--spacing-touch"), /^(\d+)px$/);
     const needed = touch / 2 - (title + row - account);
     const drop = px(
