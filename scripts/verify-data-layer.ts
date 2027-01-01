@@ -665,8 +665,8 @@ async function testCompactionBeforeFlush(): Promise<void> {
     "outbox leeg na samenvoegen + flush",
   );
 
-  // Een gefaalde create (kan na een timeout tóch op de server staan) wordt
-  // niet samengevoegd: de delete blijft en gaat mee.
+  // Een gefaalde create kan na een timeout tóch op de server staan: de delete
+  // vervangt hem en gaat zelf altijd weg (LST-0129).
   const mem2 = memoryStorage();
   const faux2 = makeFauxClient();
   saveQueue(
@@ -683,8 +683,8 @@ async function testCompactionBeforeFlush(): Promise<void> {
   );
   await flushOutbox("userA", client(faux2.backend), mem2);
   assert(
-    faux2.calls.map((c) => c.op).join(",") === "upsert,delete",
-    "gefaalde create blijft staan; de delete gaat mee",
+    faux2.calls.map((c) => c.op).join(",") === "delete",
+    "de delete vervangt de gefaalde create en gaat zelf weg",
   );
 }
 

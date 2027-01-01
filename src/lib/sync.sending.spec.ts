@@ -751,7 +751,7 @@ describe("hoe het merkteken weer weggaat (LST-0109)", () => {
 });
 
 describe("een gemerkte create in de wachtrij (LST-0109)", () => {
-  it("telt niet als gefaald, en niets wordt erin gevouwen of mee geschrapt", () => {
+  it("telt niet als gefaald, niets wordt erin gevouwen, en een delete gaat altijd weg", () => {
     const [create, update, remove] = entries(
       { type: "item.create", item: item(1) },
       { type: "item.update", item: item(1, "nieuw") },
@@ -760,10 +760,7 @@ describe("een gemerkte create in de wachtrij (LST-0109)", () => {
     const sending = { ...create!, ...SENDING };
     expect(hasFailed(sending)).toBe(false);
     expect(compactOutbox([sending, update!])).toEqual([sending, update]);
-    expect(compactOutbox([sending, update!, remove!])).toEqual([
-      sending,
-      remove,
-    ]);
+    expect(compactOutbox([sending, update!, remove!])).toEqual([remove]);
   });
 
   it("een taak die naar een verwijderde lijst verhuisde: alleen zijn delete blijft", () => {

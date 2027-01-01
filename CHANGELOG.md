@@ -50,6 +50,8 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Sluit je de app terwijl hij een taak naar een andere takenlijst verstuurt, zet je de taak daarna terug
   en verwijder je die lijst, dan blijft de taak weg. Eerder kon hij na het synchroniseren terugkomen in
   de andere lijst (LST-0118).
+- Verwijder je een nieuw item of een nieuwe taak die de server weigert, dan is daarmee ook de fout weg.
+  Eerder bleef de synchronisatie rood, voor iets wat je niet meer zag (LST-0106, LST-0129).
 - Verwijder je een takenlijst met een taak die je meer dan 90 dagen geleden hebt afgerond, dan
   verdwijnt de lijst ook op je andere apparaten als de server een wijziging van die taak had
   geweigerd. Eerder kon de lijst daar blijven staan.
