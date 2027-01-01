@@ -66,6 +66,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Wijzig je iets terwijl de app gegevens ophaalt, dan komen de wijzigingen van je andere
   apparaten nu vanzelf alsnog binnen. Het tijdstip naast de pill verspringt dan pas als ze er
   zijn; voorheen telde zo'n sync als gelukt terwijl er niets was opgehaald.
+- Mislukt het ophalen of het versturen, dan blijft het tijdstip van de laatste volledig gelukte
+  sync staan. De ontbrekende gegevens komen vanzelf alsnog zodra versturen weer lukt of de
+  verbinding terug is; daarna wordt de pill weer groen.
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.
