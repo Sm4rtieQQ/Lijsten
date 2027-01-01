@@ -127,6 +127,7 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     L.setActiveTodoList("X");
     wrapper = mount(TodoListDetailView);
     expect(wrapper.text()).toContain("Takenlijst ophalen…");
+    expect(wrapper.find('[data-testid="open-count"]').exists()).toBe(false);
     expect(wrapper.find(TITLE).exists()).toBe(false);
     expect(wrapper.findComponent({ name: "TasksSection" }).exists()).toBe(
       false,
@@ -168,6 +169,53 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     } finally {
       tasks.value = [];
       restore();
+    }
+  });
+
+  it("het aantal open taken boven de pill: de drie teksten, live (LST-0074)", async () => {
+    const { tasks } = useTasks();
+    const task = (id: string, todoListId = "A") => ({
+      id,
+      todoListId,
+      name: id,
+      description: null,
+      plannedDate: null,
+      position: 0,
+      completedAt: null,
+      completedOn: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    try {
+      wrapper = mount(TodoListDetailView);
+      const count = () => wrapper!.get('[data-testid="open-count"]').text();
+      expect(count()).toBe("Geen open taken");
+
+      tasks.value = [task("t1"), task("t2", "B")]; // toevoegen of sync
+      await nextTick();
+      expect(count()).toBe("1 open taak");
+
+      tasks.value = [...tasks.value, task("t3")];
+      await nextTick();
+      expect(count()).toBe("2 open taken");
+
+      tasks.value[0]!.completedAt = NOW; // afvinken
+      await nextTick();
+      expect(count()).toBe("1 open taak");
+
+      tasks.value[2]!.todoListId = "B"; // verhuizen
+      await nextTick();
+      expect(count()).toBe("Geen open taken");
+
+      L.setActiveTodoList("B");
+      await nextTick();
+      expect(count()).toBe("2 open taken");
+
+      tasks.value = tasks.value.filter((t) => t.id !== "t2"); // verwijderen
+      await nextTick();
+      expect(count()).toBe("1 open taak");
+    } finally {
+      tasks.value = [];
     }
   });
 });

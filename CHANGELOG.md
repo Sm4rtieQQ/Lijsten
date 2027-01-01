@@ -5,6 +5,11 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 ## [Nog niet uitgebracht]
 
+### Taken
+
+- De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
+  kaart in het overzicht.
+
 ### Synchroniseren
 
 - Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk
