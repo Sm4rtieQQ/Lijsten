@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  WEEKDAYS_SHORT,
+  formatCalendarCell,
+  formatCalendarDay,
+  formatCalendarDayLabel,
+  formatCalendarRange,
   formatDate,
   formatDateTime,
   formatDayHeader,
   formatDayLabel,
   formatShortDay,
   formatTime,
+  formatUnassignedLabel,
 } from "./taskFormat";
 
 describe("formatDayHeader — de dagkop in twee regels: 'Maandag' en '07-12' (LST-0051)", () => {
@@ -133,5 +139,116 @@ describe("formatDateTime — '07/12/2026, 14:05' in lokale tijd (LST-0042, LST-0
 
   it("geeft een lege tekst voor een ongeldig tijdstip", () => {
     expect(formatDateTime("geen tijd")).toBe("");
+  });
+});
+
+describe("kalenderteksten — maanden als woorden (LST-0084)", () => {
+  const TODAY = "2026-12-30";
+
+  it("de korte dagnamen beginnen op maandag", () => {
+    expect(WEEKDAYS_SHORT).toEqual(["ma", "di", "wo", "do", "vr", "za", "zo"]);
+  });
+
+  it("formatCalendarRange: zonder jaar als beide dagen in dit jaar vallen", () => {
+    expect(formatCalendarRange("2026-10-19", "2026-11-22", TODAY)).toBe(
+      "19 okt – 22 nov",
+    );
+  });
+
+  it("formatCalendarRange: alleen de dag buiten dit jaar krijgt zijn jaar", () => {
+    expect(formatCalendarRange("2026-12-28", "2027-01-31", TODAY)).toBe(
+      "28 dec – 31 jan 2027",
+    );
+    expect(formatCalendarRange("2026-12-28", "2027-01-31", "2027-01-02")).toBe(
+      "28 dec 2026 – 31 jan",
+    );
+  });
+
+  it("formatCalendarRange: hetzelfde andere jaar staat er één keer, twee andere jaren allebei", () => {
+    expect(formatCalendarRange("2027-02-01", "2027-03-07", TODAY)).toBe(
+      "1 feb – 7 mrt 2027",
+    );
+    expect(formatCalendarRange("2027-12-27", "2028-01-30", TODAY)).toBe(
+      "27 dec 2027 – 30 jan 2028",
+    );
+  });
+
+  it("formatCalendarCell: het dagnummer, met de maand op de eerste", () => {
+    expect(formatCalendarCell("2026-12-30")).toBe("30");
+    expect(formatCalendarCell("2026-12-02")).toBe("2");
+    const firsts = Array.from({ length: 12 }, (_, i) =>
+      formatCalendarCell(`2027-${String(i + 1).padStart(2, "0")}-01`),
+    );
+    expect(firsts).toEqual([
+      "1 jan",
+      "1 feb",
+      "1 mrt",
+      "1 apr",
+      "1 mei",
+      "1 jun",
+      "1 jul",
+      "1 aug",
+      "1 sep",
+      "1 okt",
+      "1 nov",
+      "1 dec",
+    ]);
+  });
+
+  it("formatCalendarDay: voluit, met jaar buiten dit jaar", () => {
+    expect(formatCalendarDay("2026-12-30", TODAY)).toBe("woensdag 30 december");
+    expect(formatCalendarDay("2027-01-01", TODAY)).toBe(
+      "vrijdag 1 januari 2027",
+    );
+    const months = Array.from({ length: 12 }, (_, i) =>
+      formatCalendarDay(
+        `2026-${String(i + 1).padStart(2, "0")}-15`,
+        TODAY,
+      ).replace(/^\S+ 15 /, ""),
+    );
+    expect(months).toEqual([
+      "januari",
+      "februari",
+      "maart",
+      "april",
+      "mei",
+      "juni",
+      "juli",
+      "augustus",
+      "september",
+      "oktober",
+      "november",
+      "december",
+    ]);
+  });
+
+  it("formatCalendarDayLabel: open en afgerond, een nul blijft weg", () => {
+    expect(formatCalendarDayLabel("2026-12-30", TODAY, 3, 2)).toBe(
+      "woensdag 30 december, 3 open taken, 2 afgerond",
+    );
+    expect(formatCalendarDayLabel("2026-12-31", TODAY, 2, 0)).toBe(
+      "donderdag 31 december, 2 open taken",
+    );
+    expect(formatCalendarDayLabel("2026-12-31", TODAY, 1, 0)).toBe(
+      "donderdag 31 december, 1 open taak",
+    );
+    expect(formatCalendarDayLabel("2026-12-29", TODAY, 0, 2)).toBe(
+      "dinsdag 29 december, 2 afgerond",
+    );
+    expect(formatCalendarDayLabel("2027-01-01", TODAY, 0, 0)).toBe(
+      "vrijdag 1 januari 2027, geen taken",
+    );
+  });
+
+  it("formatUnassignedLabel: meervoud, enkelvoud en geen", () => {
+    expect(formatUnassignedLabel(4)).toBe("Niet ingepland, 4 taken");
+    expect(formatUnassignedLabel(1)).toBe("Niet ingepland, 1 taak");
+    expect(formatUnassignedLabel(0)).toBe("Niet ingepland, geen taken");
+  });
+
+  it("een ongeldige datum toont zichzelf", () => {
+    expect(formatCalendarRange("geen", "datum", TODAY)).toBe("geen – datum");
+    expect(formatCalendarCell("geen datum")).toBe("geen datum");
+    expect(formatCalendarDay("geen datum", TODAY)).toBe("geen datum");
   });
 });

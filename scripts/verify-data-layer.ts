@@ -125,6 +125,7 @@ function makeFauxClient(options: FauxClientOptions = {}): {
 
     const record = (): Promise<{
       data: unknown;
+      count: number | null;
       error: { message: string; code?: string } | null;
     }> => {
       const call: Call = {
@@ -139,8 +140,11 @@ function makeFauxClient(options: FauxClientOptions = {}): {
       calls.push(call);
       const custom = options.errorFor ? options.errorFor(call) : null;
       const fail = options.shouldFail ? options.shouldFail(call) : false;
+      const selected = (options.selectData ?? []) as unknown[];
       return Promise.resolve({
-        data: op === "select" ? (options.selectData ?? []) : null,
+        data: op === "select" ? selected : null,
+        // Alles past in één antwoord (bladeren: `sync.paging.spec.ts`).
+        count: op === "select" ? selected.length : null,
         error:
           custom ??
           (fail ? { message: `fake-failure:${call.op}:${call.table}` } : null),
@@ -156,7 +160,11 @@ function makeFauxClient(options: FauxClientOptions = {}): {
       eq: (key: string, value: unknown) => typeof chain;
       in: (key: string, values: unknown) => typeof chain;
       or: (expression: string) => typeof chain;
-      order: (column: string, opts?: { ascending?: boolean }) => typeof chain;
+      order: (
+        column: string,
+        opts?: { ascending?: boolean; referencedTable?: string },
+      ) => typeof chain;
+      limit: () => typeof chain;
       abortSignal: (s: AbortSignal) => typeof chain;
       then: (
         onFulfilled: (v: unknown) => unknown,
@@ -201,10 +209,14 @@ function makeFauxClient(options: FauxClientOptions = {}): {
         filters.push([key, value]);
         return chain;
       },
-      order: (column: string, opts?: { ascending?: boolean }) => {
-        orders.push(`${column}:${opts?.ascending === false ? "desc" : "asc"}`);
+      order: (column, opts) => {
+        const relation = opts?.referencedTable;
+        orders.push(
+          `${relation ? `${relation}.` : ""}${column}:${opts?.ascending === false ? "desc" : "asc"}`,
+        );
         return chain;
       },
+      limit: () => chain,
       abortSignal: (s: AbortSignal) => {
         signal = s;
         return chain;
@@ -464,7 +476,8 @@ async function testPullExplicitOwnerFilter(): Promise<void> {
       title: "Serverlijst",
       created_at: "2026-01-01T00:00:00.000Z",
       position: 0,
-      list_items: [
+      last_item: [{ id: "I2" }],
+      items: [
         {
           id: "I1",
           list_id: "L1",
@@ -893,14 +906,16 @@ async function testPullOrder(): Promise<void> {
         title: "A",
         created_at: "2026-01-01T00:00:00Z",
         position: 1,
-        list_items: [],
+        items: [],
+        last_item: [],
       },
       {
         id: "L2",
         title: "B",
         created_at: "2026-01-01T00:00:00Z",
         position: 0,
-        list_items: [],
+        items: [],
+        last_item: [],
       },
     ],
   });
@@ -909,14 +924,17 @@ async function testPullOrder(): Promise<void> {
     client(faux.backend),
   );
   assert(error === null, "pull orderen zonder fout");
-  assert(data.length === 2, "beide lijsten binnengehaald");
+  assert(
+    data.map((list) => list.id).join(",") === "L2,L1",
+    "lijsten gesorteerd op position (0,1)",
+  );
 
   const select = faux.calls.find((c) => c.op === "select");
   assert(
     select !== undefined &&
       JSON.stringify(select.orders) ===
-        JSON.stringify(["position:asc", "created_at:desc"]),
-    `pull sorteert op position (created_at als tiebreak; kreeg: ${JSON.stringify(
+        JSON.stringify(["items.id:asc", "last_item.id:desc", "id:asc"]),
+    `pull haalt op vaste volgorde op (id; LST-0078; kreeg: ${JSON.stringify(
       select?.orders,
     )})`,
   );

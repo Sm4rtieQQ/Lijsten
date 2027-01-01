@@ -29,6 +29,8 @@ interface TaskDay {
   goPrev: () => void;
   goNext: () => void;
   goToday: () => void;
+  /** Toont een gekozen dag (`Open deze dag` op het Overzicht, LST-0088). */
+  showDate: (date: string) => void;
   /** Open taken van de getoonde dag plus wat er die dag is afgerond. */
   dayTasks: ComputedRef<Task[]>;
   /** Niet ingepland: zonder datum, plus open taken van vóór vandaag. */
@@ -79,6 +81,9 @@ export function useTaskDay(todoListId: MaybeRefOrGetter<string>): TaskDay {
   const goToday = (): void => {
     shownDate.value = today.value;
   };
+  const showDate = (date: string): void => {
+    shownDate.value = date;
+  };
 
   const dayTasks = computed(() =>
     tasksForDay(
@@ -125,6 +130,7 @@ export function useTaskDay(todoListId: MaybeRefOrGetter<string>): TaskDay {
     goPrev,
     goNext,
     goToday,
+    showDate,
     dayTasks,
     unassigned,
     olderState,
