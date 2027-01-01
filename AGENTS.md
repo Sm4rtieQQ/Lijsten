@@ -71,7 +71,7 @@ Lijsten/
 │   ├── research/           # Onderzoeksnotities (Navigator), o.a. de repo-review
 │   └── device-tests.md     # Handmatige apparaattests (Android)
 ├── .maestro/               # Maestro-flows + common/ en run.sh (Android-UI-tests)
-├── CHANGELOG.md            # Wijzigingen per versie
+├── CHANGELOG.md            # Wijzigingen per versie; `### In het kort` komt in de app (§8.21)
 ├── README.md               # Korte introductie en commando's
 ├── .gitattributes          # eol=lf, zodat Prettier ook op Windows schoon is
 ├── index.html              # Vite entry (PWA-/iOS-meta)
@@ -111,7 +111,8 @@ Lijsten/
 │   │   ├── VerifyEmailView.vue   # Wacht op e-mailverificatie + nieuwe link opvragen
 │   │   ├── ResetPasswordView.vue # Nieuw wachtwoord na herstel-link
 │   │   ├── HomeView.vue          # Beginscherm: titel, accountmenu, streep + sectieknop (Lijstjes/Taken), beide overzichten
-│   │   ├── AccountMenu.vue       # Accountmenu: Weergave, e-mail, Uitloggen (§8.8)
+│   │   ├── AccountMenu.vue       # Accountmenu: Weergave, Wat is er nieuw, e-mail, Uitloggen (§8.8)
+│   │   ├── WhatsNewDialog.vue    # Popup "Wat is er nieuw" na een update en vanuit het menu (§8.21)
 │   │   ├── ListsOverview.vue     # Lijstenoverzicht: lijstkaarten, nieuw, slepen, verwijderen
 │   │   ├── TodoListsOverview.vue # Takenoverzicht: takenlijstkaarten, nieuw, slepen, verwijderen (LST-0051)
 │   │   ├── TodoListDetailView.vue # Pagina van een takenlijst: titel, `< Mijn taken`, `Overzicht | Per dag`: TaskCalendar of TasksSection (LST-0051/0088)
@@ -154,6 +155,7 @@ Lijsten/
 │   │   ├── useDeepLink.ts        # Deep link: bevestiging + herstel (§8.11)
 │   │   ├── useSplash.ts          # Laadscherm-timers: min. 400 ms + 3 s hydrate-vangnet (§8.7)
 │   │   ├── useTheme.ts           # Weergave: voorkeur, live volgen, data-theme, theme-color, systeembalken (§8.20)
+│   │   ├── useWhatsNew.ts        # Wat is er nieuw: wanneer de popup vanzelf opent, laatst geziene versie (§8.21)
 │   │   └── *.spec.ts
 │   ├── pwa/
 │   │   └── register-sw.ts       # Service worker-registratie (PWA, §8.12)
@@ -184,6 +186,8 @@ Lijsten/
 │       ├── errorMessages.ts    # Fout -> leesbare NL-tekst (§7.5)
 │       ├── testing/            # Alleen voor specs: nep-Supabase (fakeSupabase.ts; weigert standaard niet-UUID-ids met `22P02`, ook in updates en filters; `allowNonUuidIds` zet dat uit) en dialogStub.ts (jsdom-stub voor `<dialog>`)
 │       ├── theme.ts            # Weergave: voorkeur Licht/Donker/Systeem → thema, key, theme-color (§8.20)
+│       ├── whatsNew.ts         # Pure parser van `### In het kort`, versies vergelijken, controle per release (§8.21)
+│       ├── whatsNewData.ts     # De regels en de versie die `vite.config.ts` in de build zet (§8.21)
 │       └── utils.ts
 ├── dist/               # Build output (Vite) — NIET handmatig bewerken
 └── android/            # Capacitor Android project
@@ -225,7 +229,7 @@ Supabase-config gaat **niet** meer via `window.*`, maar via Vite env vars.
 
 ### 7.1 Kernprincipes
 
-- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina en sectie, §8.13), `lijstjes:todo-tab:<userId>` (laatst gebruikte weergave van een takenlijst, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). Taken (LST-0039) hebben drie **eigen** keys: `lijstjes:tasks:<userId>` (cache), `lijstjes:task-queue:<userId>` (taak-outbox) en `lijstjes:task-sync:<userId>` (sync-meta van de taakwachtrij, alleen diagnose). Takenlijsten (LST-0050) hebben een eigen cache-key, `lijstjes:todo-lists:<userId>`; hun operaties staan in de taakwachtrij (§7.3). Een oudere app-versie leest of schrijft die nooit: in de gedeelde lijstenwachtrij zou hij een onbekend operatietype als verstuurd weggooien, en de gedeelde sync-meta overschrijft hij bij elke flush. `clearUserData` wist ze mee. **Nooit** een globale key zonder userId (twee uitzonderingen: de auth-diagnoselog zonder persoonsgegevens, hieronder, en `lijstjes:theme`, de Weergave van dit toestel (§8.20): het inlogscherm en de eerste paint komen vóór een gebruiker bekend is; uitloggen wist hem niet). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
+- **Per-user cache.** Elke `localStorage`-key is **per `userId`**: `lijstjes:data:<userId>`, `lijstjes:queue:<userId>`, `lijstjes:sync:<userId>`, `lijstjes:view:<userId>` (laatst bezochte pagina en sectie, §8.13), `lijstjes:todo-tab:<userId>` (laatst gebruikte weergave van een takenlijst, §8.13) en `lijstjes:flush-lease:<userId>` (verzendslot zonder Web Locks, §7.3). Taken (LST-0039) hebben drie **eigen** keys: `lijstjes:tasks:<userId>` (cache), `lijstjes:task-queue:<userId>` (taak-outbox) en `lijstjes:task-sync:<userId>` (sync-meta van de taakwachtrij, alleen diagnose). Takenlijsten (LST-0050) hebben een eigen cache-key, `lijstjes:todo-lists:<userId>`; hun operaties staan in de taakwachtrij (§7.3). Een oudere app-versie leest of schrijft die nooit: in de gedeelde lijstenwachtrij zou hij een onbekend operatietype als verstuurd weggooien, en de gedeelde sync-meta overschrijft hij bij elke flush. De laatst geziene versie van "Wat is er nieuw" staat in `lijstjes:whats-new:<userId>` (LST-0082, §8.21). `clearUserData` wist ze mee. **Nooit** een globale key zonder userId (twee uitzonderingen: de auth-diagnoselog zonder persoonsgegevens, hieronder, en `lijstjes:theme`, de Weergave van dit toestel (§8.20): het inlogscherm en de eerste paint komen vóór een gebruiker bekend is; uitloggen wist hem niet). Bij uitloggen door de gebruiker wordt alle state van die sessie geleegd; bij een onvrijwillig sessie-einde blijven cache en outbox bewust staan (hieronder).
 - **Server als gedeelde bron, client offline-first.** Wijzigingen gaan eerst naar de lokale cache + een operationele outbox (queue). Sync pusht de outbox naar Supabase in order.
 - **Nooit bulk-wipe naar server.** `syncToSupabase()` in de oude code deed `DELETE` van alle lijsten van de gebruiker en her-insertte alles — dat is de oorzaak van het cross-user datalek. **Deze destructieve bulk-sync wordt niet overgenomen.** Gebruik per-entiteit operaties (create/update/delete) vanuit de outbox.
 - **Defense in depth:** queries filteren **expliciet** op `owner_id = auth.uid()` waar mogelijk, en RLS blijft tweede beveiligingslaag (zoals in `supabase/schema.sql`).
@@ -412,9 +416,10 @@ Regels:
 Het accountmenu (`AccountMenu.vue`) heeft deze **volgorde**, exact:
 
 1. `Weergave` met de keuze `Licht` / `Donker` / `Systeem` (§8.20, LST-0053)
-2. `Account`
-3. `<email>` van de ingelogde gebruiker
-4. `Uitloggen`
+2. `Wat is er nieuw` (§8.21, LST-0082), in de stijl van `Uitloggen`; ontbreekt zolang geen enkele release regels heeft
+3. `Account`
+4. `<email>` van de ingelogde gebruiker
+5. `Uitloggen`
 
 `+ Nieuw lijstje` en `+ Nieuwe takenlijst` staan **niet meer in het menu** (LST-0052): ze staan onder de laatste kaart van het eigen overzicht (`OverviewCreateLink`, `data-testid="new-list"`, 44 px hoog) en openen dezelfde dialoog als voorheen (`NIEUWE TAKENLIJST` / `Hoe heet de takenlijst?`, LST-0051). Zonder kaarten is de knop van de lege staat (`OverviewEmpty`) de koppeling; er komt dan geen tweede bij.
 
@@ -474,7 +479,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **Een andere pagina of sectie begint bovenaan (LST-0073).** De pagina's staan met `v-show` in één document; `App.vue` roept `window.scrollTo(0, 0)` aan als `activeListId`, `activeTodoListId`, `activeSection` of `activeTodoTab` (Overzicht of Per dag, LST-0088) verandert, anders erft het overzicht de scrollstand van de lijst (in liggend voorbij zijn kop, en dan start de swipe van §8.14 niet). Een update binnen de pagina (sync, item toevoegen) scrolt niet.
 - Bestaat de onthouden lijst niet meer (lokaal verwijderd, of op een ander apparaat en binnengehaald door een pull), dan valt de app terug op het **overzicht**. Een verdwenen takenlijst valt terug op het **takenoverzicht**, maar pas als de takenlijsten op het apparaat bekend zijn (`todoListsKnown`): op een leeg apparaat vóór de eerste pull blijft het id staan en toont de pagina `Takenlijst ophalen…`.
 - **Reageer in `App.vue` op het `user.id`, nooit op het `user`-object.** supabase-js vuurt bij elke terugkeer `SIGNED_IN`/`TOKEN_REFRESHED` met een nieuw object voor dezelfde gebruiker. Opnieuw hydrateren daarop toont het laadscherm en zette de app vroeger terug op het overzicht. Alleen een **andere** gebruiker (of uitloggen) reset en hydrateert.
-- **Android-terugknop sluit de app nooit.** `App.vue` koppelt native `App.addListener("backButton", …)` via `useBackNavigation` (opruimen in `onBeforeUnmount`). Volgorde: (1) open dialoog sluiten (nieuw lijstje, verwijderbevestiging, taakdetail, niet verstuurde wijzigingen), (2) accountmenu sluiten, item-bewerken annuleren of (detailweergave van een lijst) een gewapende verwijderknop opheffen, (3) pagina van een takenlijst, alleen de getoonde weergave: op Per dag een open toevoegveld sluiten, dan een gewapende verwijderknop opheffen, dan een andere dag → vandaag (`TasksSection.handleBack`); op het Overzicht een gewapende verwijderknop opheffen, dan een andere keuze of periode → deze week met vandaag gekozen (`TaskCalendar.handleBack`). `TodoListDetailView` roept ze aan, zodat de volgorde vastligt, (4) pagina van een takenlijst → takenoverzicht, (5) takenoverzicht → lijstenoverzicht, detailweergave van een lijst → overzicht, (6) registratie-/verificatie-/herstelscherm → inloggen, (7) lijstenoverzicht of inlogscherm → `App.minimizeApp()` (naar het Android-startscherm; de app blijft draaien).
+- **Android-terugknop sluit de app nooit.** `App.vue` koppelt native `App.addListener("backButton", …)` via `useBackNavigation` (opruimen in `onBeforeUnmount`). Volgorde: (1) open dialoog sluiten (nieuw lijstje, verwijderbevestiging, taakdetail, niet verstuurde wijzigingen, Wat is er nieuw), (2) accountmenu sluiten, item-bewerken annuleren of (detailweergave van een lijst) een gewapende verwijderknop opheffen, (3) pagina van een takenlijst, alleen de getoonde weergave: op Per dag een open toevoegveld sluiten, dan een gewapende verwijderknop opheffen, dan een andere dag → vandaag (`TasksSection.handleBack`); op het Overzicht een gewapende verwijderknop opheffen, dan een andere keuze of periode → deze week met vandaag gekozen (`TaskCalendar.handleBack`). `TodoListDetailView` roept ze aan, zodat de volgorde vastligt, (4) pagina van een takenlijst → takenoverzicht, (5) takenoverzicht → lijstenoverzicht, detailweergave van een lijst → overzicht, (6) registratie-/verificatie-/herstelscherm → inloggen, (7) lijstenoverzicht of inlogscherm → `App.minimizeApp()` (naar het Android-startscherm; de app blijft draaien).
 - Schermen registreren een handler met `registerBackHandler(fn)` in hun eigen `onMounted` en melden zich af in `onBeforeUnmount` (§5). Dialogen doen dat via `UiDialog`: die registreert bij het **openen** en meldt zich af bij het sluiten (en in `onBeforeUnmount`), zodat een open dialoog altijd de nieuwste handler is en een dichte dialoog nooit meetelt. Een handler geeft `true` terug als hij de terugknop heeft afgehandeld; de nieuwste handler gaat voor. De auth-schermen lopen via de fallback in `App.vue` (zelfde volgorde als de view-keuze).
 - In de browser bestaat de terugknop niet; daar sluit **ESC** dialogen en het menu. Een klik buiten een dialoog (op de backdrop) sluit hem ook, zonder actie (`UiDialog`, beide dialogen).
 
@@ -551,6 +556,15 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **Contrast:** het donkere thema haalt WCAG AA voor tekst (4,5) en bediening (3). Het lichte thema is ongewijzigd (zie de PR van LST-0053 voor de cijfers).
 - **Android:** `useTheme` zet de iconen van status- en navigatiebalk met `SystemBars.setStyle` uit `@capacitor/core` (donker thema → lichte iconen), alleen native. Het native opstartscherm volgt de **toestelinstelling** (`drawable-night`, `drawable-port-night-*`, `drawable-land-night-*`), want de keuze van de app is pas bekend als de WebView draait; het laadscherm van de app (`SplashView`) volgt de keuze wel.
 - **PWA:** de `theme-color`-meta volgt het thema (`#f7f1e8` / `#1b1815`); `manifest.webmanifest` blijft licht (een manifest kan niet wisselen).
+
+### 8.21 Wat is er nieuw (LST-0082)
+
+- **Popup** (`WhatsNewDialog`, `UiDialog size="sm"` met sluitknop): eyebrow `Versie x.y.z`, titel `Wat is er nieuw`, drie tot vijf regels (vette eerste woorden, dan één zin) en de knop `Sluiten`. De versie is die van de getoonde regels, niet altijd de draaiende. De regels zijn platte tekst, nooit HTML; backticks vallen weg.
+- **Bron:** het blok `### In het kort` per release in `CHANGELOG.md` (regel per release: §10.2 stap 6). `vite.config.ts` leest het tijdens de build met `buildWhatsNew` en zet alleen de versie van `package.json` en de regels van **de nieuwste release met regels** in de app (`__WHATS_NEW__`, via `whatsNewData.ts`). De rest van de changelog, dus ook `Onder de motorkap`, komt nooit in de bundel. De kop `## [Nog niet uitgebracht]` telt niet mee. In de specs is de waarde leeg; een spec die regels nodig heeft, vervangt `whatsNewData`.
+- **Vanzelf, één keer:** als die release nieuwer is dan de laatst geziene versie van deze gebruiker op dit toestel (`lijstjes:whats-new:<userId>`, §7.1). Wie een release oversloeg krijgt dus alsnog de nieuwste regels, ook als de draaiende versie `Geen` heeft. Is er niets onthouden, dan beslist de cache: wel lijstjes op het toestel → tonen (de update die dit bracht); geen cache (nieuwe installatie, nieuw toestel, na uitloggen) → de versie onthouden, geen popup. `App.vue` roept `prepareWhatsNew` daarom aan **vóór** `hydrate`, want de eerste pull vult de cache.
+- **Waar:** op de pagina waarmee de app opent (overzicht, lijst of takenlijst), meteen na het laadscherm. Nooit over het laadscherm, inloggen, e-mailbevestiging of herstel (hij hangt in de tak van een ingelogde gebruiker, buiten de `v-show`-views) en nooit bovenop een andere dialoog. Pas als hij echt opent, telt de versie als gezien.
+- **Vanuit het menu** (§8.8): altijd, met dezelfde inhoud. Het menu sluit eerst; na het sluiten staat de focus weer op de accountknop.
+- Versies worden als getallen vergeleken (1.10.0 is nieuwer dan 1.9.0); een lagere versie dan de geziene opent niets. Volle of geblokkeerde opslag en een onleesbare waarde houden de start nooit tegen; hooguit komt de popup nog eens.
 
 ## 9. Stijl, conventies & kwaliteit
 
@@ -655,6 +669,7 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
 6. **Versienummer**
    - `versionName` en `versionCode` staan in `android/app/build.gradle`; **houd `package.json`'s `version` gelijk** aan de Android-versie (bv. `versionName "1.3.0"` + `versionCode 3` ↔ `package.json` `1.3.0` ↔ tag `v1.3.0`; de release-workflow vergelijkt de drie als exact dezelfde `X.Y.Z`-string, stap 8).
    - Verhoog het versienummer vlak vóór het bouwen, niet eerder.
+   - **Schrijf bij elke release het blok `### In het kort`**, bovenaan de release in `CHANGELOG.md` (`## [X.Y.Z] — datum`). Dat is de tekst van de popup "Wat is er nieuw" (§8.21): **drie tot vijf korte regels** in gewoon Nederlands, elk in de vorm `- **Eerste woorden.** Eén zin.`, over wat de gebruiker merkt en zonder technische termen. Heeft de release alleen kleine fixes, schrijf dan als enige regel `Geen`; dan opent er geen popup. Een spec (`whatsNew.spec.ts`, dus `npm run test` en de release-workflow) faalt als het blok van de versie in `package.json` ontbreekt of niet klopt. De regel geldt na 1.6.0; oudere releases krijgen geen blok.
 
 7. **Verifieren & artefact**
    - Verifieer met `apksigner verify --print-certs <apk>` (optioneel).
@@ -671,7 +686,7 @@ De Android `.apk` export gebeurt **alleen nadat de gebruiker expliciet zegt dat 
      - Wachtwoorden en alias: alleen printbaar ASCII, zonder voorloopspatie (Gradle leest `keystore.properties` als ISO-8859-1); de workflow weigert andere waarden.
    - **Akkoord eerst:** een tag start een Android-build en een publieke release. Tag en push dus pas nadat de gebruiker expliciet akkoord heeft gegeven (zie de intro van §10.2 en §13); een agent tagt nooit uit zichzelf. De environment-goedkeuring (_Review deployments_) is een tweede, technisch afgedwongen akkoord.
    - **Tagflow:**
-     1. Verhoog `versionName`/`versionCode` (de workflow eist een hogere `versionCode` dan die van de vorige `v*`-tag) in `android/app/build.gradle` en `package.json` (zelfde versie, stap 6) op `development` en merge dat via een PR.
+     1. Verhoog `versionName`/`versionCode` (de workflow eist een hogere `versionCode` dan die van de vorige `v*`-tag) in `android/app/build.gradle` en `package.json` (zelfde versie, met het blok `### In het kort` in `CHANGELOG.md`, stap 6) op `development` en merge dat via een PR.
      2. Is een script in `supabase/` nieuw of gewijzigd sinds de vorige release (bv. `tasks.sql` in 1.6.0), voer het dan **vóór** de merge naar `main` in zijn geheel uit in de SQL Editor van het live project (de gebruiker; een agent raakt het live project nooit). De scripts zijn idempotent en aanvullend, dus de vorige versie blijft gewoon synchroniseren; de nieuwe versie zou zonder het script een deploy-gat hebben (§7.3).
      3. Merge `development` naar `main`.
      4. Tag de merge-commit op `main` als `vX.Y.Z` (gelijk aan `package.json`) en push alleen die tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.

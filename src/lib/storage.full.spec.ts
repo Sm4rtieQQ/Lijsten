@@ -4,6 +4,7 @@ import {
   saveFlushLease,
   saveLists,
   saveQueue,
+  saveSeenVersion,
   saveSyncMeta,
   saveTaskQueue,
   saveTaskSyncMeta,
@@ -53,6 +54,7 @@ describe("volle opslag wordt één fout (LST-0071)", () => {
     ["saveSyncMeta", (b) => saveSyncMeta(USER, meta, b)],
     ["saveTaskSyncMeta", (b) => saveTaskSyncMeta(USER, meta, b)],
     ["saveTodoTab", (b) => saveTodoTab(USER, "overview", b)],
+    ["saveSeenVersion", (b) => saveSeenVersion(USER, "1.6.0", b)],
     ["saveFlushLease", (b) => saveFlushLease(USER, lease, b)],
     [
       "saveView (lijst)",
