@@ -143,33 +143,55 @@ async function isRefusal(answer: Response): Promise<boolean> {
   }
 }
 
-/** Is dit een lijst in JSON, ook een lege? */
-function isRows(body: string): boolean {
+/** De waarde in deze JSON; `undefined` als het geen JSON is. */
+function parsed(body: string): unknown {
   try {
-    return Array.isArray(JSON.parse(body));
+    return JSON.parse(body);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
 /**
- * Komt dit antwoord van de database (LST-0135)? supabase-js meldt een 404 zonder
- * inhoud of met een lijst, en elk ander succes zonder inhoud, als gelukt. De
- * database geeft bij een 404 altijd een object, en op een pull altijd een lijst.
- * Een geslaagde wijziging is een lege 201 of 204; bij een andere lege 2xx is het
- * niet zeker, en dan beslist `ask`. Leest een kopie, net als `isRefusal`.
+ * Antwoordt de database op de vraag om één rij als object? Dan geeft ze die rij,
+ * of een 406 met een foutcode als er geen is. Iets dat op
+ * alles `[]` of `{"ok":true}` antwoordt, valt zo door de mand.
+ */
+async function isOneRow(answer: Response): Promise<boolean> {
+  if (!answer.ok && answer.status !== 406) return false;
+  const row = parsed(await answer.text()) as Record<string, unknown> | null;
+  return typeof row?.[answer.ok ? "id" : "code"] === "string";
+}
+
+/**
+ * Komt dit antwoord van de database (LST-0135, LST-0136)? supabase-js meldt als
+ * gelukt: een 404 zonder inhoud of met een lijst, een fout met alleen `null`,
+ * `0`, `false` of `""`, en elk succes, wat er ook in staat. De database geeft bij
+ * een fout altijd een object en op een pull altijd een lijst. Een geslaagde
+ * wijziging is een lege 201 of 204. Bij elk ander succes op een wijziging, en
+ * bij een lege lijst zonder leesbaar totaal, is het niet zeker: dan beslist
+ * `ask`. Leest een kopie, net als `isRefusal`.
  */
 async function isFromDatabase(
   answer: Response,
-  ask: (() => Promise<Response>) | null,
+  pull: boolean,
+  ask: () => Promise<Response>,
 ): Promise<boolean> {
   const { ok, status } = answer;
-  if (ok ? status === 201 || status === 204 : status !== 404) return true;
+  if (status === 204) return true;
   const body = await answer.clone().text();
-  if (!ok) return body !== "" && !isRows(body);
-  if (body !== "") return true;
-  const check = await ask?.();
-  return check?.ok === true && isRows(await check.text());
+  const value = parsed(body);
+  if (!ok) {
+    if (status === 404 && (body === "" || Array.isArray(value))) return false;
+    return value === undefined || Boolean(value);
+  }
+  if (pull) {
+    if (body === "") return false;
+    const empty = Array.isArray(value) && value.length === 0;
+    const total = /\/\d+$/.test(answer.headers.get("content-range") ?? "");
+    if (!empty || total) return true;
+  } else if (status === 201 && body === "") return true;
+  return isOneRow(await ask());
 }
 
 /**
@@ -181,7 +203,7 @@ async function isFromDatabase(
  * verbinding: tijdelijk, dus de wijziging blijft staan en gaat later alsnog.
  * Alleen de inlogserver werkt zonder sessie. Lukt lezen van de URL of de headers
  * niet, dan gooit dat ook en vertrekt er niets. Een antwoord dat niet van de
- * database komt, geeft dezelfde fout (LST-0135).
+ * database komt, geeft dezelfde fout (LST-0135, LST-0136).
  */
 export const fetchWithSession: typeof fetch = async (input, init) => {
   const request = input instanceof Request ? input : null;
@@ -201,12 +223,16 @@ export const fetchWithSession: typeof fetch = async (input, init) => {
     // Rechtstreeks met `fetch`: één keer vragen, nooit in een kring.
     const ask = () =>
       fetch(new URL("rest/v1/lists?select=id&limit=1", project), {
-        headers: { apikey: supabaseAnonKey ?? "", Authorization: own },
+        headers: {
+          apikey: supabaseAnonKey ?? "",
+          Authorization: own,
+          Accept: "application/vnd.pgrst.object+json",
+        },
         signal: init?.signal ?? request?.signal ?? null,
         cache: "no-store",
       });
     const pull = (init?.method ?? request?.method ?? "GET") === "GET";
-    if (await isFromDatabase(answer, pull ? null : ask)) return answer;
+    if (await isFromDatabase(answer, pull, ask)) return answer;
     throw new TypeError("Failed to fetch: not from the database");
   }
   if (url.pathname === `${loginServer.pathname}logout`) {
