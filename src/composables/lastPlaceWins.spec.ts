@@ -13,8 +13,10 @@ vi.mock("../lib/flushLock", () => ({
   withFlushLock: (_userId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
+import { SENT_PLACE } from "../lib/outbox";
 import { loadTaskQueue } from "../lib/storage";
 import { fakeSupabase } from "../lib/testing/fakeSupabase";
+import { isParked } from "../types/sync";
 import { useLists } from "./useLists";
 import { bindSyncUser, flushNow, syncWithServer } from "./useSync";
 import { useTasks } from "./useTasks";
@@ -33,7 +35,7 @@ const TASKS = useTasks();
 const TODO = useTodoLists();
 
 let server: ReturnType<typeof fakeSupabase>;
-/** De server weigert nieuwe taken. */
+/** De server weigert de nieuwe taak `a`. */
 let refused = false;
 let listId = "";
 
@@ -75,8 +77,8 @@ beforeEach(async () => {
   refused = false;
   localStorage.clear();
   server = fakeSupabase({
-    errorFor: ({ table, op }) =>
-      refused && table === "tasks" && op === "upsert"
+    errorFor: ({ table, op, rows }) =>
+      refused && table === "tasks" && op === "upsert" && rows[0]?.name === "a"
         ? { code: "42501", message: "geweigerd" }
         : null,
   });
@@ -111,5 +113,108 @@ describe("offline gemaakt, herschikt en daarna verplaatst (LST-0099)", () => {
     const chosen = onDevice();
     await syncWithServer();
     await expectPlaces(chosen);
+  });
+});
+
+describe("een volgorde die moest wachten (LST-0131)", () => {
+  let a = "";
+  let b = "";
+  let c = "";
+
+  /** `a` is geweigerd en geparkeerd; `b` en `c` staan op de server. */
+  beforeEach(async () => {
+    b = add("b");
+    c = add("c");
+    await syncWithServer();
+    refused = true;
+    a = add("a");
+    for (let i = 0; i < 3; i += 1) await syncWithServer();
+    expect(loadTaskQueue(USER).map(isParked)).toEqual([true]);
+  });
+
+  /** De taken die elke wachtende volgorde noemt. */
+  const waitingOrders = (): string[][] =>
+    loadTaskQueue(USER).flatMap((entry) =>
+      entry.type === "task.reorder" ? [entry.taskIds] : [],
+    );
+
+  it.each(["geaccepteerd", "verwijderd"])(
+    "de geweigerde taak wordt alsnog %s, na een herstart",
+    async (end) => {
+      TASKS.reorderTasks([a, b, c]);
+      TASKS.moveTaskToDate(b, OTHER_DAY);
+      await flushNow();
+      expect(onServer()).toContainEqual(["b", OTHER_DAY, 3]);
+      const waiting = onDevice();
+      await restart();
+      expect(onDevice()).toEqual(waiting);
+      await syncWithServer(); // haalt op rond wat nog wacht
+      expect(onDevice()).toEqual(waiting);
+
+      if (end === "geaccepteerd") refused = false;
+      else TASKS.deleteTask(a);
+      const chosen = onDevice();
+      await syncWithServer();
+      await expectPlaces(chosen);
+    },
+  );
+
+  it("alleen een oudere volgorde laat de plek los, een nieuwere niet", async () => {
+    const x = add("x", OTHER_DAY);
+    TASKS.reorderTasks([a, b, c]);
+    TASKS.moveTask(b, OTHER_DAY, [b, x]);
+    await flushNow();
+    expect(waitingOrders()).toEqual([
+      [a, SENT_PLACE, c],
+      [b, x],
+    ]);
+    refused = false;
+    const chosen = onDevice();
+    await syncWithServer();
+    await expectPlaces(chosen);
+  });
+
+  it("ook een nieuwe taak haalt de wachtende volgorde in", async () => {
+    const d = add("d");
+    TASKS.reorderTasks([d, a, b, c]);
+    TASKS.moveTaskToDate(d, OTHER_DAY);
+    await flushNow();
+    expect(waitingOrders()).toEqual([[SENT_PLACE, a, b, c]]);
+    refused = false;
+    const chosen = onDevice();
+    await syncWithServer();
+    await expectPlaces(chosen);
+  });
+
+  it("een volle opslag: de plek gaat weg in dezelfde schrijfactie", async () => {
+    TASKS.reorderTasks([a, b, c]);
+    TASKS.moveTaskToDate(b, OTHER_DAY);
+    const real = Storage.prototype.setItem;
+    /** Per opgeslagen wachtrij: wacht `b` nog, en noemt de volgorde `b` nog? */
+    const writes: [waits: boolean, named: boolean][] = [];
+    const spy = vi.spyOn(Storage.prototype, "setItem");
+    spy.mockImplementation(function (this: Storage, key, value) {
+      if (/:(data|tasks|todo-lists):/.test(key))
+        throw new DOMException("vol", "QuotaExceededError");
+      real.call(this, key, value);
+      if (key.includes(":task-queue:"))
+        writes.push([
+          loadTaskQueue(USER).some((e) => e.type === "task.update"),
+          waitingOrders().flat().includes(b),
+        ]);
+    });
+    // Zo staat de verplaatsing alleen in de wachtrij, niet in de kopie.
+    TASKS.updateTask(b, { name: "b2" });
+    await flushNow();
+    spy.mockRestore();
+    expect(writes.at(-1)).toEqual([false, false]);
+    expect(writes.every(([waits, named]) => waits === named)).toBe(true);
+
+    await restart();
+    refused = false;
+    await syncWithServer();
+    expect(loadTaskQueue(USER)).toEqual([]);
+    expect(onServer()).toContainEqual(["b2", OTHER_DAY, 3]);
+    expect(onDevice()).toEqual(onServer());
   });
 });

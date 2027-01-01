@@ -45,6 +45,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Maak je zonder internet een taak, zet je de taken in een andere volgorde en verplaats je de nieuwe
   taak daarna, dan blijft hij op de laatst gekozen plek staan. Eerder sprong hij na het synchroniseren
   terug naar de plek van daarvoor (LST-0099).
+- Wacht een nieuwe volgorde van je taken op een taak die de server weigert, en verplaats je intussen een
+  andere taak, dan blijft die op de nieuwe plek staan. Eerder sprong hij terug zodra de geweigerde taak
+  alsnog lukte of je hem verwijderde (LST-0131).
 
 ## [1.6.0] — 2026-12-08
 
