@@ -101,6 +101,79 @@ describe("fetchWithSession", () => {
   });
 });
 
+describe("komt het antwoord van de database? (LST-0135)", () => {
+  const own = { Authorization: "Bearer eigen" };
+  const ROWS = `${URL_BASE}/rest/v1/lists?select=id&limit=1`;
+  const text = (status: number, body: string | null) => () =>
+    new Response(body, { status });
+  const send = (method: string, init: RequestInit = {}) =>
+    fetchWithSession(REST, { method, headers: own, ...init });
+  /** Eerst dit antwoord, daarna dat op de vraag of de database er is. */
+  const first = (answer: () => Response, then: () => Response) => {
+    server.answer = () => (sent.length === 1 ? answer() : then());
+  };
+
+  it.each<[string, string, () => Response]>([
+    ["een nieuwe rij", "POST", text(201, null)],
+    ["een update", "PATCH", text(204, null)],
+    ["een functie van vóór PostgREST 10", "POST", text(200, "null")],
+    ["een lege lijst", "GET", text(200, "[]")],
+    ["een deel van de rijen", "GET", text(206, "[{}]")],
+    ["een ontbrekende tabel", "GET", text(404, '{"code":"PGRST205"}')],
+    ["een ontbrekende functie", "POST", text(404, '{"code":"PGRST202"}')],
+    ["een webpagina", "GET", text(404, "<html></html>")],
+    ["een storing", "PATCH", text(503, null)],
+  ])("%s: ongewijzigd, zonder vraag", async (_name, method, answer) => {
+    server.answer = answer;
+    const expected = answer();
+    const received = await send(method);
+    expect(received.status).toBe(expected.status);
+    expect(await received.text()).toBe(await expected.text());
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each<[string, string, () => Response]>([
+    ["een lege 404", "PATCH", text(404, "")],
+    ["een lege 404", "GET", text(404, "")],
+    ["een 404 met een lijst", "POST", text(404, "[]")],
+    ["een lege 200", "GET", text(200, "")],
+  ])("%s op %s: een fout, zonder vraag", async (_name, method, answer) => {
+    server.answer = answer;
+    await expect(send(method)).rejects.toThrow(TypeError);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("een lege 200 op een wijziging: vraagt het één keer, met dezelfde sessie", async () => {
+    first(text(200, ""), text(200, "[]"));
+    const { signal } = new AbortController();
+    expect((await send("POST", { signal })).status).toBe(200);
+    expect(sent).toHaveLength(2);
+    expect(String(sent[1]!.url)).toBe(ROWS);
+    expect(sent[1]!.init).toMatchObject({
+      headers: { ...own, apikey: KEY },
+      signal,
+    });
+  });
+
+  it.each<[string, () => Response]>([
+    ["ook leeg", text(200, "")],
+    ["een webpagina", text(200, "<html></html>")],
+    ["een object", text(200, "{}")],
+    ["een storing met een lijst", text(503, "[]")],
+  ])("het antwoord op de vraag is %s: een fout", async (_name, then) => {
+    first(text(200, ""), then);
+    await expect(send("POST")).rejects.toThrow(TypeError);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("afgebroken tijdens de vraag blijft afgebroken", async () => {
+    first(text(200, ""), () => {
+      throw new DOMException("weg", "AbortError");
+    });
+    await expect(send("POST")).rejects.toThrow(DOMException);
+  });
+});
+
 describe("de inlogserver zonder sessie", () => {
   const email = "nep@example.test";
 

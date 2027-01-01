@@ -107,6 +107,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Kreeg de app bij het verlengen van je sessie te horen dat het te druk was, of een webpagina van
   een wifi-netwerk als antwoord, dan werd je uitgelogd. Nu probeert ze het later opnieuw
   (LST-0134).
+- Kwam er een leeg antwoord van een wifi-netwerk in plaats van de server, dan telde een wijziging
+  als verstuurd en konden je lijstjes en taken van het apparaat verdwijnen. Herkent de app zo'n
+  antwoord, dan blijft nu alles staan en probeert ze het later opnieuw (LST-0135).
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.

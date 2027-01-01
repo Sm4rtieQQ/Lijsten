@@ -1231,7 +1231,10 @@ async function selectAll<Row extends { id: string }>(
     if (error && first) return { rows: [], error };
     if (error) throw new Error(`${error.message} ${error.code ?? ""}`);
 
-    const received = (data ?? []) as Row[];
+    // Geen fout maar ook geen lijst (LST-0135): niet van de database. Als lege
+    // lijst zou dit alles op het apparaat wissen.
+    if (!Array.isArray(data)) throw new Error("no rows");
+    const received = data as Row[];
     rows.push(...received);
     const complete = Number.isInteger(count)
       ? received.length >= count!
