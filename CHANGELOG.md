@@ -118,6 +118,11 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   gooi je een wijziging weg. Na `Weggooien` staat de versie van de server er weer.
 - De tooltip van de sync-pill bestaat uit zinnen in plaats van stukken met een teken ertussen:
   `In wachtrij. Laatste sync: 08/12/2026, 14:05. 2 in de wachtrij.`
+- Heb je een grote letter ingesteld, op je telefoon of in je browser, dan knipt de sync-pill de
+  datum niet meer af en valt hij niet meer over de knop ernaast. Is er te weinig ruimte, dan toont
+  hij minder: alleen de tijd, alleen de datum of alleen de stip. Dat geldt ook met een gewone letter
+  op een heel smal scherm; op andere schermen blijft de pill met een gewone letter zoals hij was.
+- Met een kleine letter in de browser blijft de sync-pill goed te raken met je vinger.
 
 ### Inloggen
 

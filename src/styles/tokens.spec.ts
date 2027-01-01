@@ -96,6 +96,129 @@ describe("tokens.css", () => {
   });
 });
 
+/*
+ * De sync-pill toont minder als zijn ruimte te klein is (§7.4). Hoe breed een
+ * tekst is, staat hier in `ch` (de breedte van de `0`), gemeten in Chromium met
+ * DM Sans 600 en de breedste cijfers. Die verhouding is bij elke lettergrootte
+ * gelijk. Verandert een tekst in de pill, meet dan opnieuw.
+ */
+describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
+  const pill = sources["components/SyncIndicator.vue"] ?? "";
+  const TIME = 4.343; // 00:00
+  const DATE = 8.673; // 04/04/2030
+  const DATE_TIME = 13.648; // 04/04/2030, 00:00
+  const SYNCED = 12.696; // Gesynchroniseerd
+  const NEVER = 1.298; // —
+  const PENDING = 7.186; // In wachtrij
+  const ERROR = 16.153; // Fout bij synchroniseren
+  /** 2 × 7px rand en 5px voor elke tekst; de dot is 0.25rem. */
+  const one = 19;
+  const two = 24;
+
+  it.each([
+    ["--container-pill-synced-time", two, SYNCED + TIME],
+    ["--container-pill-time", one, TIME],
+    ["--container-pill-date-time", one, DATE_TIME],
+    ["--container-pill-date", one, DATE],
+    ["--container-pill-synced-never", two, SYNCED + NEVER],
+    ["--container-pill-synced", one, SYNCED],
+    ["--container-pill-pending-time", two, PENDING + TIME],
+    ["--container-pill-pending", one, PENDING],
+    ["--container-pill-error", one, ERROR],
+  ])("%s is net genoeg voor zijn tekst", (name, px, ch) => {
+    const value = /^calc\((\d+)px \+ 0\.25rem \+ ([\d.]+)ch\)$/.exec(
+      token(tokensCss, name) ?? "",
+    );
+    expect(Number(value?.[1])).toBe(px);
+    expect(Number(value?.[2])).toBeGreaterThanOrEqual(ch);
+    expect(Number(value?.[2])).toBeLessThan(ch + 0.05);
+    expect(pill).toContain(`@max-${name.replace("--container-", "")}:`);
+  });
+
+  it.each([
+    ["--spacing-sync-time", DATE_TIME],
+    ["--spacing-sync-label", ERROR],
+    ["--spacing-sync-pill", ERROR],
+  ])("%s groeit mee met de letter", (name, ch) => {
+    const value = /^([\d.]+)ch$/.exec(token(tokensCss, name) ?? "");
+    expect(Number(value?.[1])).toBeGreaterThan(ch);
+    expect(pill).toContain(`max-w-${name.replace("--spacing-", "")}`);
+  });
+
+  // De breedtes hierboven horen bij precies deze teksten.
+  it.each([
+    ["synced", "Gesynchroniseerd"],
+    ["pending", "In wachtrij"],
+    ["error", "Fout bij synchroniseren"],
+  ])("de tekst van %s is nog de gemeten tekst", (status, text) => {
+    expect(pill).toContain(`  ${status}: "${text}",`);
+  });
+
+  /** De stijl van een deel (`pill`, `label`, `time`) per vorm, zonder prefix. */
+  function hides(form: string, part: string): string {
+    const from = pill.indexOf(`const ${part} = [`);
+    const list = pill.slice(from, pill.indexOf("\n];", from));
+    return [...list.matchAll(/group-data-\[form=([a-z-]+)\]:(\S+?)(?=[\s"])/g)]
+      .filter((match) => match[1] === form)
+      .map((match) => match[2])
+      .join(" ");
+  }
+
+  // Eerst verdwijnt het minst belangrijke deel; het laatste deel laat zijn
+  // regelhoogte staan, zodat de pill met alleen de dot even hoog blijft.
+  it.each([
+    ["synced-time", "label", "synced-time", "time", "time"],
+    ["synced-date", null, null, "time", "date"],
+    ["synced-never", "time", "synced-never", "label", "synced"],
+    ["pending-time", "time", "pending-time", "label", "pending"],
+    ["pending", null, null, "label", "pending"],
+  ])(
+    "%s: eerst weg is %s onder %s, dan %s onder %s",
+    (form, first, firstLimit, last, lastLimit) => {
+      if (first)
+        expect(hides(form, first)).toBe(`@max-pill-${firstLimit}:sr-only`);
+      const at = `@max-pill-${lastLimit}:`;
+      expect(hides(form, last)).toContain(`${at}ml-0 ${at}w-0`);
+      expect(hides(form, "pill")).toBe(
+        `${at}min-w-touch-grow ${at}justify-center ${at}p-0`,
+      );
+    },
+  );
+
+  it("een fout houdt zijn woorden en eindigt op …", () => {
+    expect(hides("error", "label")).toContain("@max-pill-error:text-ellipsis");
+    expect(hides("error", "label")).not.toMatch(/:sr-only|:w-0/);
+    expect(hides("error", "pill")).toBe("");
+  });
+
+  // `hidden` en `invisible` halen de tekst ook weg bij de schermlezer: die leest
+  // een nieuwe stand dan niet meer voor (`aria-live`).
+  it("wat niet past blijft leesbaar voor de schermlezer", () => {
+    expect(pill).not.toMatch(/:(?:hidden|invisible)\b/);
+  });
+
+  // `sr-only` is `absolute`: zonder `relative` op het tijdstip knipt zijn
+  // `overflow-hidden` het deel `, 14:05` niet af. Dat staat dan naast het scherm
+  // en maakt de pagina breder dan de telefoon.
+  it("de verborgen klok blijft binnen het tijdstip", () => {
+    const time = pill.slice(pill.indexOf("const time = ["));
+    expect(time.split("\n")[1]).toMatch(/ relative .*overflow-hidden /);
+  });
+
+  it("de wortel is de container waar de grenzen naar kijken", () => {
+    expect(pill).toMatch(/class="group @container flex min-w-0 flex-1 /);
+  });
+
+  it("de klikzone krimpt niet mee met een kleine tekstgrootte van de browser (LST-0125)", () => {
+    expect(token(tokensCss, "--spacing-touch-grow")).toBe(
+      "max(var(--spacing-touch), 2.75rem)",
+    );
+    expect(pill).toContain(" min-h-touch-grow ");
+    expect(pill).toContain("group-data-[collapsed=true]:min-w-touch-grow");
+    expect(pill).not.toMatch(/min-[hw]-[1-9]/);
+  });
+});
+
 /** De inhoud van het eerste blok `<selector> {` … `}` (zonder geneste blokken). */
 function block(css: string, selector: string): string {
   const start = css.indexOf(`${selector} {`);

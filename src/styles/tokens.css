@@ -128,10 +128,35 @@
 
   --spacing-touch: 44px;
 
-  /* Ruimte voor het tijdstip in de sync-pill. In px, net als
-     de tekst (12px): de ruimte mag niet krimpen als iemand in de browser een
-     kleinere lettergrootte kiest. */
-  --spacing-sync-time: 120px;
+  /* Alleen voor de sync-pill (LST-0125): nooit kleiner dan 44px, en groter als
+     iemand in de browser een grotere lettergrootte kiest. Gewone knoppen
+     gebruiken `touch`. */
+  --spacing-touch-grow: max(var(--spacing-touch), 2.75rem);
+
+  /* Grootste breedte van het tijdstip, van de woorden en van de hele
+     sync-pill. In `ch` (de `0` van de letter die er echt staat): zo groeit de
+     ruimte mee met een minimale lettergrootte in de browser en met de
+     lettergrootte van Android, en wordt er niets afgeknipt (LST-0115). Bij 12px
+     is dat 120, 260 en 328px. */
+  --spacing-sync-time: 14.327ch;
+  --spacing-sync-label: 31.04ch;
+  --spacing-sync-pill: 39.16ch;
+
+  /* Ruimte die elke vorm van de sync-pill nodig heeft (`@max-pill-*:` in
+     SyncIndicator): de rand en de afstanden in px, de dot in `rem`, de breedste
+     tekst in `ch`. Achter elke naam hoort zijn tekst: `synced` is
+     `Gesynchroniseerd`, `pending` is `In wachtrij`. Is er minder, dan toont de pill
+     minder (§7.4, LST-0115, LST-0124). `tokens.spec.ts` bewaakt de getallen:
+     meet opnieuw als een tekst wijzigt. */
+  --container-pill-synced-time: calc(24px + 0.25rem + 17.05ch);
+  --container-pill-synced-never: calc(24px + 0.25rem + 14.01ch);
+  --container-pill-synced: calc(19px + 0.25rem + 12.72ch);
+  --container-pill-time: calc(19px + 0.25rem + 4.36ch);
+  --container-pill-date-time: calc(19px + 0.25rem + 13.68ch);
+  --container-pill-date: calc(19px + 0.25rem + 8.7ch);
+  --container-pill-pending-time: calc(24px + 0.25rem + 11.54ch);
+  --container-pill-pending: calc(19px + 0.25rem + 7.2ch);
+  --container-pill-error: calc(19px + 0.25rem + 16.18ch);
 
   /* Waar de tekst van een itemrij begint (LST-0071), voor de rode regel
      eronder: handvat 22px, twee tussenruimtes van 11px en 2px marge van de

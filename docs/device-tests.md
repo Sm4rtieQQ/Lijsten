@@ -205,6 +205,11 @@ Gebruik de Android-terugknop of het terug-gebaar.
       wijzig iets → `Fout bij synchroniseren` of `In wachtrij` blijft binnen de rij op het
       beginscherm, in een lijst en in een takenlijst; de knop ernaast blijft op één regel en het
       aantal open taken is heel — _LST-0076_
+- [ ] **Pill met grote tekst**: zet de lettergrootte van Android op de grootste stand en open de app
+      → op het beginscherm, in een lijst en in een takenlijst valt de pill nooit over de knop
+      ernaast en is geen datum of tijd half te zien; bij te weinig ruimte staat er minder of alleen
+      de stip, en `Fout bij synchroniseren` eindigt op `…`. Draai de telefoon: er staat meteen weer
+      meer — _LST-0115, LST-0124_
 - [ ] **Slepen met de vinger** aan het handvat: een lijst in het overzicht en een item in het
       detail → zwevende kopie volgt de vinger, oranje lijn toont de plek, na loslaten klopt de
       volgorde en de lijst opent niet per ongeluk — _tasks_05 "Op het toestel"_
