@@ -4,7 +4,6 @@ import { nextTick, onMounted, reactive, ref } from "vue";
 import AuthCard from "./AuthCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiField from "./ui/UiField.vue";
-import UiInput from "./ui/UiInput.vue";
 import PasswordInput from "./PasswordInput.vue";
 import { useAuth } from "../composables/useAuth";
 import { validateNewPassword } from "../lib/validation";
@@ -67,11 +66,10 @@ onMounted(async () => {
         />
       </UiField>
       <UiField label="Wachtwoord herhalen">
-        <UiInput
+        <PasswordInput
           v-model="form.repeat"
-          type="password"
+          toggle-name="wachtwoord herhalen"
           autocomplete="new-password"
-          minlength="6"
           aria-label="Wachtwoord herhalen"
         />
       </UiField>

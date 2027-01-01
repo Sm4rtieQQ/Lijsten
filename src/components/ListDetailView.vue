@@ -5,10 +5,14 @@ import { useArmedConfirm } from "../composables/useArmedConfirm";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import { showStorageFull } from "../composables/useStorageNotice";
+import { STORAGE_FULL } from "../lib/errorMessages";
+import { storageWasFull } from "../lib/storage";
 import EditableTitle from "./EditableTitle.vue";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiButton from "./ui/UiButton.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiInput from "./ui/UiInput.vue";
 import type { ListItem } from "../types/app";
@@ -30,6 +34,16 @@ const list = computed(() => currentList());
 const newItemText = ref("");
 const editingItemId = ref<string | null>(null);
 const editingText = ref("");
+
+// Volle opslag (§7.5): de rode lijn onder het veld, tot er verder getypt wordt.
+const addError = ref<string | null>(null);
+const editError = ref<string | null>(null);
+watch(newItemText, () => {
+  addError.value = null;
+});
+watch(editingText, () => {
+  editError.value = null;
+});
 
 // --- Slepen (items herschikken, §8.15): pointer-events + zwevende kopie ---
 const {
@@ -77,7 +91,7 @@ function onConfirmed(key: string): void {
 }
 
 function removeItem(itemId: string): void {
-  if (editingItemId.value === itemId) editingItemId.value = null;
+  if (editingItemId.value === itemId) cancelEdit();
   deleteItem(itemId);
 }
 
@@ -100,6 +114,7 @@ onMounted(() => {
   offBack = registerBackHandler(onBack);
 });
 onBeforeUnmount(() => {
+  leaveEdit();
   dispose();
   disposeDrag();
   offBack?.();
@@ -108,7 +123,7 @@ onBeforeUnmount(() => {
 // Bij schakelen naar een andere lijst alle lokale edit/drag-state resetten.
 watch(activeListId, () => {
   newItemText.value = "";
-  editingItemId.value = null;
+  leaveEdit();
   cancelDrag();
   disarm();
 });
@@ -142,7 +157,10 @@ function saveTitle(title: string): boolean {
 function onAddItem(): void {
   const id = activeListId.value;
   if (!id || !newItemText.value.trim()) return;
-  addItem(id, newItemText.value);
+  if (storageWasFull(() => addItem(id, newItemText.value))) {
+    addError.value = STORAGE_FULL;
+    return;
+  }
   newItemText.value = "";
 }
 
@@ -156,21 +174,37 @@ function onDeleteItem(item: ListItem): void {
 }
 
 function startEdit(item: ListItem): void {
+  // Hetzelfde item met de rode lijn: de getypte tekst blijft staan.
+  if (editError.value && editingItemId.value === item.id) return;
+  leaveEdit();
   editingItemId.value = item.id;
   editingText.value = item.text;
 }
 
 function commitEdit(itemId: string): void {
   if (editingItemId.value !== itemId) return;
-  editingItemId.value = null;
+  cancelEdit();
   // Leeg gemaakt: de oude tekst blijft staan. Verwijderen doet alleen de
   // prullenbak (twee-staps knop, §8.6).
   const text = editingText.value.trim();
-  if (text) renameItem(itemId, text);
+  if (text && storageWasFull(() => renameItem(itemId, text))) {
+    editingItemId.value = itemId;
+    editError.value = STORAGE_FULL;
+  }
 }
 
 function cancelEdit(): void {
   editingItemId.value = null;
+  editError.value = null;
+}
+
+/**
+ * Het bewerkveld gaat weg zonder dat de gebruiker annuleert (andere pagina,
+ * ander item). Stond de rode lijn er nog, dan neemt de rode balk het over.
+ */
+function leaveEdit(): void {
+  if (editError.value) showStorageFull();
+  cancelEdit();
 }
 
 function onClearCompleted(): void {
@@ -184,6 +218,7 @@ function onClearCompleted(): void {
   <section class="animate-fade">
     <template v-if="activeListId && list">
       <EditableTitle
+        :key="list.id"
         :title="list.title"
         label="Naam van het lijstje"
         :save="saveTitle"
@@ -193,7 +228,11 @@ function onClearCompleted(): void {
         class="mb-[25px] flex items-center justify-between gap-4"
         data-testid="back-row"
       >
-        <UiButton variant="text-muted" @click="goBack">
+        <UiButton
+          variant="text-muted"
+          class="whitespace-nowrap"
+          @click="goBack"
+        >
           <template #icon>
             <svg
               class="w-[21px] stroke-2"
@@ -222,6 +261,7 @@ function onClearCompleted(): void {
           placeholder="Wat wil je onthouden?"
           autocomplete="off"
           aria-label="Nieuw item toevoegen"
+          :aria-invalid="addError ? 'true' : undefined"
         />
         <UiIconButton variant="solid" type="submit" label="Toevoegen">
           <svg class="stroke-[2.3]" viewBox="0 0 24 24" aria-hidden="true">
@@ -229,6 +269,9 @@ function onClearCompleted(): void {
           </svg>
         </UiIconButton>
       </form>
+      <UiFieldError v-if="addError" class="mx-1 mt-2">
+        {{ addError }}
+      </UiFieldError>
 
       <div
         class="mx-[2px] mt-[18px] mb-[10px] flex justify-between text-sm text-muted"
@@ -274,6 +317,7 @@ function onClearCompleted(): void {
           :armed="isArmed(itemKey(item.id))"
           :dragging="item.id === draggingId"
           :drop-side="item.id === overId ? side : null"
+          :error="editingItemId === item.id ? editError : null"
           @toggle="onToggle(item)"
           @start-edit="startEdit(item)"
           @commit-edit="commitEdit(item.id)"
