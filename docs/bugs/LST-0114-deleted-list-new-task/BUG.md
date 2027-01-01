@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-01
 **Issue:** LST-0114 and LST-0146 (Kendo tinkerberg, Lijsten)
-**Status:** Fixed, not yet verified
+**Status:** Verified
 
 ## Problem
 
@@ -79,7 +79,37 @@ Older specs that expected the old behaviour and changed:
 
 ## Verification
 
-Pending: bug-fix-verifier.
+**Verified:** 2027-01-01 by bug-fix-verifier
+**Reviewed against commit:** a7bf38d
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/deletedListNewTask.spec.ts` → ran with
+`npx --no-install vitest run src/composables/deletedListNewTask.spec.ts --maxWorkers=1`.
+Result: **PASS**. On a `git archive` copy of the base `a4d8d61` 27 of the 33 tests fail.
+
+Other checks on HEAD:
+
+- The related specs: 30 files, 1132 tests passed. The full suite was not run locally.
+- Type check, and lint on `src/lib`, `src/composables` and `src/types`: clean.
+- Five deliberate breaks of the new code were each caught by at least one test.
+
+### Regression scan
+
+| File                                                             | Change | Note                                                                                       |
+| ---------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------ |
+| `src/lib/outbox.ts`                                              | OK     | Lists come back by where a refused task or item goes now; changes during the pull checked. |
+| `src/composables/useSync.ts`                                     | OK     | The pull after parking does not loop, keeps unsent changes and leaves the sync time alone. |
+| `src/lib/sync.ts`, `src/lib/idMigration.ts`, `src/types/sync.ts` | OK     | No unexplained change in behaviour.                                                        |
+| `src/composables/useLists.ts`, `src/composables/useTodoLists.ts` | OK     | No problem found.                                                                          |
+| `.github/workflows/supabase-sql.yml`                             | OK     | Read only, no Postgres here; the CI job has to confirm it.                                 |
+| Specs, `AGENTS.md`, `CHANGELOG.md`                               | OK     | No test weakened; the stated numbers are right.                                            |
+
+### Required fixes before PR
+
+None. Check that the `supabase-sql` CI job is green on the PR.
 
 ## Notes / Follow-ups
 
