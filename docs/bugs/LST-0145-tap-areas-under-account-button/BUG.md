@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-01
 **Issue:** LST-0145 and LST-0144 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -44,12 +44,46 @@ Measured on the built app, before and after the fix (the measurement reads up to
 | Account button                                            | 44.75 (same)   | 44.75 (same)  | 44.75 (same)  |
 | Menu after a tap 1 px above the bottom edge of its button | open -> closed | closed (same) | closed (same) |
 
-At 900 px wide and font size 16 the right end goes from 41.75 to 49.5. Screenshots before and after are identical in all cases, folded, unfolded, red and with the menu open, on both overviews. The page does not get wider or higher. At 360 px wide the pill takes only empty header space, and the lifted area takes only the edge of the menu, no menu item. At font size 9, 24 and 32 the page also stays 360 px wide on the overviews and the detail pages, and the pill takes no tap from another button. At 32 the unfolded pill used to make the overviews 379 px wide; that is gone too. An open dialog still lies above both areas.
+At 900 px wide and font size 16 the right end goes from about 42 to 49.75. Screenshots before and after are identical in all cases, folded, unfolded, red and with the menu open, on both overviews. The page does not get wider or higher. At 360 px wide the pill takes only empty header space, and the lifted area takes only the edge of the menu, no menu item. At font size 9, 24 and 32 the page also stays 360 px wide on the overviews and the detail pages, and the pill takes no tap from another button. At 32 the unfolded pill used to make the overviews about 380 px wide; that is gone too. An open dialog still lies above both areas.
 
 ## Verification
+
+**Verified:** 2027-01-01 by bug-fix-verifier
+**Reviewed against commit:** b045447
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Diagnosis evidence (3b):** the fix sits where the root cause points (`SyncIndicator.vue`, the second tap area, and the `outline` variant in `UiIconButton.vue`). Ran the two named specs with `--maxWorkers=1`: **PASS**, 2 files and 86 tests.
+
+A headless browser measurement on the built app at 360 px wide, strictly inside the visible pill, compared this commit with the base placement of the second area (emulated with CSS on the same build):
+
+- Right end of the unfolded pill (error state) at font size 12, 16 and 20: 38.5 -> 44.25, 45.75 and 47.25 px.
+- A tap 1 px above the bottom edge of the account button at font size 12, with the menu open: stays open on the base placement, closes now.
+- The 38.5 px that a sample just outside the visible right edge still reads is not part of the visible pill; it reads the same on the base placement.
+- At font size 32 the page is 360 px wide with the pill unfolded; the base placement made it wider.
+- Folded screenshots and tap maps, and all screenshots at 12, 16 and 20, are identical to those from before the fix.
+
+### Regression scan
+
+| File                                     | Change | Note                                                                        |
+| ---------------------------------------- | ------ | --------------------------------------------------------------------------- |
+| `src/components/SyncIndicator.vue`       | OK     | Only the unfolded second area moves; folded classes are those of the base.  |
+| `src/components/ui/UiIconButton.vue`     | OK     | Applies to `aria-expanded="true"` only; the lifted area takes no menu item. |
+| `src/styles/tokens.spec.ts`              | OK     | Test added, none removed. It guards the classes, not the sizes.             |
+| `src/components/ui/UiIconButton.spec.ts` | OK     | Test added, none removed.                                                   |
+| `AGENTS.md`, `CHANGELOG.md`              | OK     | Match the change.                                                           |
+
+### Required fixes before PR
+
+None. Two optional wording notes on the text above:
+
+- Known limit at font size 9: "41 px at most" is the upper value; columns of the pill go down to 33.5 px, the same as before.
+- The old overview width at font size 32 read 380 px in this check, against 379 px under Fix.
 
 ## Notes / Follow-ups
 
 - The first version used steps in rem (`-right-3.5` and `w-20`). The branch review found that the area then sticks out of the screen with a large font: the page became 3 px wider at 24 and 10 px at 32. `right-0` and `touch` do not depend on the font size.
 - Known limit: the outermost 2 to 3 px on the left of the unfolded pill stay 42.5 to 43.75 px high at font size 12 and 16, because of the round corner.
-- Known limit: at font size 9 ("very small" in Chrome) the pill under the account button is still lower than 44 px, folded and unfolded, 41 px at most at the right end. It was so before, because the distance below the button shrinks with the font.
+- Known limit: at font size 9 ("very small" in Chrome) the pill under the account button is still lower than 44 px, folded and unfolded: 33.5 to 41 px. It was so before, because the distance below the button shrinks with the font.
