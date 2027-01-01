@@ -47,7 +47,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 const track =
-  "grid auto-cols-fr grid-flow-col gap-[2px] rounded-md border border-line bg-paper p-[3px] @max-segments:grid-flow-row";
+  "grid auto-cols-fr grid-flow-col gap-0.5 rounded-md border border-line bg-paper p-0.75 @max-segments:grid-flow-row";
 /* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). Onder elkaar
    vult het alleen de ruimte ertussen, anders valt het over de buurknop. */
 const segment =

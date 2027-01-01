@@ -43,11 +43,11 @@ defineExpose({ focus: () => inputEl.value?.focus() });
     <UiInput
       ref="inputEl"
       v-model="model"
+      :placeholder="hint ? 'Minimaal 6 tekens' : undefined"
       v-bind="$attrs"
       :type="visible ? 'text' : 'password'"
       minlength="6"
-      class="peer pr-[43px] @max-hint-password:placeholder:text-transparent"
-      :placeholder="hint ? 'Minimaal 6 tekens' : undefined"
+      class="peer pr-10.75 @max-hint-password:placeholder:text-transparent"
     />
     <!-- Zelfde rand en padding als het veld, zodat de tekst op dezelfde plek
          staat. -->

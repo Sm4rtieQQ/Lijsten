@@ -235,18 +235,28 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   const SAVE = 9.184 + 1.828;
 
   it.each([
-    ["--container-hint-item", 24, ITEM],
-    ["--container-hint-task", 24, TASK],
-    ["--container-hint-password", 57, PASSWORD],
-    ["--container-segments", 36, 3 * SYSTEM],
-    ["--container-save-password", 38, SAVE],
-  ])("%s is net genoeg voor zijn tekst", (name, px, ch) => {
-    const value = /^calc\((\d+)px \+ ([\d.]+)ch\)$/.exec(
+    ["--container-hint-item", "1.5rem", ITEM],
+    ["--container-hint-task", "1.5rem", TASK],
+    ["--container-hint-password", "2px + 3.4375rem", PASSWORD],
+    ["--container-segments", "2px + 2.125rem", 3 * SYSTEM],
+    ["--container-save-password", "38px", SAVE],
+  ])("%s is net genoeg voor zijn tekst", (name, around, ch) => {
+    const value = /^calc\((.+) \+ ([\d.]+)ch\)$/.exec(
       token(tokensCss, name) ?? "",
     );
-    expect(Number(value?.[1])).toBe(px);
+    expect(value?.[1]).toBe(around);
     expect(Number(value?.[2])).toBeGreaterThanOrEqual(ch);
     expect(Number(value?.[2])).toBeLessThan(ch + 0.05);
+  });
+
+  // Zonder `@container` kijkt een grens nergens meer naar en wisselt er niets.
+  it.each([
+    ["AddInput", add, '<div class="@container relative '],
+    ["PasswordInput", password, '<span class="@container relative '],
+    ["UiSegmented", segmented, 'class="@container text-xs font-bold"'],
+    ["ResetPasswordView", reset, 'class="@container grid '],
+  ])("%s is de container waar zijn grens naar kijkt", (_, source, root) => {
+    expect(source).toContain(root);
   });
 
   // De breedtes hierboven horen bij precies deze teksten.
@@ -286,7 +296,7 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
 
   it("onder de grens vervalt de pijl van `Wachtwoord opslaan` (LST-0141)", () => {
     expect(reset).toMatch(
-      /@max-save-password:\*:sr-only[^>]*>\s*Wachtwoord opslaan\s*<template #trailing>&#8594;</,
+      /trailing-class="@max-save-password:sr-only"[^>]*>\s*Wachtwoord opslaan\s*<template #trailing>&#8594;</,
     );
   });
 });

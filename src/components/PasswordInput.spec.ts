@@ -36,6 +36,15 @@ describe("PasswordInput", () => {
     wrapper.unmount();
   });
 
+  it("zonder `hint` blijft een eigen placeholder staan", async () => {
+    const wrapper = mountField();
+    await wrapper.setProps({ placeholder: "Je wachtwoord" } as object);
+    expect(wrapper.get("input").attributes("placeholder")).toBe(
+      "Je wachtwoord",
+    );
+    wrapper.unmount();
+  });
+
   it("wisselt met het oogje tussen verborgen en zichtbaar", async () => {
     const wrapper = mountField();
     const toggle = wrapper.get("button");

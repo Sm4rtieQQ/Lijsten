@@ -63,6 +63,16 @@ describe("UiButton", () => {
     expect(wrapper.get("span").text()).toBe("→");
   });
 
+  it("geeft trailingClass aan de #trailing-inhoud, niet aan de knop (LST-0141)", () => {
+    const wrapper = mount(UiButton, {
+      props: { trailingClass: "sr-only" },
+      slots: { default: "Verder", trailing: "&#8594;" },
+    });
+    expect(wrapper.get("span").classes()).toContain("sr-only");
+    expect(wrapper.classes()).not.toContain("sr-only");
+    expect(wrapper.text()).toContain("→");
+  });
+
   it("rendert geen lege span zonder #trailing", () => {
     const wrapper = mount(UiButton, { slots: { default: "Verder" } });
     expect(wrapper.find("span").exists()).toBe(false);

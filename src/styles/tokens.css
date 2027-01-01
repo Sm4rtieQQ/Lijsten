@@ -151,19 +151,19 @@
   --container-pill-error: calc(19px + 0.25rem + 16.18ch);
 
   /* Ruimte die een hint in een toevoegveld nodig heeft (`@max-hint-*:` in
-     AddInput): 2 × 12px naast de tekst, en de tekst in `ch`. Is er minder, dan
-     staat er een korte hint (LST-0138). `tokens.spec.ts` bewaakt de getallen. */
-  --container-hint-item: calc(24px + 15.04ch);
-  --container-hint-task: calc(24px + 15.95ch);
+     AddInput): de padding in `rem` en de tekst in `ch`. Is er minder, dan staat
+     er een korte hint (LST-0138). `tokens.spec.ts` bewaakt de getallen. */
+  --container-hint-item: calc(1.5rem + 15.04ch);
+  --container-hint-task: calc(1.5rem + 15.95ch);
 
-  /* Hetzelfde voor `Minimaal 6 tekens` in PasswordInput: 57px aan rand, padding
-     en oog-knop, en de tekst in `ch`. */
-  --container-hint-password: calc(57px + 12.57ch);
+  /* Hetzelfde voor `Minimaal 6 tekens` in PasswordInput: de rand in px, de
+     padding met de oog-knop in `rem` en de tekst in `ch`. */
+  --container-hint-password: calc(2px + 3.4375rem + 12.57ch);
 
   /* Ruimte die `Licht`, `Donker` en `Systeem` naast elkaar nodig hebben
-     (`@max-segments:` in UiSegmented): 36px aan rand en afstanden, en drie keer
-     het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
-  --container-segments: calc(36px + 18.2ch);
+     (`@max-segments:` in UiSegmented): de rand in px, de afstanden in `rem`, en
+     drie keer het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
+  --container-segments: calc(2px + 2.125rem + 18.2ch);
 
   /* Ruimte die `Wachtwoord opslaan` met de pijl ernaast minstens nodig heeft
      (`@max-save-password:` in ResetPasswordView): 38px aan padding en afstand, en

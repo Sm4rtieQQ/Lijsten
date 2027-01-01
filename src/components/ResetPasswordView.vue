@@ -55,7 +55,7 @@ onMounted(async () => {
 <template>
   <AuthCard eyebrow="NIEUW WACHTWOORD">
     <form
-      class="@container grid gap-[15px]"
+      class="@container grid gap-3.75"
       novalidate
       @submit.prevent="onSubmit"
     >
@@ -93,7 +93,8 @@ onMounted(async () => {
       <UiButton
         type="submit"
         block
-        class="mt-[25px] @max-save-password:*:sr-only"
+        class="mt-6.25"
+        trailing-class="@max-save-password:sr-only"
         :disabled="busy"
       >
         Wachtwoord opslaan
