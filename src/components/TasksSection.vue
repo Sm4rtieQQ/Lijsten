@@ -36,8 +36,8 @@ const ARROW_FLASH_MS = 300;
  * twee-staps knop (§8.6).
  *
  * `TodoListDetailView` geeft de terugknop door via `handleBack` (§8.13): eerst een open
- * veld, dan een gewapende knop, dan terug naar vandaag. Tikken op een taak
- * opent het detailvenster (`TaskDetailDialog`, LST-0042); dat sluit zelf
+ * veld, dan een gewapende knop, dan terug naar vandaag. Het potlood op een
+ * taak opent het detailvenster (`TaskDetailDialog`, LST-0042); dat sluit zelf
  * via `UiDialog`, dus de terugknop gaat eerst naar hem.
  *
  * Slepen (LST-0043, §8.15): het handvat van een rij start `useDragMove` met
@@ -71,6 +71,7 @@ const {
   goPrev,
   goNext,
   goToday,
+  showDate,
   dayTasks,
   unassigned,
   olderState,
@@ -96,6 +97,16 @@ const dayLabelEl = ref<HTMLElement | null>(null);
 function onToday(): void {
   goToday();
   void nextTick(() => dayLabelEl.value?.focus());
+}
+
+/**
+ * `Open deze dag` op het Overzicht (LST-0088): die knop verdwijnt met zijn
+ * weergave, dus ook hier gaat de focus naar de dagkop. Zonder scrollen: de
+ * pagina begint bovenaan (`App.vue`).
+ */
+function openDate(date: string): void {
+  showDate(date);
+  void nextTick(() => dayLabelEl.value?.focus({ preventScroll: true }));
 }
 
 /** De taak waarvan het detailvenster open is (LST-0042). */
@@ -169,7 +180,7 @@ function handleBack(): boolean {
   }
   return false;
 }
-defineExpose({ handleBack });
+defineExpose({ handleBack, openDate });
 
 // --- Slepen (LST-0043) ---
 

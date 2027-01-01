@@ -28,6 +28,7 @@ vi.mock("./useSync", () => ({
 }));
 
 import { createOutboxEntry } from "../lib/outbox";
+import { PULL_DROPPED } from "../types/sync";
 import {
   LIST_TITLE_REQUIRED,
   LIST_TITLE_TOO_LONG,
@@ -35,9 +36,11 @@ import {
 import {
   loadLists,
   loadQueue,
+  loadTodoTab,
   loadView,
   saveLists,
   saveQueue,
+  saveTodoTab,
   saveView,
 } from "../lib/storage";
 import {
@@ -162,6 +165,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
     L.toggleItem(itemId);
     L.renameItem(itemId, "havermelk");
     L.renameItem(itemId, "  ");
+    L.renameItem(itemId, "havermelk"); // ongewijzigd: geen operatie
     expect(L.lists.value[0]?.items[0]).toMatchObject({
       text: "havermelk",
       done: true,
@@ -494,7 +498,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     const id = L.lists.value[0]!.id;
     L.addItem(id, "melk");
 
-    await expect(pull()).resolves.toBeNull();
+    await expect(pull()).resolves.toBe(PULL_DROPPED);
     expect(mocks.pullListsFromServer).not.toHaveBeenCalled();
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
   });
@@ -507,7 +511,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     L.addItem(list.id, "melk");
     respond({ data: serverState(list), error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
     expect(loadLists(USER)?.[0]?.items.map((i) => i.text)).toEqual(["melk"]);
     expect(opTypes()).toEqual(["item.create"]);
@@ -523,7 +527,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     saveQueue(USER, []); // bv. flushNow bij `visibilitychange` → hidden
     respond({ data: serverState(list), error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
   });
 
@@ -537,7 +541,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     ]);
     respond({ data: [], error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value.map((l) => l.id)).toEqual([list.id]);
   });
 
@@ -743,5 +747,66 @@ describe("useLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
     L.clearCompleted(other);
     expect(queueWrites()).toBe(2);
     expect(opTypes().slice(-2)).toEqual(["item.delete", "item.delete"]);
+  });
+});
+
+describe("useLists — weergave van een takenlijst (LST-0088, §8.13)", () => {
+  it("de eerste keer Per dag, daarna de laatst gebruikte", async () => {
+    expect(L.activeTodoTab.value).toBe("day");
+    L.setActiveTodoTab("overview");
+    expect(L.activeTodoTab.value).toBe("overview");
+    expect(loadTodoTab(USER)).toBe("overview");
+
+    await L.hydrate(USER); // bv. app opnieuw geopend
+    expect(L.activeTodoTab.value).toBe("overview");
+  });
+
+  it("volle opslag: de weergave wisselt, zonder fout (LST-0071)", () => {
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("vol", "QuotaExceededError");
+      });
+    try {
+      L.setActiveTodoTab("overview");
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(L.activeTodoTab.value).toBe("overview");
+  });
+
+  it("een pagina van een oudere app-versie opent nog, op Per dag", async () => {
+    const now = "2026-12-07T10:00:00.000Z";
+    todoLists.value = [
+      { id: "T1", title: "T1", createdAt: now, updatedAt: now },
+    ];
+    todoListsKnown.value = true;
+    localStorage.setItem(
+      `lijstjes:view:${USER}`,
+      '{"section":"tasks","todoListId":"T1"}',
+    );
+    await L.hydrate(USER);
+    expect(L.activeTodoListId.value).toBe("T1");
+    expect(L.activeTodoTab.value).toBe("day");
+  });
+
+  it("uitloggen wist hem; een andere gebruiker heeft zijn eigen", async () => {
+    saveTodoTab("user-b", "overview");
+    L.reset();
+    expect(L.activeTodoTab.value).toBe("day");
+    expect(loadTodoTab(USER)).toBe("day");
+    await L.hydrate("user-b");
+    expect(L.activeTodoTab.value).toBe("overview");
+    await L.hydrate(USER);
+    expect(L.activeTodoTab.value).toBe("day");
+  });
+
+  it("onvrijwillig uitloggen bewaart hem voor dezelfde gebruiker", async () => {
+    L.setActiveTodoTab("overview");
+    L.reset({ keepStoredData: true });
+    expect(L.activeTodoTab.value).toBe("day");
+    await L.hydrate(USER);
+    expect(L.activeTodoTab.value).toBe("overview");
   });
 });

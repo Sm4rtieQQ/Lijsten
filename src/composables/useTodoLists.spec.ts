@@ -40,6 +40,7 @@ import {
   saveTaskQueue,
   saveTasks,
   saveTodoLists,
+  StorageFullError,
 } from "../lib/storage";
 import {
   TODO_LIST_TITLE_REQUIRED,
@@ -335,6 +336,27 @@ describe("useTodoLists — pull", () => {
     await expect(todoListPull()()).resolves.toBe("Synchronisatie mislukt.");
   });
 
+  it("volle opslag: ook als de kopie niet past zijn de takenlijsten bekend (LST-0090)", async () => {
+    localStorage.clear();
+    bind(USER);
+    expect(L.todoListsKnown.value).toBe(false);
+    mocks.pullTodoListsFromServer.mockResolvedValue({
+      data: [],
+      error: null,
+      missingTable: false,
+    });
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("vol", "QuotaExceededError");
+      });
+
+    await expect(todoListPull()()).rejects.toThrow(StorageFullError);
+    full.mockRestore();
+
+    expect(L.todoListsKnown.value).toBe(true);
+  });
+
   it("een geparkeerde taak bevriest de takenlijsten niet meer (gedeelde wachtrij, LST-0059)", async () => {
     saveTodoLists(USER, [list("A")]);
     bind(USER);
@@ -432,7 +454,8 @@ describe("useTodoLists — eerst de wachtrij, dan de rest (LST-0058)", () => {
       setItem.call(this, key, value);
     });
 
-    expect(() => L.deleteTodoList("A")).toThrow();
+    // De wachtrij is geschreven, dus de wijziging gaat mee: geen fout (LST-0071).
+    expect(() => L.deleteTodoList("A")).not.toThrow();
 
     expect(opTypes()).toEqual(["todo_list.delete"]);
     expect(L.todoLists.value.map((l) => l.id)).toEqual(["B"]);

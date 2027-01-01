@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import type { DropSide } from "../composables/useDragReorder";
+import { openTasksText } from "../lib/openTasks";
 import type { TodoList } from "../types/app";
 import OverviewCard from "./OverviewCard.vue";
 
@@ -26,12 +27,7 @@ const emit = defineEmits<{
   "handle-pointerdown": [event: PointerEvent, card: HTMLElement | null];
 }>();
 
-const openText = computed(() => {
-  if (props.openTasks === 0) return "Geen open taken";
-  return props.openTasks === 1
-    ? "1 open taak"
-    : `${props.openTasks} open taken`;
-});
+const openText = computed(() => openTasksText(props.openTasks));
 </script>
 
 <template>

@@ -33,7 +33,8 @@ LIST_MAIN="$RUN_TAG"
 LIST_A="$RUN_TAG A"
 LIST_B="$RUN_TAG B"
 LIST_LONG="$RUN_TAG lang"
-# Takenlijst (tabel todo_lists) voor de flows tasks-basic, tasks-drag, theme-dark.
+# Takenlijst (tabel todo_lists) voor de flows tasks-basic, tasks-drag,
+# tasks-calendar en theme-dark-view.
 TASK_LIST="$RUN_TAG taken"
 
 HAS_SUPABASE=false
@@ -516,11 +517,12 @@ if [ "$HAS_LOGIN" = true ]; then
     fi
 
     # Taken (§5): takenlijst maken, taken toevoegen, afvinken, verwijderen en een
-    # dag verder; dan Drie (nr. 2) boven Een (nr. 0) slepen.
+    # dag verder; dan Drie (nr. 2) boven Een (nr. 0) slepen; dan het Overzicht.
     run_flow 05-taken tasks-basic -e "TASK_LIST=$TASK_LIST"
     sleep 3
     if drag_item 2 0 "Sleep taak om te verplaatsen"; then
       run_flow 05-taken tasks-drag -e "TASK_LIST=$TASK_LIST"
+      run_flow 05-taken tasks-calendar -e "TASK_LIST=$TASK_LIST"
     else
       record "05-taken / taak slepen" "**mislukt** (handvat niet gevonden)"
       FAILED=1

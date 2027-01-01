@@ -2,6 +2,58 @@
 
 Alle noemenswaardige wijzigingen aan Lijstjes, nieuwste bovenaan.
 Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
+Elke release na 1.6.0 heeft een blok `### In het kort` voor de popup in de app: drie tot vijf
+korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
+
+## [Nog niet uitgebracht]
+
+### Wat is er nieuw (nieuw)
+
+- Na een update toont de app één keer een korte popup `Wat is er nieuw`, met de belangrijkste
+  wijzigingen van die versie. Je leest hem altijd terug via `Wat is er nieuw` in het menu.
+
+### Opgelost
+
+- Is de opslag op je apparaat vol, dan zegt de app dat nu:
+  `Opslag op dit apparaat is vol. Je wijziging is niet bewaard.` Bij iets wat je typt staat de
+  melding onder het veld en blijft je tekst staan; bij afvinken, verwijderen of slepen staat ze
+  5 seconden boven in beeld. Eerder gebeurde er niets.
+- Heropen je de app terwijl je opslag bijna vol is, dan staan de wijzigingen die nog verstuurd
+  moeten worden er nog. Eerder kon je de oude stand zien, en ging een wijziging verloren zodra je
+  hetzelfde item of dezelfde taak nog eens aanpaste.
+- `Takenlijsten ophalen…` blijft bij een volle opslag niet meer staan als je nog geen takenlijsten
+  hebt: je ziet `Nog geen takenlijsten` met de knop om er een te maken.
+- Een wijziging die al verstuurd is terwijl je opslag vol was, staat er na heropenen zonder internet
+  nog steeds. Eerder kon je de oude stand zien, kwam iets wat je had verwijderd soms terug, en
+  overschreef je volgende aanpassing wat al verstuurd was. Is er na het versturen nog steeds geen
+  plek, dan kan dit nog gebeuren tot de app de lijsten weer heeft opgehaald.
+
+### Taken
+
+- De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
+  kaart in het overzicht.
+- Elke taak heeft een potlood waarmee je hem wijzigt. Tikken op de naam vinkt de taak nu af,
+  en nog eens tikken maakt dat ongedaan, net als bij een lijstje.
+- Een takenlijst heeft nu twee weergaven: `Overzicht` en `Per dag`. Het overzicht is een
+  kalender van vijf weken met per dag hoeveel taken er open staan. Tik op een dag voor de
+  taken van die dag, en op `Open deze dag` om hem in `Per dag` te openen. De app onthoudt welke
+  weergave je het laatst gebruikte.
+
+### Synchroniseren
+
+- Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk
+  apparaat. Voorheen kon de server het antwoord afkappen en ontbrak de rest zonder melding.
+- Wijzig je iets terwijl de app gegevens ophaalt, dan komen de wijzigingen van je andere
+  apparaten nu vanzelf alsnog binnen. Het tijdstip naast de pill verspringt dan pas als ze er
+  zijn; voorheen telde zo'n sync als gelukt terwijl er niets was opgehaald.
+- Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
+  Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
+  laatste sync vandaag was.
+- Weigert de server een wijziging, dan opent een tik op de rode sync-pill het venster
+  `Niet verstuurd`. Daar zie je welke wijzigingen niet verstuurd zijn, probeer je het opnieuw of
+  gooi je een wijziging weg. Na `Weggooien` staat de versie van de server er weer.
+- De tooltip van de sync-pill bestaat uit zinnen in plaats van stukken met een teken ertussen:
+  `In wachtrij. Laatste sync: 08/12/2026, 14:05. 2 in de wachtrij.`
 
 ## [Nog niet uitgebracht]
 
@@ -69,6 +121,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Is de opslag van je toestel vol, dan blijft je scherm gelijk aan wat er is opgeslagen: een wijziging die niet kan worden bewaard, verschijnt ook niet half op het scherm.
 - Nieuwe meldingen bij een geweigerde wijziging: `Geen toegang tot deze gegevens.` en `De server kon deze wijziging niet verwerken.`
 - Een mislukte wijziging zonder serverfout (bijvoorbeeld door een slechte verbinding) wordt weer samen met andere wijzigingen verstuurd, zodat je wachtrij sneller leegloopt.
+- Verplaats je een taak naar een andere takenlijst en verwijder je daarna de oude lijst, dan blijft de taak bestaan, ook als je hem vóór het synchroniseren nog eens wijzigt.
 
 ### Taal en vorm
 

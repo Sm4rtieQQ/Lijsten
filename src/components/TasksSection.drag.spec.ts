@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   reorderTasks: vi.fn(),
   moveTask: vi.fn(),
   moveTaskToDate: vi.fn(),
+  toggleTask: vi.fn(),
 }));
 
 vi.mock("../composables/useTasks", () => ({
@@ -18,7 +19,7 @@ vi.mock("../composables/useTasks", () => ({
     tasks: mocks.tasks,
     olderDays: mocks.olderDays,
     addTask: vi.fn(),
-    toggleTask: vi.fn(),
+    toggleTask: mocks.toggleTask,
     deleteTask: vi.fn(),
     updateTask: vi.fn(),
     loadTasksForDay: vi.fn().mockResolvedValue({ ok: true }),
@@ -90,6 +91,7 @@ beforeEach(() => {
     task("rolled", { plannedDate: "2026-12-04", position: 1 }),
   ]);
   mocks.reorderTasks.mockReset();
+  mocks.toggleTask.mockReset();
   mocks.moveTask.mockReset().mockReturnValue({ ok: true, id: "x" });
   mocks.moveTaskToDate.mockReset().mockReturnValue({ ok: true, id: "x" });
   document.elementFromPoint = () => under;
@@ -132,6 +134,17 @@ describe("TasksSection — slepen (LST-0043)", () => {
     await drop();
     expect(mocks.reorderTasks).toHaveBeenCalledWith(["d2", "done", "d1"]);
     expect(mocks.moveTask).not.toHaveBeenCalled();
+  });
+
+  it("de klik aan het eind van een sleep vinkt de taak eronder niet af (LST-0079)", async () => {
+    const name = row("d2").get("[data-testid=task-name]");
+    await dragOver("d1", name.element);
+    await drop();
+    await name.trigger("click");
+    expect(mocks.toggleTask).not.toHaveBeenCalled();
+    // Alleen die ene klik: een tik daarna werkt weer.
+    await name.trigger("click");
+    expect(mocks.toggleTask).toHaveBeenCalledWith("d2");
   });
 
   it("dag → Niet ingepland (achteraan): moveTask met datum null; het blok licht gestippeld op", async () => {
