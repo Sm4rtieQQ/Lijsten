@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-01
 **Issue:** LST-0143 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -50,6 +50,38 @@ tasks still get their places, and the task brings its own place once it is accep
 
 ## Verification
 
+**Verified:** 2027-01-01 by bug-fix-verifier
+**Reviewed against commit:** 60ccafa
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/lastPlaceWins.spec.ts`, run through the shared test lock with
+`npx --no-install vitest run src/composables/lastPlaceWins.spec.ts src/lib/outbox.spec.ts --maxWorkers=1`.
+Result: **PASS** (2 files, 31 tests).
+
+A second run with `outbox.movedTask.spec.ts`, `outbox.tasks.spec.ts` and `outbox.triedCreate.spec.ts` (all in
+`src/lib`) also passed (3 files, 74 tests).
+
+The failing side was not re-run here. The author ran the spec with `outbox.ts` from `c13986b` and saw 4 failed,
+7 passed.
+
+### Regression scan
+
+| File                                           | Change | Note                                                                                                                      |
+| ---------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/outbox.ts`                            | OK     | Blanks only the moved task's id, only in orders before the new place of the create, and only while the create is untried. |
+| `src/composables/lastPlaceWins.spec.ts`        | OK     | Tests added, none removed or weakened. They cover both ends of step 5, a move to another list and a repeated retry.       |
+| `AGENTS.md`, `CHANGELOG.md`, LST-0099 `BUG.md` | OK     | Text matches the change; the known limit is marked as solved.                                                             |
+
+### Required fixes before PR
+
+None.
+
 ## Notes / Follow-ups
 
 - The tests use the fake server. Nothing was tested against a real Supabase project.
+- Known limit, found by reading and not tested: an older build may have stored a queue in which the create already stands
+  behind the order, with the old place still in it. That queue is not repaired. It needs such a stored queue, a parked
+  task and a lost response at once. Only the order is wrong, no task is lost.

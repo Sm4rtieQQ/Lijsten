@@ -66,7 +66,8 @@ export function withoutSent(
  * - taken (LST-0039) net als items, behalve een update naar een andere
  *   takenlijst: die schuift de create naar de plek van de update (LST-0056),
  *   zodat hij ná de create van zijn nieuwe lijst komt. Dat gebeurt ook als een
- *   `task.reorder` ertussen de taak noemt: de laatste plek wint (LST-0099). Een
+ *   `task.reorder` ertussen de taak noemt: de laatste plek wint (LST-0099). In
+ *   elke reorder ervoor komt op die plek `SENT_PLACE` (LST-0143). Een
  *   `task.reorder` vervangt alleen een eerdere `task.reorder` van dezelfde
  *   takenlijst waarvan hij alle ids noemt (een reorder zet een deel van de
  *   taken, bv. één dag);
@@ -82,7 +83,8 @@ export function withoutSent(
  * dichtging ook (LST-0109, LST-0118); die blijft daarom ongemoeid en niets
  * wordt erin opgevouwen.
  * Alleen zijn plek kan veranderen: een `todo_list.delete` schuift ook dan mee
- * naar achteren (LST-0092). Twee uitzonderingen, allebei als het item of de
+ * naar achteren (LST-0092), en een `task.reorder` kan ook dan `SENT_PLACE`
+ * krijgen (LST-0143). Twee uitzonderingen, allebei als het item of de
  * taak daarna verwijderd is; de delete zelf gaat dan altijd nog weg:
  *
  * - een verhuizing die alleen het merkteken heeft, vervalt (LST-0118);
