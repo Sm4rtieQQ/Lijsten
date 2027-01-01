@@ -55,6 +55,12 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Maak je nieuwe lijstjes of takenlijsten terwijl je opslag bijna vol is en weigert de server er een,
   dan blijven ze na heropenen zonder internet in dezelfde volgorde staan. Eerder sprong de geweigerde
   naar boven (LST-0127).
+- Maak je zonder internet een taak, zet je de taken in een andere volgorde en verplaats je de nieuwe
+  taak daarna, dan blijft hij op de laatst gekozen plek staan. Eerder sprong hij na het synchroniseren
+  terug naar de plek van daarvoor (LST-0099).
+- Wacht een nieuwe volgorde van je taken op een taak die de server weigert, en verplaats je intussen een
+  andere taak, dan blijft die op de nieuwe plek staan. Eerder sprong hij terug zodra de geweigerde taak
+  alsnog lukte of je hem verwijderde (LST-0131).
 - Verwijder je een takenlijst met een taak die je meer dan 90 dagen geleden hebt afgerond, dan
   verdwijnt de lijst ook op je andere apparaten als de server een wijziging van die taak had
   geweigerd. Eerder kon de lijst daar blijven staan.

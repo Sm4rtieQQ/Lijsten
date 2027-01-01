@@ -9,6 +9,7 @@ import {
   isPermanentError,
   nextBatch,
   readyEntries,
+  withoutSent,
 } from "./outbox";
 import {
   NOT_SENT,
@@ -231,8 +232,10 @@ export async function flushOutbox(
    * verstuurde operaties eruit, de gefaalde bijgewerkt. Wat tijdens het
    * versturen is toegevoegd (of weggehaald, bv. door een verwijderde lijst)
    * blijft zo staan, ook binnen een operatie: van een gefaalde verandert alleen
-   * de stand, niet de inhoud (LST-0097). Verstuurde operaties komen nooit terug
-   * in de wachtrij, anders worden ze bij de retry dubbel verstuurd.
+   * de stand, niet de inhoud (LST-0097). De uitzondering is een ingehaalde plek
+   * in een wachtende `task.reorder` (`withoutSent`, LST-0131). Verstuurde
+   * operaties komen nooit terug in de wachtrij, anders worden ze bij de retry
+   * dubbel verstuurd.
    *
    * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
    * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
@@ -250,7 +253,7 @@ export async function flushOutbox(
       withState(entry, updated.get(entry.opId)),
     );
     const leaving = before.filter((entry) => doneIds.has(entry.opId));
-    const after = before.filter((entry) => !doneIds.has(entry.opId));
+    const after = withoutSent(before, doneIds);
     return { before, leaving, after };
   };
 

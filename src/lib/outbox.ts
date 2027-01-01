@@ -15,6 +15,43 @@ import { createId } from "./utils";
 export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
 
 /**
+ * Lege plek in een wachtende `task.reorder` (LST-0131): daar stond een taak
+ * waarvan een nieuwere plek al verstuurd is. De server slaat een onbekend id
+ * over, en de andere taken houden hun index. Geen taak heeft dit id.
+ */
+export const SENT_PLACE = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * De wachtrij zonder wat verstuurd is (`sentIds`, op `opId`). Een
+ * `task.reorder` die moest wachten, kan door een nieuwere plek van een van zijn
+ * taken ingehaald zijn. Alleen de reorders vóór die verstuurde operatie
+ * krijgen daar `SENT_PLACE`; een latere is nieuwer en blijft zoals hij is.
+ * Puur: de invoer wordt niet gewijzigd.
+ */
+export function withoutSent(
+  queue: readonly OutboxEntry[],
+  sentIds: ReadonlySet<string>,
+): OutboxEntry[] {
+  /** Taken met een verstuurde plek, van achter naar voren verzameld. */
+  const placed = new Set<string>();
+  const left: OutboxEntry[] = [];
+  for (const entry of [...queue].reverse()) {
+    if (sentIds.has(entry.opId)) {
+      if (entry.type === "task.create" || entry.type === "task.update")
+        placed.add(entry.task.id);
+    } else if (entry.type === "task.reorder") {
+      const taskIds = entry.taskIds.map((id) =>
+        placed.has(id) ? SENT_PLACE : id,
+      );
+      left.push({ ...entry, taskIds });
+    } else {
+      left.push(entry);
+    }
+  }
+  return left.reverse();
+}
+
+/**
  * Voegt wachtende operaties samen vlak vóór het versturen (§7.3), zodat er
  * minder requests nodig zijn. FIFO en afhankelijkheden blijven kloppen:
  *
@@ -27,9 +64,11 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt);
  * - taken (LST-0039) net als items, behalve een update naar een andere
  *   takenlijst: die schuift de create naar de plek van de update (LST-0056),
- *   zodat hij ná de create van zijn nieuwe lijst komt; een `task.reorder` vervangt alleen een
- *   eerdere `task.reorder` van dezelfde takenlijst waarvan hij alle ids noemt
- *   (een reorder zet een deel van de taken, bv. één dag);
+ *   zodat hij ná de create van zijn nieuwe lijst komt. Dat gebeurt ook als een
+ *   `task.reorder` ertussen de taak noemt: de laatste plek wint (LST-0099). Een
+ *   `task.reorder` vervangt alleen een eerdere `task.reorder` van dezelfde
+ *   takenlijst waarvan hij alle ids noemt (een reorder zet een deel van de
+ *   taken, bv. één dag);
  *   een `todo_list.delete` die op de taak wacht, blijft ná de samengevoegde
  *   `task.update` (LST-0092);
  * - takenlijsten (LST-0050) net als lijsten: aangemaakt en hernoemd → één
@@ -151,7 +190,14 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         const target = created !== undefined ? out[created] : null;
         if (target?.type === "task.create") {
           const merged = { ...target, task: entry.task };
-          if (target.task.todoListId === entry.task.todoListId) {
+          const reordered = out
+            .slice(created! + 1)
+            .some(
+              (passed) =>
+                passed?.type === "task.reorder" &&
+                passed.taskIds.includes(entry.task.id),
+            );
+          if (target.task.todoListId === entry.task.todoListId && !reordered) {
             out[created!] = merged;
           } else {
             // Naar een andere takenlijst (LST-0056): die kan ná de taak zijn
@@ -159,6 +205,8 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
             // daarom mee naar de plek van de update, ná alles waar hij nu
             // van afhangt. Een `task.reorder` die hij overslaat, slaat een
             // nog onbekend id gewoon over; de create draagt de eindpositie.
+            // Noemt zo'n reorder de taak, dan ook binnen dezelfde lijst: ná
+            // de create zou hij de oudere plek terugzetten (LST-0099).
             out[created!] = null;
             remember(`task.create:${entry.task.id}`, merged);
           }
@@ -217,7 +265,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         // Een reorder zet alleen de taken die hij noemt (één dag, of Niet
         // ingepland, van één lijst). Alleen een eerdere van dezelfde lijst die
         // hij helemaal dekt, is overbodig.
-        const ids = new Set(entry.taskIds);
+        const ids = new Set([...entry.taskIds, SENT_PLACE]);
         for (const index of taskReorders) {
           const earlier = out[index];
           if (
@@ -586,7 +634,9 @@ function dependsOn(entry: OutboxEntry): string[] {
       return [
         `order:tasks:${entry.todoListId}`,
         `todo:${entry.todoListId}`,
-        ...entry.taskIds.map((id) => `task:${id}`),
+        ...entry.taskIds
+          .filter((id) => id !== SENT_PLACE)
+          .map((id) => `task:${id}`),
       ];
     case "todo_list.create":
     case "todo_list.update":
