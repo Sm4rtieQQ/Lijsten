@@ -4,6 +4,7 @@ import { reactive } from "vue";
 import AuthCard from "./AuthCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiField from "./ui/UiField.vue";
+import UiFormMessage from "./ui/UiFormMessage.vue";
 import UiInput from "./ui/UiInput.vue";
 import PasswordInput from "./PasswordInput.vue";
 import { useAuth } from "../composables/useAuth";
@@ -48,7 +49,7 @@ async function onForgot() {
 
 <template>
   <AuthCard eyebrow="Welkom bij">
-    <p v-if="!configured" class="mt-[19px] text-xs leading-[1.5] text-muted">
+    <p v-if="!configured" class="mt-5 text-xs leading-normal text-muted">
       Supabase is niet geconfigureerd. Vul <code>.env</code> in (<code
         >VITE_SUPABASE_URL</code
       >
@@ -57,7 +58,7 @@ async function onForgot() {
 
     <!-- Een e-maillink die niet werkte (§8.11): één vaste NL-tekst, nooit de
          ruwe fout. Bij een herstellink een tik naar een nieuwe aanvraag. -->
-    <div v-if="deepLinkProblem" class="mt-[19px] mb-[15px] grid gap-1">
+    <div v-if="deepLinkProblem" class="mt-5 mb-4 grid gap-1">
       <p
         data-testid="auth-link-message"
         :data-state="
@@ -81,7 +82,7 @@ async function onForgot() {
       </UiButton>
     </div>
 
-    <form class="grid gap-[15px]" novalidate @submit.prevent="onLogin">
+    <form class="grid gap-4" novalidate @submit.prevent="onLogin">
       <UiField label="E-mailadres">
         <UiInput
           v-model.trim="form.email"
@@ -99,15 +100,8 @@ async function onForgot() {
           aria-label="Wachtwoord"
         />
       </UiField>
-      <p
-        data-testid="auth-message"
-        role="status"
-        aria-live="polite"
-        class="min-h-[18px] text-sm text-accent"
-      >
-        {{ form.message }}
-      </p>
-      <UiButton type="submit" block class="mt-[25px]">
+      <UiFormMessage>{{ form.message }}</UiFormMessage>
+      <UiButton type="submit" block class="mt-6">
         Inloggen
         <template #trailing>&#8594;</template>
       </UiButton>

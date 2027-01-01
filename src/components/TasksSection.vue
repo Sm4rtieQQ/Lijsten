@@ -22,6 +22,7 @@ import TaskAddRow from "./TaskAddRow.vue";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
 import TaskRow from "./TaskRow.vue";
 import UiButton from "./ui/UiButton.vue";
+import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
@@ -322,7 +323,7 @@ const overArrow = computed(
  * gevuld als hij erboven hangt, en heel even gevuld na de drop (keuze E).
  */
 const arrowClasses =
-  "transition-[background-color,border-color,color,box-shadow] duration-180 ease-[ease] data-drop-target:border-accent data-drop-target:text-accent data-drop-target:ring-2 data-drop-target:ring-accent-line data-drop-active:bg-accent data-drop-active:text-on-accent data-flash:border-accent data-flash:bg-accent data-flash:text-on-accent";
+  "transition-drop-target duration-quick ease-standard data-drop-target:border-accent data-drop-target:text-accent data-drop-target:ring-2 data-drop-target:ring-accent-line data-drop-active:bg-accent data-drop-active:text-on-accent data-flash:border-accent data-flash:bg-accent data-flash:text-on-accent";
 
 /** Een blok als doel, achteraan (keuze D): gestippelde oranje omlijning. */
 const zoneClasses =
@@ -335,7 +336,7 @@ const zoneClasses =
  * ze een tik af van de knoppen ernaast.
  */
 const dayGapClasses =
-  "relative before:absolute before:inset-x-0 before:bottom-full before:h-4 before:content-[''] after:absolute after:inset-x-0 after:top-full after:h-9 after:content-['']";
+  "relative before:absolute before:inset-x-0 before:bottom-full before:h-4 after:absolute after:inset-x-0 after:top-full after:h-9";
 
 const dayLoading = computed(() => olderState.value === "loading");
 /** Zonder aantal tot de taken een keer zijn opgehaald (LST-0077). */
@@ -422,12 +423,12 @@ const zones = computed(() => [
           aria-live="polite"
         >
           <span
-            class="text-lg leading-[1.25] font-bold tracking-normal"
+            class="text-lg leading-tight font-bold tracking-normal"
             data-testid="day-weekday"
             >{{ dayHeader.weekday }}</span
           >
           <span
-            class="font-sans text-xs leading-[1.3] font-medium tracking-normal text-muted"
+            class="font-sans text-xs leading-caption font-medium tracking-normal text-muted"
             data-testid="day-date"
             >{{ dayHeader.day }}</span
           >
@@ -559,19 +560,14 @@ const zones = computed(() => [
     </p>
 
     <!-- Zwevende kopie van de gesleepte taak (§8.15); geen klikdoel. -->
-    <Teleport to="body">
-      <ul
-        v-if="ghost && draggedTask"
-        class="pointer-events-none fixed z-60 m-0 origin-[24px_50%] scale-103 rotate-[1.5deg] p-0 transition-opacity duration-180 data-over-arrow:opacity-45 motion-reduce:scale-100 motion-reduce:rotate-none"
-        data-drag-ghost
-        :data-over-arrow="overArrow || undefined"
-        :style="ghostStyle"
-        aria-hidden="true"
-        inert
-      >
-        <TaskRow :task="draggedTask" :today="today" ghost />
-      </ul>
-    </Teleport>
+    <UiDragGhost
+      v-if="ghost && draggedTask"
+      tag="ul"
+      :data-over-arrow="overArrow || undefined"
+      :style="ghostStyle"
+    >
+      <TaskRow :task="draggedTask" :today="today" ghost />
+    </UiDragGhost>
 
     <TaskDetailDialog
       v-if="openTask"

@@ -106,7 +106,7 @@ Lijsten/
 │   │   ├── AddInput.vue          # Veld voor een nieuw item of een nieuwe taak, met een korte hint bij een grote letter (§9)
 │   │   ├── NameInput.vue         # Naamveld voor een nieuw lijstje of een nieuwe takenlijst, met een kort voorbeeld bij een grote letter (§9)
 │   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, potlood, prullenbak, vinkje)
-│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented, UiDayCell, UiWeekGrid, UiBanner, UiFieldError
+│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented, UiDayCell, UiWeekGrid, UiBanner, UiFieldError, UiFormMessage (melding in een auth-formulier), UiDialogActions (knoppenrij van een dialoog), UiDragHandle (sleephandvat met klikvlak, in een rij of op een kaart), UiDragGhost (zwevende kopie, §8.15)
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
 │   │   ├── LoginView.vue         # Inloggen + knop Registreren
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
@@ -496,7 +496,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **Bestanden:** `public/manifest.webmanifest`, `public/sw.js`, `public/icons/*` (192/512 + maskable + `apple-touch-icon` 180) en `public/favicon.svg`. De registratie staat in `src/pwa/register-sw.ts` (niet in dev, niet in de Capacitor-app, faalt stil).
 - **`index.html`** bevat de iOS-meta's: `apple-touch-icon`, `apple-mobile-web-app-capable/status-bar-style/title`, `mobile-web-app-capable`, `theme-color` (volgt het thema, §8.20) en `viewport-fit=cover`, plus het inline themascript (§8.20).
 - **Safari iOS:** installeren via **Delen → Zet op beginscherm**. `display: standalone` uit het manifest (plus de meta-tag) laat de app zonder browserchrome openen.
-- **Veilige zones:** de app-shell in `App.vue` verrekent de safe-area-tokens (`--spacing-safe-*` in `tokens.css`, `env(safe-area-inset-*)`) in zijn padding (notch + home-indicator), voor desktop en via `max-sm:` voor mobiel. Wijzig beide reeksen samen; elementen met `fixed` bovenin gebruiken dezelfde tokens (bv. `top-safe-top`).
+- **Veilige zones:** de app-shell in `App.vue` krijgt zijn padding uit `--spacing-page-*` en, via `max-sm:`, op mobiel uit `--spacing-page-*-sm`. Die tokens tellen de safe-area-tokens (`--spacing-safe-*` in `tokens.css`, `env(safe-area-inset-*)`) erbij op (notch + home-indicator). Wijzig beide reeksen samen; elementen met `fixed` bovenin gebruiken dezelfde tokens (bv. `top-safe-top`).
 - **Deep links verschillen:** een browser kent `com.lijstjes.app://` niet. Op het web is `emailRedirectTo` daarom de volledige pagina-URL (`window.location.origin` **plus** `window.location.pathname`, zie §8.11), zodat een projectpagina onder `/Lijsten/` klopt. Voor de PWA moet dat **https-adres** in Supabase bij **Redirect URLs** staan (en in Site URL). Dat is dashboard-configuratie, geen code.
 - **Offline:** Supabase-verkeer (andere origin) wordt **nooit** gecacht; de app-shell en de zelf gehoste fonts wel (de fonts na het eerste online bezoek, via de runtime-cache). De data is toch al offline-first (§7).
 - **Service worker-versie:** verhoog `CACHE_VERSION` in `public/sw.js` wanneer de app-shell wijzigt, zodat oude caches worden opgeruimd.

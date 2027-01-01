@@ -14,6 +14,7 @@ import OverviewCreateLink from "./OverviewCreateLink.vue";
 import OverviewEmpty from "./OverviewEmpty.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 
 /**
@@ -89,7 +90,7 @@ const draggedList = computed(() =>
 
 <template>
   <div>
-    <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
+    <div class="grid grid-cols-2 gap-3.5 max-sm:grid-cols-1">
       <ListCard
         v-for="list in lists"
         :key="list.id"
@@ -105,18 +106,9 @@ const draggedList = computed(() =>
     </div>
 
     <!-- Zwevende kopie van de gesleepte kaart (§8.15); geen klikdoel. -->
-    <Teleport to="body">
-      <div
-        v-if="ghost && draggedList"
-        class="pointer-events-none fixed z-60 origin-[24px_50%] scale-[1.03] rotate-[1.5deg] motion-reduce:scale-none motion-reduce:rotate-none"
-        :style="ghostStyle"
-        data-drag-ghost
-        aria-hidden="true"
-        inert
-      >
-        <ListCard :list="draggedList" ghost />
-      </div>
-    </Teleport>
+    <UiDragGhost v-if="ghost && draggedList" :style="ghostStyle">
+      <ListCard :list="draggedList" ghost />
+    </UiDragGhost>
 
     <!-- Met kaarten staat de koppeling eronder (LST-0052); zonder kaarten is
          de knop van de lege staat de koppeling, dus geen tweede. -->
@@ -160,7 +152,7 @@ const draggedList = computed(() =>
       <UiFieldError v-if="newListError" class="mt-2">
         {{ newListError }}
       </UiFieldError>
-      <UiButton type="submit" block class="mt-[25px]">
+      <UiButton type="submit" block class="mt-6">
         Maak lijstje
         <template #trailing>&#8594;</template>
       </UiButton>

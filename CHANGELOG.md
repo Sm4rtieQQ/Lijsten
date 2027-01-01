@@ -109,8 +109,10 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   worden hoger. Past `1 jan` niet, dan staat er `1`.
 - Het kleine oranje opschrift boven een titel staat niet meer in hoofdletters: `Nieuw lijstje` in
   plaats van `NIEUW LIJSTJE`.
-- De knoppen met een potlood, prullenbak of kruisje zijn iets groter. Velden, knoppen en titels staan
-  een fractie anders, zodat de maten overal gelijk zijn.
+- De knoppen met een potlood, prullenbak of kruisje zijn iets groter. Velden, knoppen, titels,
+  rijen en kaarten staan een fractie anders, zodat de maten overal gelijk zijn.
+- Een kaart van een lijstje of takenlijst schuift niet meer omhoog als je er met de muis overheen
+  gaat. De rand en de schaduw veranderen nog wel.
 
 ### Synchroniseren
 

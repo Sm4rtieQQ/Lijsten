@@ -112,23 +112,23 @@ async function onLogout(): Promise<void> {
 /** Paneel en menu-items. Uitloggen gewapend volgt §8.6. */
 const menu = {
   panel:
-    "absolute top-12 right-0 z-5 grid w-[232px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
+    "absolute top-12 right-0 z-5 grid w-menu gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
   /* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9, LST-0139). */
   action:
-    "relative rounded-sm px-2 py-[10px] text-left after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-[''] hover:bg-accent-soft hover:text-accent-dark",
+    "relative rounded-sm px-2 py-snug text-left after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 hover:bg-accent-soft hover:text-accent-dark",
   whatsNew: "mt-1.5 text-xs text-muted",
   /* Kopje van een blok; het tweede blok (Account) krijgt een dunne lijn erboven. */
   heading: "mx-2",
-  divider: "mx-2 mt-[10px] border-t border-line pt-[10px]",
-  email: "overflow-hidden px-2 pt-[2px] pb-1 text-xs text-ellipsis text-muted",
-  note: "mx-2 mt-1 text-xs leading-[1.4] text-accent-dark",
+  divider: "mx-2 mt-2.5 border-t border-line pt-2.5",
+  email: "overflow-hidden px-2 pt-0.5 pb-1 text-xs text-ellipsis text-muted",
+  note: "mx-2 mt-1 text-xs leading-text text-accent-dark",
   logout:
     "text-xs text-muted disabled:cursor-default disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-on-accent aria-pressed:hover:bg-accent-dark aria-pressed:hover:text-on-accent",
 } as const;
 </script>
 
 <template>
-  <div ref="accountRef" class="relative flex items-center gap-[14px]">
+  <div ref="accountRef" class="relative flex items-center gap-3.5">
     <UiIconButton
       ref="accountButtonRef"
       label="Account en acties"
@@ -136,7 +136,7 @@ const menu = {
       aria-controls="account-panel"
       @click="toggleAccount"
     >
-      <svg class="stroke-[1.7]" viewBox="0 0 24 24" aria-hidden="true">
+      <svg class="stroke-thin" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 7h16M4 12h16M4 17h16" />
       </svg>
     </UiIconButton>
@@ -148,7 +148,7 @@ const menu = {
         v-model="themeChoice"
         label="Weergave"
         :options="themeOptions"
-        class="mx-2 mt-[6px] mb-1"
+        class="mx-2 mt-1.5 mb-1"
         data-testid="theme-setting"
       />
       <button

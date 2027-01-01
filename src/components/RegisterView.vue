@@ -4,6 +4,7 @@ import { nextTick, onMounted, reactive, ref } from "vue";
 import AuthCard from "./AuthCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiField from "./ui/UiField.vue";
+import UiFormMessage from "./ui/UiFormMessage.vue";
 import UiInput from "./ui/UiInput.vue";
 import PasswordInput from "./PasswordInput.vue";
 import { useAuth } from "../composables/useAuth";
@@ -59,7 +60,7 @@ onMounted(async () => {
 
 <template>
   <AuthCard eyebrow="Account aanmaken">
-    <form class="grid gap-[15px]" novalidate @submit.prevent="onSubmit">
+    <form class="grid gap-4" novalidate @submit.prevent="onSubmit">
       <UiField label="E-mailadres">
         <UiInput
           ref="emailInput"
@@ -87,16 +88,8 @@ onMounted(async () => {
           aria-label="Wachtwoord herhalen"
         />
       </UiField>
-      <p
-        id="register-message"
-        data-testid="auth-message"
-        role="status"
-        aria-live="polite"
-        class="min-h-[18px] text-sm text-accent"
-      >
-        {{ form.message }}
-      </p>
-      <UiButton type="submit" block class="mt-[25px]" :disabled="busy">
+      <UiFormMessage id="register-message">{{ form.message }}</UiFormMessage>
+      <UiButton type="submit" block class="mt-6" :disabled="busy">
         Account aanmaken
         <template #trailing>&#8594;</template>
       </UiButton>

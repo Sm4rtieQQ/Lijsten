@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
       >
         <!-- Ruimte onder het h1 houdt de descender van de 'j' heel (§8.10). Past
              de titel niet, dan gaat hij naar een tweede regel (LST-0148). -->
-        <h1 class="min-w-0 overflow-hidden pb-[9px]">
+        <h1 class="min-w-0 overflow-hidden pb-title-tail">
           {{ onTasks ? "Mijn taken" : "Mijn lijstjes" }}
         </h1>
         <AccountMenu v-model:open="accountOpen" />
@@ -81,14 +81,14 @@ onBeforeUnmount(() => {
       <!-- De oranje streep van de lijstpagina staat waar het kopje
            OVERZICHT stond, met de sectieknop ernaast; de pill houdt zijn
            plek rechts (§7.4, LST-0041). De rij is zo hoog als de streep:
-           knop en pill steken er gelijk boven en onder uit. Met `mt-[5px]`
+           knop en pill steken er gelijk boven en onder uit. Met `title-line`
            staat de streep op dezelfde hoogte als onder de titel van een lijst
            (het titelveld daar is 5px hoger dan dit h1). De pill krijgt alle
            ruimte naast de knop; `-mr-1.5` telt het lege stuk achter de pijl mee
            (LST-0124). `z-1`: waar de twee elkaar raken wint de knop, ook in een
            browser die een container een eigen laag geeft. -->
       <div
-        class="mt-[5px] flex h-[3px] items-center gap-px"
+        class="mt-title-line flex h-accent-line items-center gap-px"
         data-testid="rule-row"
       >
         <div class="relative z-1 -mr-1.5 flex items-center gap-3">
@@ -102,11 +102,7 @@ onBeforeUnmount(() => {
           >
             {{ onTasks ? "Mijn lijstjes" : "Mijn taken" }}
             <template #trailing>
-              <svg
-                class="w-[21px] stroke-2"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
+              <svg class="w-5 stroke-2" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m9 18 6-6-6-6" />
               </svg>
             </template>

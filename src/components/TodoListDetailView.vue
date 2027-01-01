@@ -107,7 +107,7 @@ onBeforeUnmount(() => {
       />
 
       <header
-        class="mb-[25px] flex items-center justify-between gap-4"
+        class="mb-6 flex items-center justify-between gap-4"
         data-testid="back-row"
       >
         <UiButton
@@ -116,11 +116,7 @@ onBeforeUnmount(() => {
           @click="goBack"
         >
           <template #icon>
-            <svg
-              class="w-[21px] stroke-2"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
+            <svg class="w-5 stroke-2" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m15 18-6-6 6-6" />
             </svg>
           </template>

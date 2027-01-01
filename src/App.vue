@@ -262,10 +262,10 @@ onUnmounted(hideStorageFull);
 </script>
 
 <template>
-  <!-- App-shell: veilige zones (notch + home-indicator) via de
-       safe-area-tokens, AGENTS.md §8.12. -->
+  <!-- App-shell: de veilige zones (notch + home-indicator) zitten in de
+       `page`-tokens, AGENTS.md §8.12. -->
   <div
-    class="m-auto min-h-dvh w-[min(100%,760px)] pt-[calc(48px+--theme(--spacing-safe-top))] pr-[calc(28px+--theme(--spacing-safe-right))] pb-[calc(64px+--theme(--spacing-safe-bottom))] pl-[calc(28px+--theme(--spacing-safe-left))] max-sm:pt-[calc(32px+--theme(--spacing-safe-top))] max-sm:pr-[calc(18px+--theme(--spacing-safe-right))] max-sm:pb-[calc(48px+--theme(--spacing-safe-bottom))] max-sm:pl-[calc(18px+--theme(--spacing-safe-left))]"
+    class="m-auto min-h-dvh w-page pt-page-top pr-page-right pb-page-bottom pl-page-left max-sm:pt-page-top-sm max-sm:pr-page-right-sm max-sm:pb-page-bottom-sm max-sm:pl-page-left-sm"
   >
     <!-- Eén balk tegelijk: volle opslag (§7.5) gaat voor de groene
          bevestiging na e-mailverificatie (§7.6). -->
