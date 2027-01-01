@@ -1,9 +1,9 @@
 import {
-  createOutboxEntry,
   deletedTaskIds,
   pinnedKeys,
   pruneQueueForTodoList,
   reviveLists,
+  withOps,
 } from "../lib/outbox";
 import { mergeTodoLists } from "../lib/pullMerge";
 import { replayTodoLists } from "../lib/replayQueue";
@@ -88,10 +88,7 @@ function enqueue(
   const user = boundUser;
   if (!user) return;
   const queue = base ?? loadTaskQueue(user, browserStorage);
-  for (const op of Array.isArray(ops) ? ops : [ops]) {
-    queue.push(createOutboxEntry(op));
-  }
-  saveTaskQueue(user, queue, browserStorage);
+  saveTaskQueue(user, withOps(queue, ops), browserStorage);
   mutationCount += 1;
   markDirty();
 }

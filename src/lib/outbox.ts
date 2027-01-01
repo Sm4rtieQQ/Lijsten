@@ -410,6 +410,14 @@ export function createOutboxEntry(
   return entry;
 }
 
+/** De wachtrij met deze operatie(s) erachter. Puur: `queue` wijzigt niet. */
+export function withOps(
+  queue: readonly OutboxEntry[],
+  ops: OutboxOpPayload | readonly OutboxOpPayload[],
+): OutboxEntry[] {
+  return [...queue, ...[ops].flat().map((op) => createOutboxEntry(op))];
+}
+
 /** Hoort deze operatie bij lijst `listId` (de lijst zelf of een van haar items)? */
 function touchesList(entry: OutboxEntry, listId: string): boolean {
   switch (entry.type) {
