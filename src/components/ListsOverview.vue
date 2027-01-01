@@ -16,6 +16,7 @@ import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
+import UiTextLine from "./ui/UiTextLine.vue";
 
 /**
  * Het lijstenoverzicht: de lijstjes als kaarten, zoals het takenoverzicht
@@ -122,13 +123,9 @@ const draggedList = computed(() =>
         action="Maak een lijstje"
         @create="openNewListDialog"
       />
-      <p
-        v-else
-        class="text-center text-sm text-muted"
-        data-testid="lists-loading"
-      >
+      <UiTextLine v-else tone="loading" data-testid="lists-loading">
         Lijstjes ophalen…
-      </p>
+      </UiTextLine>
     </template>
     <OverviewCreateLink
       v-else

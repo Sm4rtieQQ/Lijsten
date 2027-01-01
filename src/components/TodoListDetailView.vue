@@ -8,11 +8,13 @@ import { useTodoLists } from "../composables/useTodoLists";
 import { countOpenTasks, openTasksText } from "../lib/openTasks";
 import type { TodoTab } from "../types/app";
 import EditableTitle from "./EditableTitle.vue";
+import IconChevronLeft from "./icons/IconChevronLeft.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import TaskCalendar from "./TaskCalendar.vue";
 import TasksSection from "./TasksSection.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiSegmented from "./ui/UiSegmented.vue";
+import UiTextLine from "./ui/UiTextLine.vue";
 
 /**
  * De pagina van één takenlijst (LST-0051), zoals de pagina van een lijst
@@ -116,9 +118,7 @@ onBeforeUnmount(() => {
           @click="goBack"
         >
           <template #icon>
-            <svg class="w-5 stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m15 18-6-6 6-6" />
-            </svg>
+            <IconChevronLeft class="w-5" />
           </template>
           Mijn taken
         </UiButton>
@@ -166,13 +166,13 @@ onBeforeUnmount(() => {
           />
         </div>
       </template>
-      <p
+      <UiTextLine
         v-else-if="!todoListsKnown"
-        class="text-center text-sm text-muted"
+        tone="loading"
         data-testid="todo-list-loading"
       >
         Takenlijst ophalen…
-      </p>
+      </UiTextLine>
     </template>
   </section>
 </template>

@@ -10,6 +10,8 @@ import UiDragHandle from "./ui/UiDragHandle.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiInput from "./ui/UiInput.vue";
+import UiRow from "./ui/UiRow.vue";
+import UiRowText from "./ui/UiRowText.vue";
 
 /**
  * Eén item in de detailweergave. De toestand (bewerken, gewapend, slepen)
@@ -50,32 +52,14 @@ const emit = defineEmits<{
 }>();
 
 /**
- * De rij; de toestand staat in `data-done`, `data-dragging` en
- * `data-drop="before|after"` (§8.15: de oranje lijn staat waar de rij landt).
- * De zwevende kopie (`ghost`) heeft een eigen rand, achtergrond en schaduw.
+ * Het bewerkveld heeft de maat van `UiRowText`. Een doorzichtige rand met een
+ * even grote negatieve marge, zoals de sync-pill: zo is het 44px hoog te raken
+ * en blijft de rij bij elke lettergrootte even hoog als zonder bewerken (§9).
  */
-const rowBase =
-  "group isolate flex min-h-item-row items-center gap-x-row-gap rounded-md border py-2 pr-snug pl-1 data-invalid:flex-wrap max-sm:pl-row-start";
-const rowInList =
-  "mb-2.5 border-row-line bg-row transition-row duration-quick ease-standard hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
-const rowGhost = "m-0 border-line bg-surface shadow-md";
+const fieldClasses =
+  "-my-touch-edge flex-1 cursor-text border-y-touch-edge border-transparent px-0.5 py-2 text-base leading-row group-data-done:text-done group-data-done:line-through";
 
-/** Tekst en bewerkveld: zelfde maat; afgevinkt grijs en doorgestreept (§8.5). */
-const textClasses =
-  "flex-1 px-0.5 py-2 text-base leading-row group-data-done:text-done group-data-done:line-through";
-/**
- * Onzichtbaar klikvlak van 44px hoog (§9, LST-0140), zoals de naam van een taak
- * in `TaskRow`; het vinkje ligt erboven (`z-1`, binnen de rij: `isolate`).
- */
-const textHitArea =
-  "relative after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2";
-/**
- * Een doorzichtige rand met een even grote negatieve marge, zoals de sync-pill:
- * zo blijft de rij bij elke lettergrootte even hoog als zonder bewerken.
- */
-const fieldHitArea = "-my-touch-edge border-y-touch-edge border-transparent";
-
-const rowEl = ref<HTMLElement | null>(null);
+const rowEl = ref<InstanceType<typeof UiRow> | null>(null);
 const inputEl = ref<InstanceType<typeof UiInput> | null>(null);
 
 // Bij bewerken meteen de focus in het veld, met de tekst geselecteerd.
@@ -93,19 +77,20 @@ watch(
 </script>
 
 <template>
-  <li
+  <UiRow
     ref="rowEl"
-    :class="[rowBase, ghost ? rowGhost : rowInList]"
-    :data-drag-id="ghost ? undefined : item.id"
-    :data-done="item.done || undefined"
-    :data-dragging="dragging || undefined"
-    :data-drop="dropSide ?? undefined"
+    size="item"
+    :drag-id="item.id"
+    :done="item.done"
+    :dragging="dragging"
+    :drop-side="dropSide"
+    :ghost="ghost"
     :data-invalid="error ? '' : undefined"
   >
     <UiDragHandle
       label="Sleep item om te verplaatsen"
       :grabbing="ghost"
-      @pointerdown="emit('handle-pointerdown', $event, rowEl)"
+      @pointerdown="emit('handle-pointerdown', $event, rowEl?.$el ?? null)"
     />
     <UiCheck
       class="z-1"
@@ -118,7 +103,7 @@ watch(
       ref="inputEl"
       v-model="editText"
       variant="bare"
-      :class="[textClasses, fieldHitArea, 'cursor-text']"
+      :class="fieldClasses"
       type="text"
       maxlength="160"
       :aria-label="'Pas item aan: ' + item.text"
@@ -127,12 +112,7 @@ watch(
       @keydown.esc.prevent="emit('cancel-edit')"
       @blur="emit('commit-edit')"
     />
-    <span
-      v-else
-      :class="[textClasses, textHitArea, 'min-w-0 cursor-pointer text-ink']"
-      @click="emit('toggle')"
-      >{{ item.text }}</span
-    >
+    <UiRowText v-else @click="emit('toggle')">{{ item.text }}</UiRowText>
     <UiIconButton
       variant="ghost"
       reveal
@@ -158,5 +138,5 @@ watch(
     <UiFieldError v-if="error" class="basis-full pr-0.5 pb-1.75 pl-item-text">
       {{ error }}
     </UiFieldError>
-  </li>
+  </UiRow>
 </template>

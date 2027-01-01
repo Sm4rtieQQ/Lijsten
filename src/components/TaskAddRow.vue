@@ -4,9 +4,9 @@ import { nextTick, ref, watch } from "vue";
 import { fieldResult } from "../composables/useStorageNotice";
 import type { TaskResult } from "../composables/useTasks";
 import AddInput from "./AddInput.vue";
+import UiAddForm from "./ui/UiAddForm.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
-import UiIconButton from "./ui/UiIconButton.vue";
 
 /**
  * `+ Taak toevoegen` onder een blok van de Taken-sectie (LST-0041). De knop
@@ -71,12 +71,7 @@ function onBlur(): void {
 
 <template>
   <div class="mt-1">
-    <form
-      v-if="open"
-      class="flex h-add-field-sm gap-1 rounded-lg border border-form-line bg-surface p-1 shadow-sm focus-within:border-focus focus-within:shadow-focus"
-      novalidate
-      @submit.prevent="submit"
-    >
+    <UiAddForm v-if="open" size="task" @submit="submit">
       <AddInput
         ref="inputEl"
         v-model="text"
@@ -86,12 +81,7 @@ function onBlur(): void {
         @keydown.esc.prevent="close"
         @blur="onBlur"
       />
-      <UiIconButton variant="solid" type="submit" label="Toevoegen">
-        <svg class="stroke-bold" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </UiIconButton>
-    </form>
+    </UiAddForm>
     <UiFieldError v-if="open && error" class="mx-1 mt-2">
       {{ error }}
     </UiFieldError>

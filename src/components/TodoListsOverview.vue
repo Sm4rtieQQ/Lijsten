@@ -19,6 +19,7 @@ import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
+import UiTextLine from "./ui/UiTextLine.vue";
 
 /**
  * Het takenoverzicht (LST-0051): de takenlijsten als kaarten, precies zoals
@@ -148,13 +149,9 @@ const draggedList = computed(() =>
         action="Maak een takenlijst"
         @create="openCreate"
       />
-      <p
-        v-else
-        class="text-center text-sm text-muted"
-        data-testid="todo-lists-loading"
-      >
+      <UiTextLine v-else tone="loading" data-testid="todo-lists-loading">
         Takenlijsten ophalen…
-      </p>
+      </UiTextLine>
     </template>
 
     <UiDialog v-model:open="newOpen" closable @submit="onCreate">

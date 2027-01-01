@@ -9,6 +9,8 @@ import IconTrash from "./icons/IconTrash.vue";
 import UiCheck from "./ui/UiCheck.vue";
 import UiDragHandle from "./ui/UiDragHandle.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
+import UiRow from "./ui/UiRow.vue";
+import UiRowText from "./ui/UiRowText.vue";
 
 /**
  * Eén taak in de Taken-sectie (LST-0041). Toont en meldt alleen (§5): de
@@ -55,7 +57,7 @@ const emit = defineEmits<{
   "handle-pointerdown": [event: PointerEvent, row: HTMLElement | null];
 }>();
 
-const rowEl = ref<HTMLElement | null>(null);
+const rowEl = ref<InstanceType<typeof UiRow> | null>(null);
 
 const done = computed(() => props.task.completedAt !== null);
 const rolledOver = computed(
@@ -80,54 +82,27 @@ const meta = computed(() => {
   }
   return null;
 });
-
-const rowBase =
-  "group isolate flex min-h-task-row items-center gap-row-gap rounded-md border py-1.5 pr-snug";
-const rowWithHandle = "pl-1 max-sm:pl-row-start";
-const rowWithoutHandle = "pl-row-gap";
-const rowInList =
-  "mb-2 border-row-line bg-row transition-row duration-quick ease-standard hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
-const rowGhost = "m-0 border-line bg-surface shadow-md";
-const rowChanged =
-  "data-changed:border-accent-line data-changed:bg-accent-soft";
-/* Alleen de rijen onder de kalender: met minder beweging verschijnt en
-   verdwijnt de tint zonder overgang, net als in `UiDayCell`. */
-const rowReducedMotion = "motion-reduce:transition-none";
-
-/**
- * Afgevinkt grijs en doorgestreept, net als een item (§8.5). Gewone tekst, geen
- * knop: voor toetsenbord en schermlezer is het vinkje de enige knop om af te
- * vinken (LST-0079). Een onzichtbaar klikvlak maakt hem 44px hoog (§9,
- * LST-0139); waar dat van het vinkje overlapt, ligt het vinkje boven (`z-1`,
- * binnen de rij: `isolate`).
- */
-const nameClasses =
-  "relative min-w-0 flex-1 cursor-pointer px-0.5 py-2 text-base leading-row break-words text-ink after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 group-data-done:text-done group-data-done:line-through";
 </script>
 
 <template>
-  <li
+  <UiRow
     ref="rowEl"
-    :class="[
-      rowBase,
-      handle ? rowWithHandle : rowWithoutHandle,
-      ghost ? rowGhost : rowInList,
-      rowChanged,
-      !handle && rowReducedMotion,
-    ]"
+    size="task"
+    :drag-id="task.id"
+    :done="done"
+    :dragging="dragging"
+    :drop-side="dropSide"
+    :ghost="ghost"
+    :handle="handle"
     :data-task-id="ghost ? undefined : task.id"
-    :data-drag-id="ghost ? undefined : task.id"
-    :data-done="done || undefined"
     :data-rolled-over="rolledOver || undefined"
-    :data-dragging="dragging || undefined"
-    :data-drop="dropSide ?? undefined"
     :data-changed="changed || undefined"
   >
     <UiDragHandle
       v-if="handle"
       label="Sleep taak om te verplaatsen"
       :grabbing="ghost"
-      @pointerdown="emit('handle-pointerdown', $event, rowEl)"
+      @pointerdown="emit('handle-pointerdown', $event, rowEl?.$el ?? null)"
     />
     <UiCheck
       class="z-1"
@@ -135,11 +110,11 @@ const nameClasses =
       :label="done ? 'Afvinken ongedaan maken' : 'Taak afvinken'"
       @click="emit('toggle')"
     />
-    <span
-      :class="nameClasses"
+    <UiRowText
+      class="break-words"
       data-testid="task-name"
       @click="emit('toggle')"
-      >{{ task.name }}</span
+      >{{ task.name }}</UiRowText
     >
     <!-- Zichtbaar `was: 04-12`; een schermlezer krijgt de volle zin als
          sr-only tekst (een aria-label op een span wordt vaak overgeslagen). -->
@@ -171,5 +146,5 @@ const nameClasses =
     >
       <IconTrash class="stroke-thin" />
     </UiIconButton>
-  </li>
+  </UiRow>
 </template>

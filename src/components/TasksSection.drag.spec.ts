@@ -219,7 +219,7 @@ describe("TasksSection — slepen (LST-0043)", () => {
     ).toBe("true");
     await drop();
     expect(mocks.moveTaskToDate).toHaveBeenCalledWith("d1", "2026-12-08");
-    expect(w().get("[data-testid=day-date]").text()).toBe("07-12");
+    expect(w().get("[data-testid=period-subtitle]").text()).toBe("07-12");
     expect(next.attributes("data-flash")).toBe("true");
     expect(w().get("[data-testid=drag-status]").text()).toBe(
       "Verplaatst naar dinsdag 08-12",
@@ -251,7 +251,7 @@ describe("TasksSection — slepen (LST-0043)", () => {
     await dragOver("m1", zone("prev").element);
     await drop();
     expect(mocks.moveTaskToDate).toHaveBeenCalledWith("m1", TODAY);
-    expect(w().get("[data-testid=day-date]").text()).toBe("08-12");
+    expect(w().get("[data-testid=period-subtitle]").text()).toBe("08-12");
   });
 
   it("tijdens een sleep: de pijlen die de taak aannemen zijn doel; gisteren niet (keuze B), de dagkop plakt", async () => {
@@ -286,7 +286,7 @@ describe("TasksSection — slepen (LST-0043)", () => {
       await w().get("[aria-label='Vorige dag']").trigger("click");
     }
     await nextTick();
-    expect(w().get("[data-testid=day-date]").text()).toBe("01-08");
+    expect(w().get("[data-testid=period-subtitle]").text()).toBe("01-08");
     await dragOver("o1", row("o2").element);
     expect(row("o2").attributes("data-drop")).toBeUndefined();
     expect(zone("day").attributes("data-drop-target")).toBeUndefined();
