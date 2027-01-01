@@ -72,16 +72,19 @@ function syncTime(iso: string): string {
 /**
  * Een gesynchroniseerde pill met een datum (een sync van een andere dag)
  * laat het woord weg: dot en datum passen dan op één rij naast
- * `Mijn taken >` op 360px (LST-0068). Het woord blijft in `aria-label` en
- * tooltip. Fout en wachtrij houden hun tekst altijd.
+ * `Mijn taken >` op 360px (LST-0068). Fout en wachtrij houden hun woorden
+ * altijd en laten zo nodig het tijdstip weg (`visibleTime`). `aria-label` en
+ * tooltip houden altijd beide. Net als `visibleTime` geen `computed`: die
+ * onthoudt "vandaag" en klopt na middernacht niet meer.
  */
-const hidesLabel = computed(
-  () =>
+function hidesLabel(): boolean {
+  return (
     status.value === "synced" &&
     !!lastSyncedAt.value &&
     !Number.isNaN(new Date(lastSyncedAt.value).getTime()) &&
-    !isToday(lastSyncedAt.value),
-);
+    !isToday(lastSyncedAt.value)
+  );
+}
 
 function fullTimestamp(iso: string | null): string {
   if (!iso) return "nog niet gesynchroniseerd";
@@ -89,8 +92,16 @@ function fullTimestamp(iso: string | null): string {
   return formatDateTime(iso) || "—";
 }
 
-/** Tijd voor naast de pill. */
-function shortTime(iso: string | null): string {
+/**
+ * Tijdstip in de pill, of `null` als het er niet bij past op 360px (LST-0076):
+ * bij een fout nooit, in de wachtrij alleen als de laatste sync vandaag was.
+ */
+function visibleTime(): string | null {
+  const iso = lastSyncedAt.value;
+  if (status.value === "error") return null;
+  if (status.value === "pending") {
+    return iso && isToday(iso) ? formatTime(iso) : null;
+  }
   return iso ? syncTime(iso) : "—";
 }
 
@@ -154,10 +165,12 @@ const ariaLabel = computed(
       <!-- Niet bezig: gekleurde dot + status. -->
       <template v-else>
         <span :class="dot" data-testid="sync-dot" aria-hidden="true" />
-        <span v-if="!hidesLabel" :class="label" data-testid="sync-label">{{
+        <span v-if="!hidesLabel()" :class="label" data-testid="sync-label">{{
           statusLabel
         }}</span>
-        <span :class="time">{{ shortTime(lastSyncedAt) }}</span>
+        <span v-if="visibleTime()" :class="time" data-testid="sync-time">{{
+          visibleTime()
+        }}</span>
       </template>
     </button>
   </div>

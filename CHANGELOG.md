@@ -20,6 +20,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 - Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk
   apparaat. Voorheen kon de server het antwoord afkappen en ontbrak de rest zonder melding.
+- Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
+  Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
+  laatste sync vandaag was.
 
 ## [1.6.0] — 2026-12-08
 
