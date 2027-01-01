@@ -151,10 +151,12 @@ function visibleTime(): string | null {
   return iso ? syncTime(iso) : "—";
 }
 
+/** Hele zinnen; `Synchroniseren…` heeft zijn leesteken al. */
 const tooltip = computed(
   () =>
-    `${statusLabel.value} · laatste sync: ${fullTimestamp(lastSyncedAt.value)}` +
-    (queueLength.value > 0 ? ` · wachtrij: ${queueLength.value}` : ""),
+    `${statusLabel.value}${isSyncing.value ? "" : "."} ` +
+    `Laatste sync: ${fullTimestamp(lastSyncedAt.value)}.` +
+    (queueLength.value > 0 ? ` ${queueLength.value} in de wachtrij.` : ""),
 );
 
 /*

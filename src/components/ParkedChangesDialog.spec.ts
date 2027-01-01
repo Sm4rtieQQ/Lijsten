@@ -107,7 +107,7 @@ describe("ParkedChangesDialog (LST-0070)", () => {
     ).toEqual(["Havermelk", "Een item"]);
     expect(
       rows().map((r) => r.get('[data-testid="parked-detail"]').text()),
-    ).toEqual(["Item toegevoegd · Boodschappen", "Item verwijderd"]);
+    ).toEqual(["Item toegevoegd aan Boodschappen", "Item verwijderd"]);
     expect(wrapper.html()).not.toContain("42501");
     expect(wrapper.html()).not.toContain("Geen toegang");
   });
@@ -116,14 +116,14 @@ describe("ParkedChangesDialog (LST-0070)", () => {
     await open(newItem("I1", "Havermelk"), newItem("I2", "Kaas"));
     expect(discardButton(0).attributes("aria-pressed")).toBe("false");
     expect(discardButton(0).attributes("aria-label")).toBe(
-      "Havermelk weggooien (Item toegevoegd · Boodschappen)",
+      "Havermelk weggooien (Item toegevoegd aan Boodschappen)",
     );
 
     await discardButton(0).trigger("click");
     expect(mocks.discardParked).not.toHaveBeenCalled();
     expect(discardButton(0).attributes("aria-pressed")).toBe("true");
     expect(discardButton(0).attributes("aria-label")).toBe(
-      "Bevestigen: Havermelk weggooien (Item toegevoegd · Boodschappen)",
+      "Bevestigen: Havermelk weggooien (Item toegevoegd aan Boodschappen)",
     );
     expect(wrapper.find('[data-testid="parked-warning"]').exists()).toBe(false);
 
