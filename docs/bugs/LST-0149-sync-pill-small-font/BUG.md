@@ -34,6 +34,7 @@ A browser font size changes `rem`, not `px`. Three things then move towards each
 
 - `tokens.css`: `--spacing-touch-drop`, at least 4.5 px. From 12 px up it is the same as `mt-1.5`.
 - `SyncIndicator.vue`: the second tap area uses that token and lies above the edge of the card (`z-1`).
+- `HomeView.vue`: the section button next to the pill goes one layer higher (`z-2`), so it still wins a tap wherever the two would meet.
 - `UiIconButton.vue`: the tap area of `ghost-round` (only the delete button on a card) starts at the top of the button, and sticks out below it only.
 
 ## Verification
@@ -44,6 +45,7 @@ Chromium, before and after, widths 360, 320 and 900 px, font sizes 9, 12, 16 and
 - At 9 px and 360 px wide, the folded pill is 44 px high or more over 45 px of its width (before: 12 px).
 - The account button (44.5 px) and the delete button (44.5 px or more) keep their 44 px at every size measured.
 - `tokens.spec.ts` and `UiIconButton.spec.ts` fail on the old code.
+- On the emulator at text sizes 1.0, 1.5 and 2.0, 360 and 320 px wide, no point of the section button goes to the pill, before or after.
 
 ## Notes
 

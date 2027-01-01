@@ -68,9 +68,9 @@ describe("HomeView — dialogen (AGENTS.md §8.3, §8.13)", () => {
     const dialog = newListDialog(w);
     expect(dialog.attributes("open")).toBeDefined();
     expect(dialog.attributes("aria-modal")).toBe("true");
-    expect(document.activeElement).toBe(
-      w.get('input[aria-label="Naam van het lijstje"]').element,
-    );
+    const field = w.get('input[aria-label="Naam van het lijstje"]');
+    expect(document.activeElement).toBe(field.element);
+    expect(field.attributes("placeholder")).toBe("Bijvoorbeeld: Boodschappen");
 
     expect(handleBack()).toBe(true);
     await nextTick();

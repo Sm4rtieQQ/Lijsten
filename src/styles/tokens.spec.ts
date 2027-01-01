@@ -439,17 +439,44 @@ describe("klikvlakken (§9, LST-0137)", () => {
   });
 
   // Met een heel kleine letter in de browser schuift alles in `rem` op, maar de
-  // accountknop (38px) niet. Het vlak is 44px en de pill ligt met zijn midden
-  // 17,8px onder die knop: het moet dus minstens 4,2px zakken, en boven de
-  // eerste kaart liggen.
+  // accountknop niet. Alles tussen die knop en het midden van de pill staat in
+  // px, dus de kleinste zakking is hier uit te rekenen.
   it("het tweede klikvlak blijft ook met een kleine letter onder de accountknop (LST-0149)", () => {
-    const drop = /^max\(([\d.]+)px, 0\.375rem\)$/.exec(
-      token(tokensCss, "--spacing-touch-drop") ?? "",
+    const px = (text: string | undefined, pattern: RegExp) =>
+      Number(pattern.exec(text ?? "")?.[1]);
+    const home = sources["components/HomeView.vue"];
+    const title =
+      px(token(tokensCss, "--text-3xl"), /^(\d+)px$/) *
+        px(mainCss, /h1 \{[^}]*line-height: ([\d.]+);/) +
+      px(home, /<h1 class="[^"]*\bpb-\[(\d+)px\]/);
+    const row = px(home, /class="mt-\[(\d+)px\] flex h-\[3px\]/) + 3 / 2;
+    const account = px(
+      sources["components/ui/UiIconButton.vue"],
+      /outline: `[^`]*\bsize-\[(\d+)px\]/,
     );
-    expect(Number(drop?.[1])).toBe(4.5);
-    expect(sources["components/SyncIndicator.vue"]).toContain(
-      " after:z-1 after:mt-touch-drop ",
+    const touch = px(token(tokensCss, "--spacing-touch"), /^(\d+)px$/);
+    const needed = touch / 2 - (title + row - account);
+    const drop = px(
+      token(tokensCss, "--spacing-touch-drop"),
+      /^max\(([\d.]+)px, 0\.375rem\)$/,
     );
+    expect(needed).toBeGreaterThan(0);
+    expect(drop).toBeGreaterThanOrEqual(needed);
+    expect(drop - needed).toBeLessThan(0.5);
+  });
+
+  // Het klikvlak ligt boven de eerste kaart (`z-1`), maar de sectieknop in
+  // dezelfde rij wint waar de twee elkaar raken.
+  it("het tweede klikvlak ligt onder de sectieknop (LST-0149)", () => {
+    const layer = (file: string, pattern: RegExp) =>
+      Number(pattern.exec(sources[file] ?? "")?.[1]);
+    const pill = layer("components/SyncIndicator.vue", /\bafter:z-(\d+) /);
+    const toggle = layer(
+      "components/HomeView.vue",
+      /<div class="relative z-(\d+) [^"]*">\s*<UiAccentLine/,
+    );
+    expect(pill).toBe(1);
+    expect(toggle).toBeGreaterThan(pill);
   });
 
   // Uitgeklapt ligt de accountknop over het rechter eind: daar hoort het
