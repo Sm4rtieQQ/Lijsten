@@ -139,6 +139,11 @@
   --spacing-touch-edge: 13px;
   --border-width-touch-edge: var(--spacing-touch-edge);
 
+  /* Zoveel lager ligt het tweede klikvlak van de sync-pill, zodat het onder de
+     accountknop begint. Minstens 4,5px: die knop krimpt niet mee met een kleine
+     letter in de browser (LST-0149). */
+  --spacing-touch-drop: max(4.5px, 0.375rem);
+
   /* Ruimte rechts in een wachtwoordveld voor de oog-knop. In px, net als de
      knop: in `rem` zou een lang wachtwoord er met een kleine lettergrootte in
      de browser onder verdwijnen. */

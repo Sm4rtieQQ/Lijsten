@@ -377,10 +377,24 @@ describe("klikvlakken (§9, LST-0137)", () => {
     const pill = sources["components/SyncIndicator.vue"] ?? "";
     const classes = /const pill = (\[[\s\S]*?\n\]);/.exec(pill)?.[1] ?? "";
     expect(classes).toContain(
-      "after:top-1/2 after:mt-1.5 after:h-touch after:w-touch-grow ",
+      "after:top-1/2 after:z-1 after:mt-touch-drop after:h-touch after:w-touch-grow ",
     );
     expect(classes).toContain("overflow-hidden");
     expect(classes).not.toMatch(/["\s]relative["\s]/);
+  });
+
+  // Met een heel kleine letter in de browser schuift alles in `rem` op, maar de
+  // accountknop (38px) niet. Het vlak is 44px en de pill ligt met zijn midden
+  // 17,8px onder die knop: het moet dus minstens 4,2px zakken, en boven de
+  // eerste kaart liggen.
+  it("het tweede klikvlak blijft ook met een kleine letter onder de accountknop (LST-0149)", () => {
+    const drop = /^max\(([\d.]+)px, 0\.375rem\)$/.exec(
+      token(tokensCss, "--spacing-touch-drop") ?? "",
+    );
+    expect(Number(drop?.[1])).toBe(4.5);
+    expect(sources["components/SyncIndicator.vue"]).toContain(
+      " after:z-1 after:mt-touch-drop ",
+    );
   });
 
   // Uitgeklapt ligt de accountknop over het rechter eind: daar hoort het
