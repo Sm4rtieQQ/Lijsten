@@ -20,6 +20,7 @@ import { handleBack } from "../composables/useBackNavigation";
 import { formatDateTime } from "../lib/taskFormat";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
 import { stubDialog } from "../lib/testing/dialogStub";
+import UiButton from "./ui/UiButton.vue";
 
 const CREATED = new Date(2026, 11, 1, 8, 0).toISOString();
 const UPDATED = new Date(2026, 11, 5, 17, 30).toISOString();
@@ -85,6 +86,16 @@ afterEach(() => {
 });
 
 describe("TaskDetailDialog — velden (LST-0042)", () => {
+  it("`Annuleren` en `Opslaan` zijn een gelijk paar (LST-0113)", () => {
+    const pair = mountDialog()
+      .findAllComponents(UiButton)
+      .map((button) => [button.text(), button.props("variant")]);
+    expect(pair).toEqual([
+      ["Annuleren", "outline"],
+      ["Opslaan", "solid"],
+    ]);
+  });
+
   it("opent als modale dialoog met de taak ingevuld", async () => {
     mountDialog();
     await nextTick();
