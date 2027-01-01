@@ -9,6 +9,7 @@ import {
 } from "vue";
 
 import { useArmedConfirm } from "../composables/useArmedConfirm";
+import { useChangedTint } from "../composables/useChangedTint";
 import { useTaskCalendar } from "../composables/useTaskCalendar";
 import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
@@ -29,7 +30,8 @@ const MAX_ROWS = 8;
  * open taken of het vinkje, daaronder Niet ingepland, en dan de taken van wat
  * er gekozen is. Rijen afvinken, bewerken (`TaskDetailDialog`) en verwijderen
  * in twee stappen (§8.6), zoals in `TasksSection`; slepen en toevoegen horen
- * bij "Per dag", waar `Open deze dag` naartoe gaat (`open-day`).
+ * bij "Per dag", waar `Open deze dag` naartoe gaat (`open-day`). Wat een
+ * synchronisatie net veranderde is kort getint (`useChangedTint`, LST-0087).
  *
  * De ouder geeft de terugknop door via `handleBack` (§8.13): eerst een
  * gewapende knop, dan terug naar deze week met vandaag gekozen. Het
@@ -45,6 +47,10 @@ const emit = defineEmits<{ "open-day": [date: string] }>();
 
 const { toggleTask, deleteTask } = useTasks();
 const { startClock } = useToday();
+const { changedDays, unassignedChanged, changedTaskIds } = useChangedTint(
+  () => props.todoListId,
+  () => props.active,
+);
 const {
   today,
   selectedDay,
@@ -59,7 +65,7 @@ const {
   unassigned,
   isHome,
   goHome,
-} = useTaskCalendar(() => props.todoListId);
+} = useTaskCalendar(() => props.todoListId, changedDays);
 
 let stopClock: (() => void) | null = null;
 onMounted(() => {
@@ -185,9 +191,9 @@ defineExpose({ handleBack });
         aria-live="polite"
         data-testid="calendar-range"
       >
-        <span class="text-lg leading-[1.25] font-bold">{{ rangeTitle }}</span>
+        <span class="text-lg leading-tight font-bold">{{ rangeTitle }}</span>
         <span
-          class="font-sans text-xs leading-[1.3] font-medium tracking-normal text-muted"
+          class="font-sans text-xs leading-caption font-medium tracking-normal text-muted"
           >5 weken</span
         >
       </h2>
@@ -200,7 +206,7 @@ defineExpose({ handleBack });
 
     <UiWeekGrid
       ref="gridEl"
-      class="mt-[10px]"
+      class="mt-2.5"
       :days="days"
       :label="rangeTitle"
       :model-value="selectedDay"
@@ -214,6 +220,7 @@ defineExpose({ handleBack });
       :label="formatUnassignedLabel(unassigned.length)"
       :open="unassigned.length"
       :selected="selectedDay === null"
+      :changed="unassignedChanged"
       data-testid="calendar-unassigned"
       @click="selectUnassigned"
     />
@@ -242,6 +249,7 @@ defineExpose({ handleBack });
           :task="task"
           :today="today"
           :handle="false"
+          :changed="changedTaskIds.includes(task.id)"
           :armed="isArmed(task.id)"
           @toggle="toggleTask(task.id)"
           @open="openTaskId = task.id"
@@ -261,7 +269,7 @@ defineExpose({ handleBack });
         <UiButton
           variant="text"
           size="sm"
-          class="min-h-touch px-[2px]"
+          class="min-h-touch px-0.5"
           :aria-expanded="showAll"
           data-testid="calendar-more"
           @click="showAll = !showAll"
@@ -273,7 +281,7 @@ defineExpose({ handleBack });
         <UiButton
           variant="text"
           size="sm"
-          class="min-h-touch px-[2px]"
+          class="min-h-touch px-0.5"
           data-testid="calendar-open-day"
           @click="emit('open-day', selectedDay)"
         >

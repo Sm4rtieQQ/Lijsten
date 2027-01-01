@@ -4,6 +4,7 @@ import type { Task } from "../types/app";
 import {
   CALENDAR_DAYS,
   calendarDays,
+  changedByPull,
   dayMarks,
   earliestPage,
   weekStart,
@@ -181,5 +182,108 @@ describe("dayMarks — open en afgerond per dag", () => {
 
   it("zonder taken is er niets", () => {
     expect(dayMarks([], "L", TODAY).size).toBe(0);
+  });
+});
+
+describe("changedByPull — wat een synchronisatie veranderde (LST-0087)", () => {
+  const TODAY = "2026-12-30";
+  const MON = "2027-01-04";
+  const TUE = "2027-01-05";
+  const planned = task({ id: "planned", plannedDate: MON });
+  const loose = task({ id: "loose" });
+  const before = [planned, loose];
+  const changes = (after: Task[], from: Task[] = before) =>
+    changedByPull(from, after, "L", TODAY);
+  const NOTHING = { days: [], unassigned: false, taskIds: [] };
+
+  it("een nieuwe taak: haar dag en de taak", () => {
+    const added = task({ id: "added", plannedDate: TUE });
+    expect(changes([...before, added])).toEqual({
+      days: [TUE],
+      unassigned: false,
+      taskIds: ["added"],
+    });
+  });
+
+  it("verplaatst tussen twee dagen: beide dagen", () => {
+    const { days, unassigned, taskIds } = changes([
+      { ...planned, plannedDate: TUE },
+      loose,
+    ]);
+    expect(days.sort()).toEqual([MON, TUE]);
+    expect(unassigned).toBe(false);
+    expect(taskIds).toEqual(["planned"]);
+  });
+
+  it("afgerond: van de plandag naar de dag van afronden", () => {
+    const { days, taskIds } = changes([
+      {
+        ...planned,
+        completedAt: `${TODAY}T10:00:00.000Z`,
+        completedOn: TODAY,
+      },
+      loose,
+    ]);
+    expect(days.sort()).toEqual([TODAY, MON]);
+    expect(taskIds).toEqual(["planned"]);
+  });
+
+  it("afgerond op de plandag zelf: het totaal blijft gelijk, de dag telt wel", () => {
+    const today = task({ id: "today", plannedDate: TODAY });
+    const ticked = {
+      ...today,
+      completedAt: `${TODAY}T10:00:00.000Z`,
+      completedOn: TODAY,
+    };
+    expect(changes([ticked], [today]).days).toEqual([TODAY]);
+  });
+
+  it("verwijderd: de dag, en geen taak om te tinten", () => {
+    expect(changes([loose])).toEqual({
+      days: [MON],
+      unassigned: false,
+      taskIds: [],
+    });
+    // Ook als er daarna niets meer over is.
+    expect(changes([])).toEqual({ days: [MON], unassigned: true, taskIds: [] });
+  });
+
+  it("Niet ingepland: erbij, en ingepland door een ander apparaat", () => {
+    expect(changes([...before, task({ id: "extra" })])).toEqual({
+      days: [],
+      unassigned: true,
+      taskIds: ["extra"],
+    });
+    expect(changes([planned, { ...loose, plannedDate: TUE }])).toEqual({
+      days: [TUE],
+      unassigned: true,
+      taskIds: ["loose"],
+    });
+  });
+
+  it("een andere naam: alleen de taak", () => {
+    expect(changes([{ ...planned, name: "Anders" }, loose])).toEqual({
+      ...NOTHING,
+      taskIds: ["planned"],
+    });
+  });
+
+  it("een andere takenlijst telt niet; ernaartoe verplaatst wel", () => {
+    const other = task({ id: "other", todoListId: "M", plannedDate: MON });
+    expect(changes([...before, other])).toEqual(NOTHING);
+    expect(
+      changes([...before, { ...other, todoListId: "L" }], [...before, other]),
+    ).toEqual({ days: [MON], unassigned: false, taskIds: ["other"] });
+  });
+
+  it("een eigen wijziging die terugkomt met een nieuwe tijd telt niet", () => {
+    const later = "2026-12-30T12:00:00.000Z";
+    expect(changes(before.map((t) => ({ ...t, updatedAt: later })))).toEqual(
+      NOTHING,
+    );
+  });
+
+  it("de eerste vulling telt niet", () => {
+    expect(changes(before, [])).toEqual(NOTHING);
   });
 });

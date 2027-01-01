@@ -31,7 +31,7 @@ const props = withDefaults(
 );
 
 const base =
-  "group flex h-touch min-w-0 items-center rounded-md border transition-[background-color,border-color] duration-180 ease-[ease] motion-reduce:transition-none aria-pressed:bg-accent-soft data-changed:border-accent-line data-changed:bg-accent-soft";
+  "group flex h-touch min-w-0 items-center rounded-md border transition-[background-color,border-color] duration-180 ease-standard motion-reduce:transition-none aria-pressed:bg-accent-soft data-changed:border-accent-line data-changed:bg-accent-soft";
 
 /* De rand van vandaag wijkt voor die van een wijziging, los van de volgorde
    waarin Tailwind de regels schrijft. */
@@ -62,7 +62,7 @@ defineExpose({
     :data-changed="changed || undefined"
   >
     <span
-      class="text-sm leading-[1.1] font-semibold whitespace-nowrap group-data-past:font-medium group-data-past:text-muted"
+      class="text-sm leading-compact font-semibold whitespace-nowrap group-data-past:font-medium group-data-past:text-muted"
       >{{ text }}</span
     >
     <!-- Vaste hoogte: een dag zonder markering houdt zijn nummer op dezelfde

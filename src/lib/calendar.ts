@@ -1,7 +1,7 @@
 import type { Task } from "../types/app";
 import { addDays } from "./localDate";
 import { TASK_WINDOW_DAYS } from "./sync";
-import { dayOfTask } from "./taskSelectors";
+import { dayOfTask, unassignedTasks } from "./taskSelectors";
 
 /**
  * Regels van de kalender van een takenlijst (LST-0084), zonder DOM: welke
@@ -68,4 +68,59 @@ export function dayMarks(
     marks.set(day, mark);
   }
   return marks;
+}
+
+/** Wat een pull in één takenlijst veranderde, voor de tint (LST-0087). */
+export interface PullChanges {
+  /** De dagen met een ander aantal open of afgeronde taken. */
+  days: string[];
+  /** Is het aantal in Niet ingepland anders? */
+  unassigned: boolean;
+  /** Nieuwe taken, en taken met een andere naam, plandag of afrondingsdag. */
+  taskIds: string[];
+}
+
+/**
+ * Vergelijkt de taken van vlak vóór en ná een pull. Een wijziging van dit
+ * apparaat staat al in `before` en telt dus niet, ook niet als de server haar
+ * terugstuurt met een nieuwe `updatedAt`. Stond er nog geen enkele taak op het
+ * apparaat, dan is dit de eerste vulling en geen wijziging.
+ */
+export function changedByPull(
+  before: readonly Task[],
+  after: readonly Task[],
+  todoListId: string,
+  today: string,
+): PullChanges {
+  if (before.length === 0) return { days: [], unassigned: false, taskIds: [] };
+
+  const marksBefore = dayMarks(before, todoListId, today);
+  const marksAfter = dayMarks(after, todoListId, today);
+  const days = [...new Set([...marksBefore.keys(), ...marksAfter.keys()])];
+
+  const inList = (task: Task): boolean => task.todoListId === todoListId;
+  const known = new Map(before.filter(inList).map((task) => [task.id, task]));
+
+  return {
+    days: days.filter((day) => {
+      const a = marksBefore.get(day);
+      const b = marksAfter.get(day);
+      return a?.open !== b?.open || a?.done !== b?.done;
+    }),
+    unassigned:
+      unassignedTasks(before, todoListId, today).length !==
+      unassignedTasks(after, todoListId, today).length,
+    taskIds: after
+      .filter((task) => {
+        if (!inList(task)) return false;
+        const old = known.get(task.id);
+        return (
+          !old ||
+          old.name !== task.name ||
+          old.plannedDate !== task.plannedDate ||
+          old.completedOn !== task.completedOn
+        );
+      })
+      .map((task) => task.id),
+  };
 }

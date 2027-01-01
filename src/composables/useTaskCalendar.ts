@@ -58,9 +58,13 @@ interface TaskCalendar {
  *
  * Leest alleen `tasks`, dezelfde cache als "Per dag", en haalt niets op: de
  * oudste pagina valt binnen het 90-dagenvenster, dus alles werkt offline.
+ *
+ * `changedDays`: de dagen die een synchronisatie net wijzigde
+ * (`useChangedTint`).
  */
 export function useTaskCalendar(
   todoListId: MaybeRefOrGetter<string>,
+  changedDays: MaybeRefOrGetter<readonly string[]>,
 ): TaskCalendar {
   const { tasks } = useTasks();
   const { today } = useToday();
@@ -90,7 +94,7 @@ export function useTaskCalendar(
         done,
         today: date === today.value,
         past: date < today.value,
-        changed: false,
+        changed: toValue(changedDays).includes(date),
       };
     }),
   );

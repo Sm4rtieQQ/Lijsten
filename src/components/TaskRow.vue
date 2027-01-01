@@ -23,6 +23,8 @@ import UiIconButton from "./ui/UiIconButton.vue";
  *   regelt `TasksSection`. `data-dragging` en `data-drop` als bij een item.
  *   Ook gebruikt als zwevende kopie (`ghost`). `handle` uit laat het handvat
  *   weg: de rijen onder de kalender versleep je niet (LST-0085).
+ * - `changed`: net gewijzigd door een synchronisatie, `data-changed` met de
+ *   tint van `UiDayCell` (LST-0087). Alleen de kalender geeft hem mee.
  */
 const props = withDefaults(
   defineProps<{
@@ -34,6 +36,7 @@ const props = withDefaults(
     dropSide?: DropSide | null;
     ghost?: boolean;
     handle?: boolean;
+    changed?: boolean;
   }>(),
   {
     armed: false,
@@ -41,6 +44,7 @@ const props = withDefaults(
     dropSide: null,
     ghost: false,
     handle: true,
+    changed: false,
   },
 );
 
@@ -84,6 +88,11 @@ const rowWithoutHandle = "pl-[11px]";
 const rowInList =
   "mb-2 border-row-line bg-row transition-all duration-180 ease-[ease] hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
 const rowGhost = "m-0 border-line bg-surface shadow-md";
+const rowChanged =
+  "data-changed:border-accent-line data-changed:bg-accent-soft";
+/* Alleen de rijen onder de kalender: met minder beweging verschijnt en
+   verdwijnt de tint zonder overgang, net als in `UiDayCell`. */
+const rowReducedMotion = "motion-reduce:transition-none";
 
 /** Sleephandvat, zelfde als bij een item; alleen hier neemt een vinger het gebaar over (§8.15). */
 const handleClasses =
@@ -105,6 +114,8 @@ const nameClasses =
       rowBase,
       handle ? rowWithHandle : rowWithoutHandle,
       ghost ? rowGhost : rowInList,
+      rowChanged,
+      !handle && rowReducedMotion,
     ]"
     :data-task-id="ghost ? undefined : task.id"
     :data-drag-id="ghost ? undefined : task.id"
@@ -112,6 +123,7 @@ const nameClasses =
     :data-rolled-over="rolledOver || undefined"
     :data-dragging="dragging || undefined"
     :data-drop="dropSide ?? undefined"
+    :data-changed="changed || undefined"
   >
     <button
       v-if="handle"

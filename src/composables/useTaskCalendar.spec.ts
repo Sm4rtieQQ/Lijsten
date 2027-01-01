@@ -48,10 +48,10 @@ const done = (completedOn: string, overrides: Partial<Task> = {}): Task =>
 const ids = (list: readonly Task[]): string[] => list.map((t) => t.id);
 
 let scope: EffectScope;
-function setup(tasks: Task[] = []) {
+function setup(tasks: Task[] = [], changedDays: string[] = []) {
   mocks.state!.tasks.value = tasks;
   scope = effectScope();
-  const calendar = scope.run(() => useTaskCalendar("L"))!;
+  const calendar = scope.run(() => useTaskCalendar("L", changedDays))!;
   const day = (date: string) =>
     calendar.days.value.find((d) => d.date === date);
   return { calendar, day };
@@ -72,6 +72,12 @@ describe("useTaskCalendar — dagen (LST-0086)", () => {
     expect(day(TODAY)).toMatchObject({ text: "30", today: true, past: false });
     expect(day("2026-12-29")).toMatchObject({ today: false, past: true });
     expect(day("2027-01-01")).toMatchObject({ text: "1 jan", past: false });
+  });
+
+  it("geeft door welke dagen net gewijzigd zijn (LST-0087)", () => {
+    const { calendar } = setup([], ["2027-01-04"]);
+    const changed = calendar.days.value.filter((d) => d.changed);
+    expect(changed.map((d) => d.date)).toEqual(["2027-01-04"]);
   });
 
   it("telt open en afgerond per dag, alleen van deze takenlijst", () => {

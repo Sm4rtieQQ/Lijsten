@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
-import { nextTick, ref, type Ref } from "vue";
+import { nextTick, ref, shallowRef, type Ref, type ShallowRef } from "vue";
 
 import type { Task } from "../types/app";
 
 const mocks = vi.hoisted(() => ({
   tasks: null as unknown as Ref<Task[]>,
+  lastPull: null as unknown as ShallowRef<{
+    before: readonly Task[];
+    after: readonly Task[];
+  } | null>,
   today: null as unknown as Ref<string>,
   toggleTask: vi.fn(),
   deleteTask: vi.fn(),
@@ -17,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../composables/useTasks", () => ({
   useTasks: () => ({
     tasks: mocks.tasks,
+    lastPull: mocks.lastPull,
     toggleTask: mocks.toggleTask,
     deleteTask: mocks.deleteTask,
     updateTask: mocks.updateTask,
@@ -83,6 +88,7 @@ let restoreDialog: () => void;
 beforeEach(() => {
   restoreDialog = stubDialog();
   mocks.tasks = ref([]);
+  mocks.lastPull = shallowRef(null);
   mocks.today = ref(TODAY);
   mocks.toggleTask.mockReset().mockImplementation((id: string) => {
     mocks.tasks.value = mocks.tasks.value.map((t) =>
@@ -340,5 +346,108 @@ describe("TaskCalendar — middernacht", () => {
     expect(heading()).toBe("DONDERDAG 31 DECEMBER (0)");
     expect(unassigned.attributes("aria-label")).toBe("Niet ingepland, 1 taak");
     expect(document.querySelector("dialog[open]")).not.toBeNull();
+  });
+});
+
+describe("TaskCalendar — tint na een synchronisatie (LST-0087)", () => {
+  /** Wat `pullFromServer` doet: `lastPull` zetten en de taken vervangen. */
+  async function pull(after: Task[]): Promise<void> {
+    mocks.lastPull.value = { before: mocks.tasks.value, after };
+    mocks.tasks.value = after;
+    await nextTick();
+  }
+  const changedDates = (w: VueWrapper) =>
+    w
+      .findAll("[data-date][data-changed]")
+      .map((c) => c.attributes("data-date"));
+  const changedRows = (w: VueWrapper) =>
+    w
+      .findAll("[data-task-id][data-changed]")
+      .map((r) => r.attributes("data-task-id"));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("een dag die niet gekozen is krijgt data-changed, en is het na 2000 ms kwijt", async () => {
+    const a = task({ id: "a" });
+    const { w, cell, unassigned, rowIds } = setup([a]);
+    await pull([a, task({ plannedDate: "2027-01-05" })]);
+    expect(changedDates(w)).toEqual(["2027-01-05"]);
+    expect(cell("2027-01-05").attributes("aria-pressed")).toBe("false");
+    expect(unassigned.attributes("data-changed")).toBeUndefined();
+    expect(rowIds()).toEqual(["a"]);
+    expect(changedRows(w)).toEqual([]);
+
+    vi.advanceTimersByTime(1999);
+    await nextTick();
+    expect(changedDates(w)).toEqual(["2027-01-05"]);
+    vi.advanceTimersByTime(1);
+    await nextTick();
+    expect(changedDates(w)).toEqual([]);
+  });
+
+  it("Niet ingepland en de gewijzigde rijen, ook na het kiezen van een andere dag", async () => {
+    const a = task({ id: "a" });
+    const { w, unassigned } = setup([a]);
+    await pull([a, task({ id: "b" }), task({ id: "c", plannedDate: null })]);
+    expect(changedDates(w)).toEqual([TODAY]);
+    expect(changedRows(w)).toEqual(["b"]);
+    expect(unassigned.attributes("data-changed")).toBeDefined();
+
+    await unassigned.trigger("click");
+    expect(changedRows(w)).toEqual(["c"]);
+
+    vi.advanceTimersByTime(2000);
+    await nextTick();
+    expect(changedRows(w)).toEqual([]);
+    expect(unassigned.attributes("data-changed")).toBeUndefined();
+  });
+
+  it("met minder beweging: dezelfde attributen, even lang", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { w } = setup([task({ id: "a" })]);
+    await pull([...mocks.tasks.value, task({ id: "b" })]);
+    expect(changedDates(w)).toEqual([TODAY]);
+    expect(changedRows(w)).toEqual(["b"]);
+    vi.advanceTimersByTime(2000);
+    await nextTick();
+    expect(changedDates(w)).toEqual([]);
+    expect(changedRows(w)).toEqual([]);
+  });
+
+  it("afvinken op dit apparaat en de eerste vulling tinten niet", async () => {
+    const { w } = setup([]);
+    await pull([task({ id: "a" })]);
+    expect(changedDates(w)).toEqual([]);
+    await w.get("[data-task-id=a] button").trigger("click");
+    expect(mocks.toggleTask).toHaveBeenCalledWith("a");
+    // De server stuurt dezelfde wijziging terug, met een nieuwe tijd.
+    await pull(
+      mocks.tasks.value.map((t) => ({
+        ...t,
+        updatedAt: "2026-12-30T12:00:00.000Z",
+      })),
+    );
+    expect(changedDates(w)).toEqual([]);
+    expect(changedRows(w)).toEqual([]);
+  });
+
+  it("verborgen: de tint verdwijnt meteen", async () => {
+    const { w } = setup([task({ id: "a" })]);
+    await pull([...mocks.tasks.value, task({ id: "b" })]);
+    expect(changedDates(w)).toEqual([TODAY]);
+    await w.setProps({ active: false });
+    expect(changedDates(w)).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
