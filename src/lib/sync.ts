@@ -14,6 +14,8 @@ import { isParked, type OutboxEntry, type QueueKind } from "../types/sync";
 import type { List, Task, TodoList } from "../types/app";
 import type { Database, TasksRow, TodoListsRow } from "./database.types";
 import { addDays } from "./localDate";
+import { keepInCopy } from "./sentCopy";
+import { TASK_WINDOW_DAYS } from "./taskWindow";
 import {
   loadQueue,
   saveQueue,
@@ -23,6 +25,7 @@ import {
   saveTaskQueue,
   loadTaskSyncMeta,
   saveTaskSyncMeta,
+  storageWasFull,
   queueKey,
   taskQueueKey,
   type StorageBackend,
@@ -104,8 +107,8 @@ export interface FlushResult {
 interface FlushOptions {
   /**
    * Ook de geparkeerde operaties opnieuw proberen (#10), elk één keer. Bij
-   * een volledige sync (de pill `Probeer opnieuw`, de swipe, terugkeren naar
-   * de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
+   * een volledige sync (`Probeer opnieuw` in het venster, de swipe, terugkeren
+   * naar de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
    */
   retryParked?: boolean;
   /**
@@ -129,7 +132,20 @@ export async function flushOutbox(
   // samengevoegde wachtrij wordt meteen opgeslagen, zodat een afgebroken run
   // niet opnieuw met de oude, langere wachtrij begint.
   const queue = compactOutbox(stored);
-  if (queue.length !== stored.length) store.save(userId, queue, backend);
+  if (queue.length !== stored.length) {
+    store.save(userId, queue, backend);
+    // Gemaakt en weer verwijderd valt hier weg zonder versturen (LST-0096). Wat
+    // nog wacht, blijft uit de kopie: dat zou plek kosten die de wachtrij
+    // tijdens het versturen nodig heeft.
+    const kept = new Set(queue.map((entry) => entry.opId));
+    const leaving = stored.filter((entry) => !kept.has(entry.opId));
+    keepInCopy(
+      userId,
+      kind,
+      { before: leaving, leaving, after: queue },
+      backend,
+    );
+  }
   if (queue.length === 0) {
     return {
       ok: true,
@@ -167,15 +183,25 @@ export async function flushOutbox(
    * versturen is toegevoegd (of weggehaald, bv. door een verwijderde lijst)
    * blijft zo staan. Verstuurde operaties komen nooit terug in de wachtrij,
    * anders worden ze bij de retry dubbel verstuurd.
+   *
+   * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
+   * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
+   * Wie dit aanroept, geeft het resultaat door aan `keepInCopy`: daarna staat
+   * het verstuurde nergens anders meer (LST-0096).
    */
-  const settle = (): OutboxEntry[] => {
+  const takeOutSent = (): {
+    before: OutboxEntry[];
+    leaving: OutboxEntry[];
+    after: OutboxEntry[];
+  } => {
     const doneIds = new Set(done.map((entry) => entry.opId));
-    const next = store
+    const before = store
       .load(userId, backend)
-      .filter((entry) => !doneIds.has(entry.opId))
       .map((entry) => updated.get(entry.opId) ?? entry);
-    store.save(userId, next, backend);
-    return next;
+    const leaving = before.filter((entry) => doneIds.has(entry.opId));
+    const after = before.filter((entry) => !doneIds.has(entry.opId));
+    store.save(userId, after, backend);
+    return { before, leaving, after };
   };
 
   /**
@@ -248,23 +274,26 @@ export async function flushOutbox(
         cleared: true,
       };
     }
-    const nextQueue = settle();
+    const settled = takeOutSent();
+    const nextQueue = settled.after;
     const parked = nextQueue.filter(isParked);
     const error =
       failure ??
       (parked.length > 0
         ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
         : null);
-    store.saveMeta(
-      userId,
+    const meta: SyncMeta =
       error === null && !missingTable
         ? { lastSyncedAt: new Date().toISOString(), lastError: null }
         : {
             lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,
             lastError: error,
-          },
-      backend,
-    );
+          };
+    // Best effort, zoals `markSynced` (§7.5): past de meta niet, dan gaat het
+    // verstuurde toch de kopie in en gaat de run gewoon door.
+    storageWasFull(() => store.saveMeta(userId, meta, backend));
+    // Pas na de meta: de kopie neemt nooit de ruimte in die zij nodig heeft.
+    keepInCopy(userId, kind, settled, backend);
     return {
       ok: failure === null,
       error,
@@ -290,9 +319,31 @@ export async function flushOutbox(
   const succeeded = (entries: readonly OutboxEntry[]): void => {
     done.push(...entries);
     syncedCount += entries.length;
+    // Een geparkeerde operatie die alsnog lukt, gaat meteen uit de opslag:
+    // anders kan de gebruiker haar nog weggooien, met alles wat erachter wacht
+    // (LST-0070). Is de opslag gewist, dan blijft ze leeg. Wat er zo uit gaat,
+    // moet in de kopie staan, net als aan het eind (LST-0096).
+    if (entries.some(isParked) && backend.getItem(store.key(userId)) !== null) {
+      keepInCopy(userId, kind, takeOutSent(), backend);
+    }
+  };
+
+  /**
+   * Wat de gebruiker intussen weggooide (LST-0070) gaat de deur niet meer uit;
+   * wat daardoor veranderde, gaat in zijn nieuwe vorm. Is de opslag gewist
+   * (uitloggen), dan maakt de run af wat hij al had.
+   */
+  const dropDiscarded = (): void => {
+    if (backend.getItem(store.key(userId)) === null) return;
+    const stored = new Map(
+      store.load(userId, backend).map((entry) => [entry.opId, entry]),
+    );
+    const left = pending.flatMap((entry) => stored.get(entry.opId) ?? []);
+    pending.splice(0, pending.length, ...left);
   };
 
   for (;;) {
+    dropDiscarded();
     // Opeenvolgende creates/deletes gaan samen in één request (§7.3); wat
     // achter een geparkeerde operatie wacht, slaan we over (#10).
     const batch = nextBatch(readyEntries(pending, blocked));
@@ -1100,8 +1151,7 @@ export async function pullListsFromServer(
   }
 }
 
-/** Zoveel dagen afgeronde taken houdt het apparaat bij (besluit 7, LST-0039). */
-export const TASK_WINDOW_DAYS = 90;
+export { TASK_WINDOW_DAYS };
 
 const TASK_COLUMNS =
   "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";

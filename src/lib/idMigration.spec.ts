@@ -115,6 +115,28 @@ afterEach(() => {
 });
 
 describe("migrateLocalIds — takenlijsten en taken", () => {
+  it("ook de takenlijst waar een taak vandaan komt (LST-0070)", () => {
+    const mem = memoryStorage();
+    seedTaskDevice(mem);
+    saveTaskQueue(
+      USER,
+      [
+        entry({
+          type: "task.update",
+          task: task(BAD_TASK, GOOD),
+          fromTodoListId: BAD_LIST,
+        }),
+      ],
+      mem,
+    );
+    migrateLocalIds(USER, mem);
+    const from = loadTodoLists(USER, mem)![0]!.id;
+    expect(isUuid(from)).toBe(true);
+    expect(loadTaskQueue(USER, mem)).toMatchObject([
+      { task: { todoListId: GOOD }, fromTodoListId: from },
+    ]);
+  });
+
   it("geeft elk niet-UUID-id een UUID, overal hetzelfde", () => {
     const mem = memoryStorage();
     seedTaskDevice(mem);
