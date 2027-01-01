@@ -123,6 +123,12 @@ export interface CreateTaskOp extends OutboxEntryBase {
 interface UpdateTaskOp extends OutboxEntryBase {
   type: "task.update";
   task: Task;
+  /**
+   * De takenlijst waar de taak vóór deze wijziging in stond, ook als hij daar
+   * blijft. Gaat de wijziging weg (LST-0070), dan staat hij op de server nog
+   * daar (`keepTasksOnServer`). Ontbreekt in oudere wachtrijen = onbekend.
+   */
+  fromTodoListId?: string | undefined;
 }
 
 interface DeleteTaskOp extends OutboxEntryBase {

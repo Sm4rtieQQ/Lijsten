@@ -104,8 +104,8 @@ export interface FlushResult {
 interface FlushOptions {
   /**
    * Ook de geparkeerde operaties opnieuw proberen (#10), elk één keer. Bij
-   * een volledige sync (de pill `Probeer opnieuw`, de swipe, terugkeren naar
-   * de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
+   * een volledige sync (`Probeer opnieuw` in het venster, de swipe, terugkeren
+   * naar de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
    */
   retryParked?: boolean;
   /**
@@ -290,9 +290,30 @@ export async function flushOutbox(
   const succeeded = (entries: readonly OutboxEntry[]): void => {
     done.push(...entries);
     syncedCount += entries.length;
+    // Een geparkeerde operatie die alsnog lukt, gaat meteen uit de opslag:
+    // anders kan de gebruiker haar nog weggooien, met alles wat erachter wacht
+    // (LST-0070). Is de opslag gewist, dan blijft ze leeg.
+    if (entries.some(isParked) && backend.getItem(store.key(userId)) !== null) {
+      settle();
+    }
+  };
+
+  /**
+   * Wat de gebruiker intussen weggooide (LST-0070) gaat de deur niet meer uit;
+   * wat daardoor veranderde, gaat in zijn nieuwe vorm. Is de opslag gewist
+   * (uitloggen), dan maakt de run af wat hij al had.
+   */
+  const dropDiscarded = (): void => {
+    if (backend.getItem(store.key(userId)) === null) return;
+    const stored = new Map(
+      store.load(userId, backend).map((entry) => [entry.opId, entry]),
+    );
+    const left = pending.flatMap((entry) => stored.get(entry.opId) ?? []);
+    pending.splice(0, pending.length, ...left);
   };
 
   for (;;) {
+    dropDiscarded();
     // Opeenvolgende creates/deletes gaan samen in één request (§7.3); wat
     // achter een geparkeerde operatie wacht, slaan we over (#10).
     const batch = nextBatch(readyEntries(pending, blocked));

@@ -23,6 +23,9 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.
+- Weigert de server een wijziging, dan opent een tik op de rode sync-pill het venster
+  `Niet verstuurd`. Daar zie je welke wijzigingen niet verstuurd zijn, probeer je het opnieuw of
+  gooi je een wijziging weg. Na `Weggooien` staat de versie van de server er weer.
 
 ## [1.6.0] — 2026-12-08
 

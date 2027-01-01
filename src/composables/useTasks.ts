@@ -74,6 +74,8 @@ let boundUser: string | null = null;
 let bindToken = 0;
 /** Telt elke lokale mutatie (zie `useLists`): een pull gaat er nooit overheen. */
 let mutationCount = 0;
+/** `olderDays` toont mogelijk nog een weggegooide versie (LST-0070). */
+let olderDaysStale = false;
 
 export type TaskResult =
   | { ok: true; id: string }
@@ -103,6 +105,7 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   olderDays.value = {};
+  olderDaysStale = false;
   lastPull.value = null;
   tasks.value = userId ? (loadTasks(userId, browserStorage) ?? []) : [];
 }
@@ -327,7 +330,8 @@ function toggleTask(id: string): TaskResult {
 /** Bewaart een gewijzigde taak met `updatedAt` = nu en stuurt `task.update`. */
 function commit(next: Task): TaskResult {
   const task = { ...next, updatedAt: new Date().toISOString() };
-  enqueue({ type: "task.update", task });
+  const fromTodoListId = findTask(task.id)?.todoListId;
+  enqueue({ type: "task.update", task, fromTodoListId });
   place(task);
   return { ok: true, id: task.id };
 }
@@ -406,7 +410,11 @@ function moveTask(
     updatedAt: new Date().toISOString(),
   };
   enqueue([
-    { type: "task.update", task: moved },
+    {
+      type: "task.update",
+      task: moved,
+      fromTodoListId: current.todoListId,
+    },
     ...(othersShift
       ? [
           {
@@ -471,6 +479,24 @@ function removeTasksOfList(todoListId: string): string[] {
 }
 
 /**
+ * De taken van een weggegooide nieuwe takenlijst (LST-0070) gaan lokaal weg.
+ * Staat er van een taak nog een eerdere wijziging in de wachtrij, dan krijgt
+ * hij die stand terug: de pull laat hem staan zoals hij lokaal is
+ * (`pinnedKeys`), dus weg zou weg blijven. Een andere taak die erheen verhuisd
+ * was, brengt de pull terug.
+ */
+function dropTasksOfDiscardedList(todoListId: string): void {
+  if (!boundUser) return;
+  const ids = new Set(removeTasksOfList(todoListId));
+  const queued = new Map<string, Task>();
+  for (const entry of loadTaskQueue(boundUser, browserStorage)) {
+    if (entry.type !== "task.create" && entry.type !== "task.update") continue;
+    if (ids.has(entry.task.id)) queued.set(entry.task.id, entry.task);
+  }
+  for (const task of queued.values()) place(task);
+}
+
+/**
  * Laadt de afgeronde taken van een dag buiten het venster (alleen online) in
  * `olderDays`. Een dag binnen het venster staat al op het apparaat.
  */
@@ -530,11 +556,15 @@ const isInt4 = (value: number): boolean =>
  * (§7.4) alleen als de taakwachtrij niets meer kan versturen, vóór én na het
  * request, en als er intussen lokaal niets veranderde; geparkeerde operaties
  * houden alleen hun eigen sleutels lokaal (`pinnedKeys`, LST-0059). Bestaat de `tasks`-tabel nog niet, dan
- * stil overslaan: geen fout, de pill blijft groen.
+ * stil overslaan: geen fout, de pill blijft groen. Na het weggooien van een
+ * geparkeerde operatie (`afterDiscard`, LST-0070) komen ook de geopende oudere
+ * dagen opnieuw van de server; die vallen buiten de pull. Lukt dat niet, dan
+ * probeert de volgende sync het weer.
  */
-async function pullFromServer(): Promise<string | null> {
+async function pullFromServer(afterDiscard = false): Promise<string | null> {
   const user = boundUser;
   if (!user || !supabase) return null;
+  if (afterDiscard) olderDaysStale = true;
   const pinnedBefore = pinnedKeys(loadTaskQueue(user, browserStorage));
   if (pinnedBefore === null) return null;
   const token = bindToken;
@@ -558,9 +588,26 @@ async function pullFromServer(): Promise<string | null> {
   lastPull.value = { before: tasks.value, after: merged };
   tasks.value = merged;
   saveTasks(user, merged, browserStorage);
+  if (olderDaysStale) {
+    const days = await Promise.all(
+      Object.keys(olderDays.value).map(loadTasksForDay),
+    );
+    if (token !== bindToken) return null; // gebruiker gewisseld
+    for (const day of days) if (!day.ok) return day.error;
+    olderDaysStale = false;
+  }
   return null;
 }
-registerPuller(pullFromServer, "tasks");
+
+/** Weggegooide nieuwe taken (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  mutationCount += 1;
+  for (const key of keys) {
+    if (key.startsWith("task:")) removeEverywhere(key.slice("task:".length));
+  }
+  persist();
+}
+registerPuller(pullFromServer, "tasks", dropDiscarded);
 
 export function useTasks() {
   return {
@@ -578,5 +625,6 @@ export function useTasks() {
     loadTasksForDay,
     taskIdsOfList,
     removeTasksOfList,
+    dropTasksOfDiscardedList,
   };
 }

@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import HomeView from "./components/HomeView.vue";
 import ListDetailView from "./components/ListDetailView.vue";
 import LoginView from "./components/LoginView.vue";
+import ParkedChangesDialog from "./components/ParkedChangesDialog.vue";
 import PullToRefresh from "./components/PullToRefresh.vue";
 import RegisterView from "./components/RegisterView.vue";
 import ResetPasswordView from "./components/ResetPasswordView.vue";
@@ -17,6 +18,7 @@ import {
 } from "./composables/useBackNavigation";
 import { initDeepLink, useDeepLink } from "./composables/useDeepLink";
 import { useLists } from "./composables/useLists";
+import { useParkedDialog } from "./composables/useParkedDialog";
 import { useSplash } from "./composables/useSplash";
 import { startTheme } from "./composables/useTheme";
 import {
@@ -42,6 +44,8 @@ const {
   hydrate,
   reset,
 } = useLists();
+
+const { showParked } = useParkedDialog();
 
 // Registratie is een eigen scherm naast het inlogscherm (AGENTS.md §8.9).
 const registerOpen = ref(false);
@@ -263,5 +267,8 @@ onBeforeUnmount(() => {
     />
     <RegisterView v-else-if="registerOpen" @cancel="registerOpen = false" />
     <LoginView v-else :key="sessionKey" @register="registerOpen = true" />
+    <!-- Niet verstuurde wijzigingen, achter elke sync-pill (§7.4). Uitloggen
+         leegt ze, en dan sluit het venster zichzelf. -->
+    <ParkedChangesDialog v-if="showParked" @close="showParked = false" />
   </div>
 </template>

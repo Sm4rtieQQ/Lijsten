@@ -201,7 +201,20 @@ async function pullFromServer(): Promise<string | null> {
   ensureActiveListExists();
   return null;
 }
-registerPuller(pullFromServer);
+
+/** Weggegooide nieuwe lijstjes en items (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  mutationCount += 1;
+  lists.value = lists.value
+    .filter((l) => !keys.has(`list:${l.id}`))
+    .map((l) => ({
+      ...l,
+      items: l.items.filter((item) => !keys.has(`item:${item.id}`)),
+    }));
+  persistLists();
+  ensureActiveListExists();
+}
+registerPuller(pullFromServer, "lists", dropDiscarded);
 
 /**
  * Wist de in-memory state en, tenzij `keepStoredData`, ook alle per-user keys

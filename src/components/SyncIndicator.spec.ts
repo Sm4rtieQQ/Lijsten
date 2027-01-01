@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 
 import type { SyncStatus } from "../composables/useSync";
@@ -14,6 +14,7 @@ const holder = vi.hoisted(() => ({
     status: { value: SyncStatus };
     lastSyncedAt: { value: string | null };
     queueLength: { value: number };
+    parked: { value: unknown[] };
   },
 }));
 
@@ -22,12 +23,13 @@ vi.mock("../composables/useSync", async () => {
   const status = ref<SyncStatus>("synced");
   const lastSyncedAt = ref<string | null>(null);
   const queueLength = ref<number>(0);
-  holder.refs = { status, lastSyncedAt, queueLength };
+  const parked = ref<unknown[]>([]);
+  holder.refs = { status, lastSyncedAt, queueLength, parked };
   return {
-    useSync: () => ({ status, lastSyncedAt, queueLength, syncNow }),
+    useSync: () => ({ status, lastSyncedAt, queueLength, parked, syncNow }),
   };
 });
-
+import { useParkedDialog } from "../composables/useParkedDialog";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
 
@@ -37,6 +39,7 @@ async function mountPill(
   holder.refs!.status.value = status;
   holder.refs!.lastSyncedAt.value = null;
   holder.refs!.queueLength.value = 0;
+  holder.refs!.parked.value = [];
   syncNow.mockClear();
   const wrapper = mount(SyncIndicator);
   await flushPromises();
@@ -293,4 +296,100 @@ describe("SyncIndicator (AGENTS.md §7.4)", () => {
       }
     },
   );
+});
+
+describe("SyncIndicator met een geparkeerde wijziging (LST-0070)", () => {
+  // Het venster zelf staat in App.vue; zie App.spec.ts.
+  const { showParked } = useParkedDialog();
+  afterEach(() => {
+    showParked.value = false;
+  });
+
+  async function mountParked(): Promise<ReturnType<typeof mount>> {
+    await mountPill("error").then((pill) => pill.unmount());
+    holder.refs!.parked.value = [{}];
+    const wrapper = mount(SyncIndicator, { attachTo: document.body });
+    await flushPromises();
+    return wrapper;
+  }
+
+  it("een tik opent het venster en synchroniseert niet", async () => {
+    const wrapper = await mountParked();
+    const pill = wrapper.get("button");
+    expect(pill.text()).toBe("Fout bij synchroniseren");
+    expect(pill.attributes("aria-haspopup")).toBe("dialog");
+    expect(pill.attributes("aria-label")).toBe(
+      "Fout bij synchroniseren. Bekijk niet verstuurde wijzigingen. " +
+        "Laatste synchronisatie: nog niet gesynchroniseerd.",
+    );
+    expect(showParked.value).toBe(false);
+
+    await pill.trigger("click");
+
+    expect(syncNow).not.toHaveBeenCalled();
+    expect(showParked.value).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("zonder geparkeerde wijziging (geen verbinding) probeert een tik het meteen opnieuw", async () => {
+    const wrapper = await mountPill("error");
+    const pill = wrapper.get("button");
+    expect(pill.attributes("aria-haspopup")).toBeUndefined();
+    await pill.trigger("click");
+    expect(syncNow).toHaveBeenCalledTimes(1);
+    expect(showParked.value).toBe(false);
+  });
+
+  it("na het sluiten komt de focus terug op de pill, ook als die eerst nog synchroniseert", async () => {
+    const wrapper = await mountParked();
+    const pill = wrapper.get("button");
+    await pill.trigger("click");
+    holder.refs!.parked.value = [];
+    holder.refs!.status.value = "syncing";
+    showParked.value = false;
+    await flushPromises();
+    expect(document.activeElement).toBe(document.body);
+
+    holder.refs!.status.value = "synced";
+    await flushPromises();
+    expect(document.activeElement).toBe(pill.element);
+    wrapper.unmount();
+  });
+
+  it("begint er na het sluiten nog een sync, dan komt de focus daarna weer terug", async () => {
+    const wrapper = await mountParked();
+    const pill = wrapper.get("button");
+    /** Eén sync; de browser haalt de focus van een knop die `disabled` wordt. */
+    const sync = async (): Promise<void> => {
+      holder.refs!.status.value = "syncing";
+      await flushPromises();
+      pill.element.blur();
+      holder.refs!.status.value = "synced";
+      await flushPromises();
+    };
+    await pill.trigger("click");
+    holder.refs!.parked.value = [];
+    showParked.value = false;
+    await flushPromises();
+    expect(document.activeElement).toBe(pill.element);
+    await sync();
+    expect(document.activeElement).toBe(pill.element);
+
+    // Ging de gebruiker zelf weg, dan pakt de pill de focus niet terug.
+    pill.element.blur();
+    await sync();
+    expect(document.activeElement).toBe(document.body);
+    wrapper.unmount();
+  });
+
+  it("verdwijnt de pagina achter het venster, dan krijgt een andere pill de focus", async () => {
+    const opened = await mountParked();
+    const other = mount(SyncIndicator, { attachTo: document.body });
+    await opened.get("button").trigger("click");
+    opened.unmount();
+    showParked.value = false;
+    await flushPromises();
+    expect(document.activeElement).toBe(other.get("button").element);
+    other.unmount();
+  });
 });
