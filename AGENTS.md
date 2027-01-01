@@ -116,6 +116,7 @@ Lijsten/
 │   │   ├── TodoListsOverview.vue # Takenoverzicht: takenlijstkaarten, nieuw, slepen, verwijderen (LST-0051)
 │   │   ├── TodoListDetailView.vue # Pagina van een takenlijst: titel, `< Mijn taken`, TasksSection (LST-0051)
 │   │   ├── TasksSection.vue      # Dagweergave van één takenlijst: dagkop met `Terug naar vandaag`, dag, Niet ingepland (LST-0041/0051)
+│   │   ├── TaskCalendar.vue      # Kalender van één takenlijst: vijf weken, Niet ingepland, de taken van de keuze; nog nergens getoond (LST-0086)
 │   │   ├── TaskRow.vue           # Taak-rij: vinkje en naam (melden `toggle`), meta, potlood (meldt `open`), twee-staps verwijderen; `handle` uit: zonder sleephandvat
 │   │   ├── TaskDetailDialog.vue  # Taakdetail: naam, beschrijving, datum, lijst + tijden (LST-0042)
 │   │   ├── TaskAddRow.vue        # `+ Taak toevoegen` met veld
@@ -139,6 +140,7 @@ Lijsten/
 │   │   ├── todoListState.ts      # Gedeelde state: bekende takenlijsten (useTodoLists + useTasks)
 │   │   ├── useToday.ts           # Reactieve lokale "vandaag": middernacht + zichtbaar (§8.17)
 │   │   ├── useTaskDay.ts         # Taken-sectie: getoonde dag, dag/Niet ingepland, oudere dagen (§8.18)
+│   │   ├── useTaskCalendar.ts    # Kalender: getoonde vijf weken, aantallen per dag, gekozen dag of Niet ingepland (LST-0086)
 │   │   ├── useSync.ts
 │   │   ├── useArmedConfirm.ts    # Twee-staps bevestiging (§8.6)
 │   │   ├── useBackNavigation.ts  # Android-terugknop: handler-stapel + minimize (§8.13)
