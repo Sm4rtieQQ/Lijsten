@@ -1264,6 +1264,54 @@ async function selectAll<Row extends { id: string }>(
   }
 }
 
+/** Op `position`, dan nieuwste eerst, dan `id`: lijsten en takenlijsten. */
+function byPositionThenNewest(
+  a: { id: string; position: number; created_at: string },
+  b: { id: string; position: number; created_at: string },
+): number {
+  return (
+    a.position - b.position ||
+    b.created_at.localeCompare(a.created_at) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/** Resultaat van een pull van taken of takenlijsten; reject nooit. */
+interface TablePullResult<T> {
+  data: T[];
+  /** Leesbare NL-tekst (§7.5), of `null`. */
+  error: string | null;
+  /** De tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
+  missingTable: boolean;
+}
+
+/**
+ * Haalt de rijen van één tabel uit `tasks.sql` op, gesorteerd en als
+ * domeinmodel; reject nooit. De lijsten gaan hier niet langs: die kennen geen
+ * `missingTable` en halen per lijst nog items na.
+ */
+async function pullTable<Row extends { id: string }, T>(
+  query: (signal: AbortSignal) => PagedQuery,
+  compare: (a: Row, b: Row) => number,
+  toDomain: (row: Row) => T,
+): Promise<TablePullResult<T>> {
+  try {
+    const { rows, error } = await selectAll<Row>(query);
+    if (error) {
+      return isMissingTable(error.code ?? null)
+        ? { data: [], error: null, missingTable: true }
+        : { data: [], error: toUserFacingError(error), missingTable: false };
+    }
+    return {
+      data: rows.sort(compare).map((row) => toDomain(row)),
+      error: null,
+      missingTable: false,
+    };
+  } catch (err) {
+    return { data: [], error: toUserFacingError(err), missingTable: false };
+  }
+}
+
 interface ServerItem {
   id: string;
   list_id: string;
@@ -1352,12 +1400,7 @@ export async function pullListsFromServer(
       row.items.push(...rest.rows);
     }
 
-    rows.sort(
-      (a, b) =>
-        a.position - b.position ||
-        b.created_at.localeCompare(a.created_at) ||
-        a.id.localeCompare(b.id),
-    );
+    rows.sort(byPositionThenNewest);
     return { data: rows.map(toDomainList), error: null };
   } catch (err) {
     // Netwerk weg / timeout: nooit een rejection doorslaan naar de caller.
@@ -1369,15 +1412,6 @@ export { TASK_WINDOW_DAYS };
 
 const TASK_COLUMNS =
   "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";
-
-/** Resultaat van een taak-pull; reject nooit. */
-interface TaskPullResult {
-  data: Task[];
-  /** Leesbare NL-tekst (§7.5), of `null`. */
-  error: string | null;
-  /** De `tasks`-tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
-  missingTable: boolean;
-}
 
 type TaskRowShape = Omit<TasksRow, "owner_id">;
 
@@ -1398,29 +1432,15 @@ function toDomainTask(row: TaskRowShape): Task {
 }
 
 /** Voert een taak-select uit met timeout; reject nooit. */
-async function selectTasks(
+function selectTasks(
   query: (signal: AbortSignal) => PagedQuery,
-): Promise<TaskPullResult> {
-  try {
-    const { rows, error } = await selectAll<TaskRowShape>(query);
-    if (error) {
-      return isMissingTable(error.code ?? null)
-        ? { data: [], error: null, missingTable: true }
-        : { data: [], error: toUserFacingError(error), missingTable: false };
-    }
-    return {
-      data: rows
-        .sort(
-          (a, b) =>
-            a.position - b.position || a.created_at.localeCompare(b.created_at),
-        )
-        .map(toDomainTask),
-      error: null,
-      missingTable: false,
-    };
-  } catch (err) {
-    return { data: [], error: toUserFacingError(err), missingTable: false };
-  }
+): Promise<TablePullResult<Task>> {
+  return pullTable<TaskRowShape, Task>(
+    query,
+    (a, b) =>
+      a.position - b.position || a.created_at.localeCompare(b.created_at),
+    toDomainTask,
+  );
 }
 
 /**
@@ -1432,7 +1452,7 @@ export function pullTasksFromServer(
   userId: string,
   client: SupabaseClient<Database>,
   today: string,
-): Promise<TaskPullResult> {
+): Promise<TablePullResult<Task>> {
   const cutoff = addDays(today, -TASK_WINDOW_DAYS);
   return selectTasks((signal) =>
     client
@@ -1452,7 +1472,7 @@ export function pullTasksForDay(
   userId: string,
   client: SupabaseClient<Database>,
   date: string,
-): Promise<TaskPullResult> {
+): Promise<TablePullResult<Task>> {
   return selectTasks((signal) =>
     client
       .from("tasks")
@@ -1461,15 +1481,6 @@ export function pullTasksForDay(
       .eq("completed_on", date)
       .abortSignal(signal),
   );
-}
-
-/** Resultaat van een takenlijst-pull (LST-0050); reject nooit. */
-interface TodoListPullResult {
-  data: TodoList[];
-  /** Leesbare NL-tekst (§7.5), of `null`. */
-  error: string | null;
-  /** De `todo_lists`-tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
-  missingTable: boolean;
 }
 
 type TodoListRowShape = Omit<TodoListsRow, "owner_id">;
@@ -1489,38 +1500,20 @@ function toDomainTodoList(row: TodoListRowShape): TodoList {
  * (§7.1), op `position` en dan nieuwste eerst, zoals de lijsten. Bestaat de
  * tabel nog niet, dan stil overslaan (`missingTable`).
  */
-export async function pullTodoListsFromServer(
+export function pullTodoListsFromServer(
   userId: string,
   client: SupabaseClient<Database>,
-): Promise<TodoListPullResult> {
-  try {
-    const { rows, error } = await selectAll<TodoListRowShape>((signal) =>
+): Promise<TablePullResult<TodoList>> {
+  return pullTable<TodoListRowShape, TodoList>(
+    (signal) =>
       client
         .from("todo_lists")
         .select("id,title,position,created_at,updated_at", { count: "exact" })
         .eq("owner_id", userId)
         .abortSignal(signal),
-    );
-    if (error) {
-      return isMissingTable(error.code ?? null)
-        ? { data: [], error: null, missingTable: true }
-        : { data: [], error: toUserFacingError(error), missingTable: false };
-    }
-    // Op `position`, dan nieuwste eerst, dan `id`.
-    rows.sort(
-      (a, b) =>
-        a.position - b.position ||
-        b.created_at.localeCompare(a.created_at) ||
-        a.id.localeCompare(b.id),
-    );
-    return {
-      data: rows.map(toDomainTodoList),
-      error: null,
-      missingTable: false,
-    };
-  } catch (err) {
-    return { data: [], error: toUserFacingError(err), missingTable: false };
-  }
+    byPositionThenNewest,
+    toDomainTodoList,
+  );
 }
 
 /** Backoff in milliseconden bij een gefaalde operatie. */
