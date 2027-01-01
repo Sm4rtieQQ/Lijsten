@@ -96,6 +96,12 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Op de pagina voor een nieuw wachtwoord steken de velden en de knop met een grote letter niet meer
   naar rechts uit. Past de pijl in de knop niet, dan vervalt hij. Op een heel smal scherm met de
   grootste letter steken ze nog een klein stukje uit.
+- Past de titel `Mijn lijstjes` of `Mijn taken` met een grote letter niet naast de menuknop, dan gaat
+  hij naar een tweede regel. Eerder werd hij afgeknipt.
+- Het voorbeeld in het veld voor de naam van een nieuw lijstje of een nieuwe takenlijst is met een
+  grote letter niet meer afgeknipt: past het niet, dan staat er `Bijv. Feest` of `Bijv. Werk`.
+- In de kalender staan de aantallen met een grote letter niet meer over de dagen eronder: de weken
+  worden hoger. Past `1 jan` niet, dan staat er `1`.
 
 ### Synchroniseren
 

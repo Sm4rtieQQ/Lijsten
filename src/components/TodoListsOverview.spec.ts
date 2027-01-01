@@ -107,6 +107,9 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
     expect(dialog.attributes("open")).toBeDefined();
     expect(dialog.text()).toContain("NIEUWE TAKENLIJST");
     expect(dialog.text()).toContain("Hoe heet de takenlijst?");
+    expect(dialog.get("input").attributes("placeholder")).toBe(
+      "Bijvoorbeeld: Werk",
+    );
   });
 
   it("leeg apparaat vóór de eerste sync: geen lege staat, wel 'Takenlijsten ophalen…'", () => {

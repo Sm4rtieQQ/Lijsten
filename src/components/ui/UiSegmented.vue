@@ -10,8 +10,9 @@ import { ref } from "vue";
  * en pijltjes, Home en End kiezen en verplaatsen de focus.
  *
  * Past het langste label niet meer naast de andere, zoals met een grote letter
- * op Android, dan staan de knoppen onder elkaar (LST-0138). De grens
- * (`--container-segments`) is gemeten met `Systeem`: meet opnieuw bij andere
+ * op Android, dan staan de knoppen onder elkaar (LST-0138). De grens is gemeten
+ * met `Systeem` voor drie opties (`--container-segments`) en met `Overzicht`
+ * voor twee (`--container-segments-two`, LST-0151): meet opnieuw bij andere
  * opties.
  */
 const props = defineProps<{
@@ -48,7 +49,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 const track =
-  "grid auto-cols-fr grid-flow-col gap-0.5 rounded-md border border-line bg-paper p-0.75 @max-segments:grid-flow-row @max-segments:gap-2";
+  "grid auto-cols-fr grid-flow-col gap-0.5 rounded-md border border-line bg-paper p-0.75";
+const stackThree = "@max-segments:grid-flow-row @max-segments:gap-2";
+const stackTwo = "@max-segments-two:grid-flow-row @max-segments-two:gap-2";
 /* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). Onder elkaar
    staan de knoppen daarom 8px uit elkaar: zo valt het niet over de buurknop. */
 const segment =
@@ -61,7 +64,7 @@ const segment =
     :aria-label="label"
     class="@container text-xs font-bold"
   >
-    <div :class="track">
+    <div :class="[track, options.length > 2 ? stackThree : stackTwo]">
       <button
         v-for="(option, index) in options"
         :key="option.value"

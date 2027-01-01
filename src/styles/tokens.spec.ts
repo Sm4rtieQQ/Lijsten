@@ -229,13 +229,18 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
 describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141)", () => {
   const add = sources["components/AddInput.vue"] ?? "";
   const password = sources["components/PasswordInput.vue"] ?? "";
+  const name = sources["components/NameInput.vue"] ?? "";
   const segmented = sources["components/ui/UiSegmented.vue"] ?? "";
   const theme = sources["components/AccountMenu.vue"] ?? "";
+  const todo = sources["components/TodoListDetailView.vue"] ?? "";
   const reset = sources["components/ResetPasswordView.vue"] ?? "";
   const ITEM = 15.014; // Wat wil je onthouden?
   const TASK = 15.928; // Wat moet er gebeuren?
   const PASSWORD = 12.565; // Minimaal 6 tekens (700)
+  const LIST = 19.338; // Bijvoorbeeld: Boodschappen
+  const TODO_LIST = 12.548; // Bijvoorbeeld: Werk
   const SYSTEM = 6.06; // Systeem
+  const OVERVIEW = 6.76; // Overzicht
   // Wachtwoord, en de pijl (20px; uit het systeemfont van Android, niet DM Sans)
   const SAVE = 9.184 + 1.828;
 
@@ -244,6 +249,7 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     ["--container-hint-task", "1.5rem", TASK],
     ["--container-hint-password", "45px + 0.75rem", PASSWORD],
     ["--container-segments", "2px + 2.125rem", 3 * SYSTEM],
+    ["--container-segments-two", "2px + 1.5rem", 2 * OVERVIEW],
     ["--container-save-password", "38px", SAVE],
   ])("%s is net genoeg voor zijn tekst", (name, around, ch) => {
     const value = /^calc\((.+) \+ ([\d.]+)ch\)$/.exec(
@@ -254,10 +260,21 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     expect(Number(value?.[2])).toBeLessThan(ch + 0.05);
   });
 
+  // Het naamveld heeft geen padding opzij: alleen de tekst telt (LST-0147).
+  it.each([
+    ["--container-hint-list", LIST],
+    ["--container-hint-todo-list", TODO_LIST],
+  ])("%s is net genoeg voor zijn tekst", (limit, ch) => {
+    const value = /^([\d.]+)ch$/.exec(token(tokensCss, limit) ?? "");
+    expect(Number(value?.[1])).toBeGreaterThanOrEqual(ch);
+    expect(Number(value?.[1])).toBeLessThan(ch + 0.05);
+  });
+
   // Zonder `@container` kijkt een grens nergens meer naar en wisselt er niets.
   it.each([
     ["AddInput", add, '<div class="@container relative '],
     ["PasswordInput", password, '<span class="@container relative '],
+    ["NameInput", name, '<div class="@container relative text-base"'],
     ["UiSegmented", segmented, 'class="@container text-xs font-bold"'],
     ["ResetPasswordView", reset, 'class="@container grid '],
   ])("%s is de container waar zijn grens naar kijkt", (_, source, root) => {
@@ -269,10 +286,16 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     expect(add).toContain('item: { long: "Wat wil je onthouden?"');
     expect(add).toContain('task: { long: "Wat moet er gebeuren?"');
     expect(password).toContain("hint ? 'Minimaal 6 tekens'");
+    expect(name).toContain('list: { long: "Bijvoorbeeld: Boodschappen"');
+    expect(name).toContain('todoList: { long: "Bijvoorbeeld: Werk"');
     expect([...theme.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual([
       "Licht",
       "Donker",
       "Systeem",
+    ]);
+    expect([...todo.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "Overzicht",
+      "Per dag",
     ]);
   });
 
@@ -282,6 +305,17 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
       const at = `@max-hint-${kind}:`;
       expect(add).toContain(`${at}placeholder:text-transparent`);
       expect(add).toContain(`${at}peer-placeholder-shown:text-placeholder`);
+    },
+  );
+
+  it.each(["list", "todo-list"])(
+    "%s: onder de grens maakt het lange voorbeeld plaats voor het korte (LST-0147)",
+    (limit) => {
+      const at = `@max-hint-${limit}:`;
+      expect(name).toContain(`${at}placeholder:text-transparent`);
+      expect(name).toContain(
+        `${at}peer-placeholder-shown:text-field-placeholder`,
+      );
     },
   );
 
@@ -298,17 +332,48 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     expect(password).toContain(" pr-field-eye ");
   });
 
-  it("onder de grens staat de keuze onder elkaar", () => {
-    expect(segmented).toContain("@max-segments:grid-flow-row");
-    // Anders valt het klikvlak van 44px over de buurknop.
-    expect(segmented).toContain("@max-segments:gap-2");
-  });
+  it.each(["segments", "segments-two"])(
+    "onder de grens `%s` staat de keuze onder elkaar",
+    (limit) => {
+      expect(segmented).toContain(`@max-${limit}:grid-flow-row`);
+      // Anders valt het klikvlak van 44px over de buurknop.
+      expect(segmented).toContain(`@max-${limit}:gap-2`);
+    },
+  );
 
   it("onder de grens vervalt de pijl van `Wachtwoord opslaan` (LST-0141)", () => {
     expect(reset).toMatch(
       /trailing-class="@max-save-password:sr-only"[^>]*>\s*Wachtwoord opslaan\s*<template #trailing>&#8594;</,
     );
   });
+});
+
+// Gemeten zoals hierboven, met DM Sans 600 (`1 dec`, de breedste maand) en 700
+// (het aantal). Een `0` van 400 is 0,684em breed, een van 700 0,704em.
+describe("dagvak van de kalender (LST-0150)", () => {
+  it("de maand staat er zolang de breedste past", () => {
+    const limit = /^([\d.]+)ch$/.exec(
+      token(tokensCss, "--container-day-month") ?? "",
+    );
+    expect(Number(limit?.[1])).toBeGreaterThanOrEqual(3.548);
+    expect(Number(limit?.[1])).toBeLessThan(3.548 + 0.05);
+  });
+
+  it("de regel met het aantal is met een gewone letter precies 14px", () => {
+    const count = /^calc\(0\.875rem \+ max\(0px, ([\d.]+)ch - 14px\)\)$/.exec(
+      token(tokensCss, "--spacing-day-count") ?? "",
+    );
+    const px = Number(count?.[1]) * 0.704 * 12;
+    expect(px).toBeLessThanOrEqual(14);
+    expect(px).toBeGreaterThan(13.9);
+  });
+});
+
+// Met een grote letter stond er `Mijn l…`.
+it("de titel van het overzicht gaat naar een tweede regel en wordt niet afgeknipt (LST-0148)", () => {
+  const h1 = /<h1[^>]*>/.exec(sources["components/HomeView.vue"] ?? "")?.[0];
+  expect(h1).toBeDefined();
+  expect(h1).not.toMatch(/nowrap|ellipsis|truncate|line-clamp/);
 });
 
 describe("klikvlakken (§9, LST-0137)", () => {
@@ -378,10 +443,59 @@ describe("klikvlakken (§9, LST-0137)", () => {
     const pill = sources["components/SyncIndicator.vue"] ?? "";
     const classes = /const pill = (\[[\s\S]*?\n\]);/.exec(pill)?.[1] ?? "";
     expect(classes).toContain(
-      "after:top-1/2 after:mt-1.5 after:h-touch after:w-touch-grow ",
+      "after:top-1/2 after:mt-touch-drop after:h-touch after:w-touch-grow ",
     );
     expect(classes).toContain("overflow-hidden");
     expect(classes).not.toMatch(/["\s]relative["\s]/);
+  });
+
+  // Met een heel kleine letter in de browser schuift alles in `rem` op, maar de
+  // accountknop niet. Alles tussen die knop en het midden van de pill staat in
+  // px, dus de kleinste zakking is hier uit te rekenen.
+  it("het tweede klikvlak blijft ook met een kleine letter onder de accountknop (LST-0149)", () => {
+    const px = (text: string | undefined, pattern: RegExp) =>
+      Number(pattern.exec(text ?? "")?.[1]);
+    const home = sources["components/HomeView.vue"];
+    const title =
+      px(token(tokensCss, "--text-3xl"), /^(\d+)px$/) *
+        px(mainCss, /h1 \{[^}]*line-height: ([\d.]+);/) +
+      px(home, /<h1 class="[^"]*\bpb-\[(\d+)px\]/);
+    const row = px(home, /class="mt-\[(\d+)px\] flex h-\[3px\]/) + 3 / 2;
+    const account = px(
+      sources["components/ui/UiIconButton.vue"],
+      /outline: `[^`]*\bsize-\[(\d+)px\]/,
+    );
+    const touch = px(token(tokensCss, "--spacing-touch"), /^(\d+)px$/);
+    const needed = touch / 2 - (title + row - account);
+    const drop = px(
+      token(tokensCss, "--spacing-touch-drop"),
+      /^max\(([\d.]+)px, 0\.375rem\)$/,
+    );
+    expect(needed).toBeGreaterThan(0);
+    expect(drop).toBeGreaterThanOrEqual(needed);
+    expect(drop - needed).toBeLessThan(0.5);
+  });
+
+  // De rij van de pill is 3px hoog en het klikvlak steekt eronder uit: de eerste
+  // kaart (of het lege vak) begint pas onder dat vlak. Plus 1px: de browser rondt
+  // de rand van de kaart af op hele pixels.
+  it("het tweede klikvlak eindigt ook met een kleine letter boven de eerste kaart (LST-0149)", () => {
+    const least = (name: string, rest: string) => {
+      const [, px, rem] =
+        /^max\(([\d.]+)px, ([\d.]+rem)\)$/.exec(token(tokensCss, name) ?? "") ??
+        [];
+      expect(rem).toBe(rest);
+      return Number(px);
+    };
+    const touch = Number.parseFloat(token(tokensCss, "--spacing-touch") ?? "");
+    const needed =
+      touch / 2 + least("--spacing-touch-drop", "0.375rem") - 3 / 2 + 1;
+    const gap = least("--spacing-header-gap", "2.25rem");
+    expect(gap).toBeGreaterThanOrEqual(needed);
+    expect(gap - needed).toBeLessThan(0.5);
+    expect(sources["components/HomeView.vue"]).toMatch(
+      /<header class="mb-header-gap"[\s\S]*class="mt-\[5px\] flex h-\[3px\]/,
+    );
   });
 
   // Uitgeklapt ligt de accountknop over het rechter eind: daar hoort het

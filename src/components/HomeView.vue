@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
   <section class="animate-fade">
     <!-- Beide overzichten hebben dezelfde kop en afstand tot de kaarten
          (LST-0051; `Terug naar vandaag` staat nu in de dagkop van een takenlijst). -->
-    <header class="mb-9" :data-section="activeSection">
+    <header class="mb-header-gap" :data-section="activeSection">
       <!-- De titel deelt zijn rij alleen met de accountknop; de sectieknop en
            de pill staan in de rij van de streep eronder, zodat een
            uitklappende pill de titel nooit smaller maakt (§7.4). -->
@@ -71,10 +71,9 @@ onBeforeUnmount(() => {
         class="flex items-start justify-between gap-4"
         data-testid="title-row"
       >
-        <!-- Ruimte onder het h1 houdt de descender van de 'j' heel (§8.10). -->
-        <h1
-          class="min-w-0 overflow-hidden pb-[9px] text-ellipsis whitespace-nowrap"
-        >
+        <!-- Ruimte onder het h1 houdt de descender van de 'j' heel (§8.10). Past
+             de titel niet, dan gaat hij naar een tweede regel (LST-0148). -->
+        <h1 class="min-w-0 overflow-hidden pb-[9px]">
           {{ onTasks ? "Mijn taken" : "Mijn lijstjes" }}
         </h1>
         <AccountMenu v-model:open="accountOpen" />

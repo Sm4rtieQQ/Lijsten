@@ -9,12 +9,12 @@ import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import type { List } from "../types/app";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
 import ListCard from "./ListCard.vue";
+import NameInput from "./NameInput.vue";
 import OverviewCreateLink from "./OverviewCreateLink.vue";
 import OverviewEmpty from "./OverviewEmpty.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
-import UiInput from "./ui/UiInput.vue";
 
 /**
  * Het lijstenoverzicht: de lijstjes als kaarten, zoals het takenoverzicht
@@ -149,13 +149,10 @@ const draggedList = computed(() =>
     <UiDialog v-model:open="newListOpen" closable @submit="onCreateList">
       <template #eyebrow>NIEUW LIJSTJE</template>
       <template #title>Hoe heet het lijstje?</template>
-      <UiInput
+      <NameInput
         v-model="newListTitle"
-        variant="underline"
-        type="text"
+        kind="list"
         :maxlength="MAX_TITLE_LENGTH"
-        placeholder="Bijvoorbeeld: Boodschappen"
-        autocomplete="off"
         autofocus
         aria-label="Naam van het lijstje"
         :aria-invalid="newListError ? 'true' : undefined"

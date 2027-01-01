@@ -106,6 +106,16 @@ describe("UiIconButton", () => {
     );
   });
 
+  // Erboven ligt het klikvlak van de sync-pill.
+  it("ghost-round: het klikvlak steekt niet boven de knop uit (LST-0149)", () => {
+    const classes = mount(UiIconButton, {
+      props: { label: "x", variant: "ghost-round" },
+    }).classes();
+    expect(classes).toContain("after:top-px");
+    expect(classes).toContain("after:-translate-x-1/2");
+    expect(classes).not.toContain("after:-translate-1/2");
+  });
+
   it("reveal: verborgen tot hover of focus, maar altijd zichtbaar op smal en touch", () => {
     const hidden = mount(UiIconButton, {
       props: { label: "x", variant: "ghost", reveal: true },

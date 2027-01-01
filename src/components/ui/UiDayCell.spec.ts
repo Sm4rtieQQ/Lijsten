@@ -58,6 +58,33 @@ describe("UiDayCell (LST-0085)", () => {
     expect(wrapper.text()).toBe("Niet ingepland");
   });
 
+  it("de maand staat apart, zodat hij kan vervallen als hij niet past (LST-0150)", async () => {
+    const wrapper = mount(UiDayCell, {
+      props: { ...required, text: "1 jan", label: "vrijdag 1 januari" },
+    });
+    expect(wrapper.text()).toBe("1 jan");
+    const month = wrapper.get("span > span");
+    expect(month.text()).toBe("jan");
+    expect(month.classes()).toContain("@max-day-month:hidden");
+    expect(wrapper.attributes("aria-label")).toBe("vrijdag 1 januari");
+
+    await wrapper.setProps({ text: "2" });
+    expect(wrapper.find("span > span").exists()).toBe(false);
+    await wrapper.setProps({ variant: "wide", text: "Niet ingepland" });
+    expect(wrapper.find("span > span").exists()).toBe(false);
+  });
+
+  it("het vak en de regel met het aantal groeien mee met een grote letter (LST-0150)", () => {
+    const wrapper = mount(UiDayCell, { props: required });
+    expect(wrapper.classes()).toContain("min-h-touch");
+    expect(wrapper.classes()).not.toContain("h-touch");
+    // De grens van de maand in `ch` rekent met de letter van het nummer.
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining(["@container", "text-sm"]),
+    );
+    expect(wrapper.get("span:last-child").classes()).toContain("h-day-count");
+  });
+
   it("zet de toestand in attributen, en laat ze weg als hij niet geldt", async () => {
     const wrapper = mount(UiDayCell, { props: required });
     expect(wrapper.attributes("aria-pressed")).toBe("false");

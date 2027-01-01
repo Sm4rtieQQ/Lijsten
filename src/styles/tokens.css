@@ -139,6 +139,21 @@
   --spacing-touch-edge: 13px;
   --border-width-touch-edge: var(--spacing-touch-edge);
 
+  /* Zoveel lager ligt het tweede klikvlak van de sync-pill, zodat het onder de
+     accountknop begint. Minstens 4,5px: die knop krimpt niet mee met een kleine
+     letter in de browser (LST-0149). */
+  --spacing-touch-drop: max(4.5px, 0.375rem);
+
+  /* Ruimte onder de kop van de overzichten. Minstens 26px: met een heel kleine
+     letter in de browser past het klikvlak van de sync-pill er anders niet, en
+     pakt hij tikken van de eerste kaart af (LST-0149). */
+  --spacing-header-gap: max(26px, 2.25rem);
+
+  /* Hoogte van de regel onder het nummer in een dagvak (UiDayCell): 14px, en met
+     een grote letter op Android zoveel als het getal hoger wordt (1,65ch van
+     `text-xs` is 14px, LST-0150). */
+  --spacing-day-count: calc(0.875rem + max(0px, 1.65ch - 14px));
+
   /* Zo ver loopt het klikvlak van het sleephandvat van een item of taak naar
      links door (LST-0152): op een telefoon tot de schermrand (18px pagina, 1px
      rand, 7px rij). Met de 21px tot het vinkje is het minstens 44px breed. */
@@ -193,10 +208,24 @@
      oog-knop in px, de padding links in `rem` en de tekst in `ch`. */
   --container-hint-password: calc(45px + 0.75rem + 12.57ch);
 
+  /* Hetzelfde voor het voorbeeld in NameInput, een veld zonder padding opzij:
+     `Bijvoorbeeld: Boodschappen` en `Bijvoorbeeld: Werk` (LST-0147). */
+  --container-hint-list: 19.36ch;
+  --container-hint-todo-list: 12.57ch;
+
   /* Ruimte die `Licht`, `Donker` en `Systeem` naast elkaar nodig hebben
      (`@max-segments:` in UiSegmented): de rand in px, de afstanden in `rem`, en
      drie keer het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
   --container-segments: calc(2px + 2.125rem + 18.2ch);
+
+  /* Hetzelfde voor twee opties (`@max-segments-two:`), `Overzicht` en `Per dag`:
+     twee keer het breedste label (LST-0151). */
+  --container-segments-two: calc(2px + 1.5rem + 13.54ch);
+
+  /* Ruimte die `1 jan` in een dagvak nodig heeft (`@max-day-month:` in
+     UiDayCell), gemeten met de breedste maand, `1 dec`. Is er minder, dan staat er
+     alleen `1` (LST-0150). */
+  --container-day-month: 3.56ch;
 
   /* Ruimte die `Wachtwoord opslaan` met de pijl ernaast minstens nodig heeft
      (`@max-save-password:` in ResetPasswordView): 38px aan padding en afstand, en
