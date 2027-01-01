@@ -732,7 +732,7 @@ describe("geen losse waarden (LST-0091)", () => {
 
   /** `mb-[18px]`, `w-(--x)`, `bg-accent/[0.3]` of `[margin:3px]`. */
   const looseUtility =
-    /^[!-]?[a-z@][\w./-]*[-/][[(]|^!?\[(?:--)?[a-z][\w-]*:[^\]]/;
+    /^[!-]?[a-z@][\w./-]*[-/][[(]|^!?\[(?:--[\w-]+|[a-z][a-z-]*):[^\]]/;
   /** Een maat als voorwaarde: `max-[600px]:`. Haken om een toestand mogen. */
   const looseCondition = /\[[^\]]*\d(?:px|r?em|ch|%|d?v[hw])/;
 
@@ -747,6 +747,47 @@ describe("geen losse waarden (LST-0091)", () => {
     });
   }
 
+  /** De kleuren die CSS bij naam kent; `transparent` en `currentColor` niet. */
+  const colorNames = `
+    aliceblue antiquewhite aqua aquamarine azure beige bisque black
+    blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse
+    chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan
+    darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta
+    darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen
+    darkslateblue darkslategray darkslategrey darkturquoise darkviolet
+    deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite
+    forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green
+    greenyellow grey honeydew hotpink indianred indigo ivory khaki
+    lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral
+    lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey
+    lightpink lightsalmon lightseagreen lightskyblue lightslategray
+    lightslategrey lightsteelblue lightyellow lime limegreen linen magenta
+    maroon mediumaquamarine mediumblue mediumorchid mediumpurple
+    mediumseagreen mediumslateblue mediumspringgreen mediumturquoise
+    mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite
+    navy oldlace olive olivedrab orange orangered orchid palegoldenrod
+    palegreen paleturquoise palevioletred papayawhip peachpuff peru pink
+    plum powderblue purple rebeccapurple red rosybrown royalblue
+    saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
+    slateblue slategray slategrey snow springgreen steelblue tan teal
+    thistle tomato turquoise violet wheat white whitesmoke yellow
+    yellowgreen`
+    .trim()
+    .split(/\s+/)
+    .join("|");
+  const colorName = `(?<![\\w-])(?:${colorNames})(?![\\w-])`;
+  const namedColor = new RegExp(colorName, "i");
+  /** `fill="red"`, `:style="{ color: 'red' }"`. */
+  const colorAttribute = new RegExp(
+    `\\s(?::|v-bind:)?(?:fill|stroke|style|(?:[a-z]+-)?color)=(?:"[^"]*?${colorName}[^"]*"|'[^']*?${colorName}[^']*')`,
+    "gi",
+  );
+  /** `{ color: "red" }` in het script. */
+  const colorProperty = new RegExp(
+    `(?:color|background|fill|stroke): ["\`]${colorName}["\`]`,
+    "gi",
+  );
+
   function looseMarkup(text: string): string[] {
     return [
       // `style` is er alleen voor waarden die pas tijdens het draaien bekend zijn.
@@ -755,27 +796,24 @@ describe("geen losse waarden (LST-0091)", () => {
       /<svg\b[^>]*\s:?(?:width|height)=/g,
       /\s:?stroke-width=/g,
       /(?<![&\w])#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b/gi,
-      /\b(?:(?:rgb|hsl)a?|hwb|(?:ok)?l(?:ab|ch)|color(?:-mix)?)\(/g,
-      /\s:?(?:fill|stroke|color|stop-color)="(?!none"|currentColor")[a-z]+"/gi,
+      /(?<![\w.-])(?:(?:rgb|hsl)a?|hwb|(?:ok)?l(?:ab|ch)|color(?:-mix)?)\(/g,
+      colorAttribute,
+      colorProperty,
     ].flatMap((pattern) => text.match(pattern) ?? []);
   }
-
-  /** Een kleur in `main.css` is een token, of helemaal geen kleur. */
-  const looseColor =
-    /^(?:[\w-]+-)?(?:color|background|fill|stroke):(?!\s*(?:var\(--[\w-]+\)|transparent|inherit|none|currentcolor)\s*;)/i;
 
   /** Declaraties met een vaste kleur, of een getal (geen nul) buiten een token. */
   function looseDeclarations(css: string): string[] {
     return [
       ...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/[\w-]+:\s*([^;{}]+);/g),
     ]
-      .filter(
-        (match) =>
-          looseColor.test(match[0]) ||
-          /(?<!\w|\w-)[\d.]*[1-9]|#[\da-f]{3}/i.test(
-            (match[1] ?? "").replace(/var\(--[\w-]+\)/g, ""),
-          ),
-      )
+      .filter((match) => {
+        const loose = (match[1] ?? "").replace(/var\(--[\w-]+\)/g, "");
+        return (
+          /(?<!\w|\w-)[\d.]*[1-9]|#[\da-f]{3}/i.test(loose) ||
+          namedColor.test(loose)
+        );
+      })
       .map((match) => match[0]);
   }
 
@@ -822,6 +860,7 @@ describe("geen losse waarden (LST-0091)", () => {
     "bg-accent/[0.28]",
     "[margin:3px]",
     "[--gap2:3px]",
+    "[--2x:3px]",
     "max-sm:mb-[18px]",
     "after:-right-[7px]",
     "data-[state=open]:p-[3px]",
@@ -857,6 +896,11 @@ describe("geen losse waarden (LST-0091)", () => {
     '<path fill="#e66d35" d="M1 1h2" />',
     '<path fill="rgb(1 2 3)" d="M1 1h2" />',
     '<path fill="red" d="M1 1h2" />',
+    "<path fill='red' d=\"M1 1h2\" />",
+    '<path :fill="on ? \'red\' : tint" d="M1 1h2" />',
+    '<feFlood flood-color="red" />',
+    "<p :style=\"{ color: 'red' }\">",
+    'const tint = { backgroundColor: "white" };',
     '<p :style="tint" title="color-mix(in srgb, red, blue)">',
   ])("ziet de losse waarde in %s", (markup) => {
     expect(looseMarkup(markup)).toHaveLength(1);
@@ -871,6 +915,14 @@ describe("geen losse waarden (LST-0091)", () => {
   });
 
   it.each([
+    '<path fill="none" stroke="currentColor" d="M1 1h2" />',
+    '<path :fill="tint" stroke="transparent" color="inherit" />',
+    "<p :style=\"{ color: 'var(--color-ink)' }\">red</p>",
+  ])("laat %s door", (markup) => {
+    expect(looseMarkup(markup)).toEqual([]);
+  });
+
+  it.each([
     "margin: 3px;",
     "margin: -3px;",
     "top: -12px;",
@@ -879,13 +931,24 @@ describe("geen losse waarden (LST-0091)", () => {
     "color: #fff;",
     "color: red;",
     "background-color: white;",
+    "border-top: var(--border-width-thin) solid red;",
+    "box-shadow: var(--shadow-card) black;",
+    "background: linear-gradient(var(--color-ink), blue);",
   ])("ziet de losse declaratie %s", (declaration) => {
     expect(looseDeclarations(`p {\n  ${declaration}\n}`)).toHaveLength(1);
-    expect(
-      looseDeclarations(
-        "p { margin: 0; gap: var(--spacing-2x); color: var(--color-ink); }",
-      ),
-    ).toEqual([]);
+  });
+
+  it.each([
+    "margin: 0;",
+    "gap: var(--spacing-2x);",
+    "color: var(--color-ink) !important;",
+    "border-color: var(--color-ink) var(--color-paper);",
+    "background: transparent;",
+    "fill: currentColor;",
+    "stroke: none;",
+    "color: inherit;",
+  ])("laat de declaratie %s door", (declaration) => {
+    expect(looseDeclarations(`p {\n  ${declaration}\n}`)).toEqual([]);
   });
 });
 
