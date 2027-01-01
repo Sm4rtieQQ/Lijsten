@@ -150,7 +150,10 @@ function orderAndLimit(
   const orders = (request.orders ?? []).filter((o) => o.relation === relation);
   const sorted = [...rows].sort((a, b) => {
     for (const { column, ascending } of orders) {
-      const [x, y] = [a[column] as string, b[column] as string];
+      // Een ontbrekende `position` is 0, de default van de kolom.
+      const empty = column === "position" ? 0 : "";
+      const [x, y] = [a, b].map((row) => (row[column] ?? empty) as string);
+      if (x === undefined || y === undefined) continue;
       if (x < y) return ascending ? -1 : 1;
       if (x > y) return ascending ? 1 : -1;
     }

@@ -326,12 +326,20 @@ function touchesList(entry: OutboxEntry, listId: string): boolean {
 /**
  * Outbox zonder de operaties van een te verwijderen lijst. Anders volgen er na
  * `list.delete` nog FK-fouten, of worden er nét verwijderde items herschapen.
+ * Een wachtende lijstvolgorde blijft staan zonder deze lijst, ook geparkeerd:
+ * anders springen de andere lijsten terug (LST-0097). Noemt ze daarna nog
+ * hooguit één lijst, dan zegt ze niets meer en vervalt ze.
  */
 export function pruneQueueForList(
   queue: readonly OutboxEntry[],
   listId: string,
 ): OutboxEntry[] {
-  return queue.filter((entry) => !touchesList(entry, listId));
+  return queue.flatMap((entry) => {
+    if (!touchesList(entry, listId)) return [entry];
+    if (entry.type !== "list.reorder") return [];
+    const listIds = entry.listIds.filter((id) => id !== listId);
+    return listIds.length > 1 ? [{ ...entry, listIds }] : [];
+  });
 }
 
 /**

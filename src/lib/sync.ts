@@ -119,6 +119,12 @@ interface FlushOptions {
   queue?: QueueKind;
 }
 
+/** Wat een mislukte poging aan een operatie verandert. */
+type FailureState = Pick<
+  OutboxEntry,
+  "attempts" | "rejections" | "lastError" | "lastCode" | "parkedAt"
+>;
+
 export async function flushOutbox(
   userId: string,
   client: SupabaseClient<Database>,
@@ -173,16 +179,17 @@ export async function flushOutbox(
   }
 
   const done: OutboxEntry[] = [];
-  /** Gefaalde operaties met hun nieuwe stand (gemarkeerd of geparkeerd). */
-  const updated = new Map<string, OutboxEntry>();
+  /** De nieuwe stand van gefaalde operaties (gemarkeerd of geparkeerd). */
+  const updated = new Map<string, FailureState>();
   let syncedCount = 0;
 
   /**
    * De wachtrij na deze run, opgebouwd vanuit de wachtrij zoals die **nu** is:
    * verstuurde operaties eruit, de gefaalde bijgewerkt. Wat tijdens het
    * versturen is toegevoegd (of weggehaald, bv. door een verwijderde lijst)
-   * blijft zo staan. Verstuurde operaties komen nooit terug in de wachtrij,
-   * anders worden ze bij de retry dubbel verstuurd.
+   * blijft zo staan, ook binnen een operatie: van een gefaalde verandert alleen
+   * de stand, niet de inhoud (LST-0097). Verstuurde operaties komen nooit terug
+   * in de wachtrij, anders worden ze bij de retry dubbel verstuurd.
    *
    * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
    * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
@@ -197,7 +204,7 @@ export async function flushOutbox(
     const doneIds = new Set(done.map((entry) => entry.opId));
     const before = store
       .load(userId, backend)
-      .map((entry) => updated.get(entry.opId) ?? entry);
+      .map((entry) => ({ ...entry, ...updated.get(entry.opId) }));
     const leaving = before.filter((entry) => doneIds.has(entry.opId));
     const after = before.filter((entry) => !doneIds.has(entry.opId));
     store.save(userId, after, backend);
@@ -232,8 +239,7 @@ export async function flushOutbox(
       const park =
         isParked(entry) || (single && rejections >= PARK_AFTER_ATTEMPTS);
       const keepReason = isParked(entry) && !permanent;
-      const next: OutboxEntry = {
-        ...entry,
+      const next: FailureState = {
         attempts: entry.attempts + 1,
         rejections,
         lastError: keepReason ? entry.lastError : lastError,
@@ -241,7 +247,7 @@ export async function flushOutbox(
       };
       if (park) next.parkedAt = entry.parkedAt ?? new Date().toISOString();
       updated.set(entry.opId, next);
-      if (park) block(next);
+      if (park) block(entry);
       else stop = true;
     }
     return stop;
