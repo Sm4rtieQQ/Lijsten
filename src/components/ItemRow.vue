@@ -68,8 +68,11 @@ const textClasses =
  */
 const textHitArea =
   "relative after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-['']";
-/** Het bewerkveld is zelf 44px hoog; de marge houdt de rij even hoog. */
-const fieldHitArea = "-my-1 min-h-touch";
+/**
+ * Een doorzichtige rand met een even grote negatieve marge, zoals de sync-pill:
+ * zo blijft de rij bij elke lettergrootte even hoog als zonder bewerken.
+ */
+const fieldHitArea = "-my-[13px] border-y-[13px] border-transparent";
 
 const rowEl = ref<HTMLElement | null>(null);
 const inputEl = ref<InstanceType<typeof UiInput> | null>(null);

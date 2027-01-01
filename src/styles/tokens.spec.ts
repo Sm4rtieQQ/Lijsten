@@ -245,6 +245,21 @@ describe("klikvlakken (§9, LST-0137)", () => {
     expect(row).toMatch(/<UiCheck\s+class="z-1"/);
   });
 
+  it("tekst en bewerkveld van een item zijn 44px hoog te raken, onder het vinkje (LST-0140)", () => {
+    const row = sources["components/ItemRow.vue"] ?? "";
+    expect(/rowBase =\s*"([^"]*)"/.exec(row)?.[1]).toContain("isolate ");
+    expect(row).toMatch(/<UiCheck\s+class="z-1"/);
+    const text = /textHitArea =\s*"([^"]*)"/.exec(row)?.[1];
+    expect(text).toContain("relative after:absolute ");
+    expect(text).toContain("after:h-touch ");
+    // Rand en marge even groot: de rij verspringt niet bij bewerken.
+    expect(row).toContain(
+      'fieldHitArea = "-my-[13px] border-y-[13px] border-transparent"',
+    );
+    expect(row).toContain("[textClasses, textHitArea,");
+    expect(row).toContain("[textClasses, fieldHitArea,");
+  });
+
   it("het handvat op een kaart is 44px breed te raken (LST-0140)", () => {
     const card = sources["components/OverviewCard.vue"] ?? "";
     expect(/handleClass =\s*"([^"]*)"/.exec(card)?.[1]).toContain(
@@ -257,12 +272,12 @@ describe("klikvlakken (§9, LST-0137)", () => {
   // zelf knipt af (`overflow-hidden`).
   it("de ingeklapte pill is onder de accountknop 44px hoog te raken (LST-0140)", () => {
     const pill = sources["components/SyncIndicator.vue"] ?? "";
-    expect(pill).toMatch(
-      /const pill = \[\n\s*"after:absolute after:top-1\/2 after:mt-1\.5 after:h-touch after:w-touch-grow /,
+    const classes = /const pill = (\[[\s\S]*?\n\]);/.exec(pill)?.[1] ?? "";
+    expect(classes).toContain(
+      "after:top-1/2 after:mt-1.5 after:h-touch after:w-touch-grow ",
     );
-    expect(/const pill = \[[^\]]*/.exec(pill)?.[0]).not.toMatch(
-      /["\s]relative /,
-    );
+    expect(classes).toContain("overflow-hidden");
+    expect(classes).not.toMatch(/["\s]relative["\s]/);
   });
 
   // De eerste rij ligt anders over de onderkant van het klikvlak.
