@@ -40,10 +40,16 @@ type Device = "phone" | "tablet";
 let stores: Record<Device, Record<string, string>>;
 let active: Device;
 let offline = false;
+/** De server weigert elke taak, ook in een lijst die er wel is. */
+let noAccess = false;
 let created = 0;
 let server: ReturnType<typeof fakeSupabase>;
 
-/** De foreign key, de RLS-regel, de cascades en de kolomwaarden van de database. */
+/**
+ * De RLS-regels, de cascades en de kolomwaarden van de database. De regels van
+ * `list_items` en `tasks` eisen dat de lijst bestaat, en gaan vóór de foreign
+ * key: een ontbrekende lijst geeft `42501`, nooit `23503`.
+ */
 function postgres(request: FakeRequest): PgError | null {
   const { table, op, rows, patch, filters } = request;
   const id = filters.find(([column]) => column === "id")?.[2];
@@ -66,13 +72,15 @@ function postgres(request: FakeRequest): PgError | null {
     if (table === "list_items" && !rows.every((r) => has("lists", r.list_id)))
       return { code: "42501", message: "row-level security" };
   }
+  if (noAccess && table === "tasks" && op === "upsert")
+    return { code: "42501", message: "row-level security" };
   if (table !== "tasks" || (op === "update" && !has("tasks", id))) return null;
   return [...rows, patch ?? {}].every(
     (row) =>
       row.todo_list_id === undefined || has("todo_lists", row.todo_list_id),
   )
     ? null
-    : { code: "23503", message: "tasks_todo_list_id_fkey" };
+    : { code: "42501", message: "row-level security" };
 }
 
 function stop(): void {
@@ -164,6 +172,7 @@ beforeEach(async () => {
   stores = { phone: {}, tablet: {} };
   active = "phone";
   offline = false;
+  noAccess = false;
   localStorage.clear();
   server = fakeSupabase({ offline: () => offline, errorFor: postgres });
   mocks.client = server.client;
@@ -250,6 +259,40 @@ describe("de verwijderde lijst komt terug met alleen het nieuwe", () => {
     expectShops(["S1:", "Winkel: melk", "S3:"]);
   });
 
+  it("volle opslag: wat de tablet maakte komt toch binnen (LST-0090)", async () => {
+    add("Klussen", "N1");
+    LISTS.addItem(shop("Winkel"), "melk");
+    await on("tablet");
+    TODO.createTodoList("Nieuw");
+    LISTS.createNewList("S4");
+    await tabletDeletes(["Klussen"], ["Winkel"]);
+    const write = Storage.prototype.setItem;
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        // De wachtrij met de lijst die terugkomt past niet.
+        if (/"(todo_)?list\.create"/.test(value))
+          throw new DOMException("vol", "QuotaExceededError");
+        write.call(this, key, value);
+      });
+    await sync(6);
+    const titles = (lists: readonly { title: string }[]) =>
+      lists.map((l) => l.title).sort();
+    expect(titles(TODO.todoLists.value)).toEqual([
+      "Huis",
+      "Klussen",
+      "Nieuw",
+      "Top",
+    ]);
+    expect(titles(LISTS.lists.value)).toEqual(["S1", "S3", "S4", "Winkel"]);
+    full.mockRestore();
+    await sync(4);
+    expect(loadTaskQueue(USER)).toEqual([]);
+    expect(loadQueue(USER)).toEqual([]);
+    expect(server.rows("tasks").map((row) => row.name)).toContain("N1");
+    expect(server.rows("list_items").map((row) => row.text)).toEqual(["melk"]);
+  });
+
   it("nog eens verwijderd op de tablet: dan blijft hij weg", async () => {
     add("Klussen", "N1");
     await tabletDeletes(["Klussen"]);
@@ -310,6 +353,19 @@ describe("de lijst blijft weg", () => {
     expectShops(["S1:", "S3:"]);
   });
 
+  it("geweigerd om iets anders: er komt geen lijst bij", async () => {
+    add("Klussen", "N1");
+    noAccess = true;
+    await on("phone");
+    await sync(6);
+    expect(loadTaskQueue(USER)).toMatchObject([
+      { type: "task.create", lastCode: "42501", parkedAt: expect.any(String) },
+    ]);
+    noAccess = false;
+    await sync(2);
+    expectTasks(["Top:", "Klussen: N1, Oud", "Huis: Deur, Verf"]);
+  });
+
   it("als dit apparaat hem niet meer kent: de taak blijft wachten", async () => {
     add("Klussen", "N1");
     const id = list("Klussen");
@@ -345,6 +401,17 @@ describe.each([1, 3])("na %i keer geweigerd", (times) => {
     TASKS.updateTask(task("N1"), { todoListId: list("Huis"), name: "N2" });
     await sync(4);
     expectTasks(["Top:", ...klussen, "Huis: Deur, N2, Verf"]);
+  });
+
+  it("twee nieuwe taken (samen verstuurd) verhuizen, hun lijst hier weg", async () => {
+    add("Klussen", "N1");
+    add("Klussen", "N2");
+    await refused();
+    move("N1", "Huis");
+    move("N2", "Top");
+    TODO.deleteTodoList(list("Klussen"));
+    await sync(6);
+    expectTasks(["Top: N2", "Huis: Deur, N1, Verf"]);
   });
 
   it("een verhuisde taak gaat terug", async () => {

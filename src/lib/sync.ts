@@ -139,8 +139,22 @@ const ALWAYS = (): boolean => true;
 /** Wat een mislukte poging aan een operatie verandert. */
 type FailureState = Pick<
   OutboxEntry,
-  "attempts" | "rejections" | "lastError" | "lastCode" | "parkedAt"
+  | "attempts"
+  | "rejections"
+  | "refusedOnly"
+  | "lastError"
+  | "lastCode"
+  | "parkedAt"
 >;
+
+/**
+ * Was deze operatie vóór dit request zeker niet aangekomen: nieuw, of alleen
+ * geweigerd (ook in een bundel: daar komt dan niets van aan)?
+ */
+function neverArrived(entry: OutboxEntry): boolean {
+  if (!mayHaveArrived(entry)) return true;
+  return entry.refusedOnly === true && entry.lastError !== SENDING.lastError;
+}
 
 /**
  * De stand na een mislukte poging als de volledige niet past (LST-0119): nooit
@@ -304,7 +318,9 @@ export async function flushOutbox(
     if (isCleared()) return false;
     const marked = batch.filter(
       (entry) =>
-        needsMarker(entry) && (!mayHaveArrived(entry) || wasRefused(entry)),
+        needsMarker(entry) &&
+        entry.lastError !== SENDING.lastError &&
+        (!mayHaveArrived(entry) || wasRefused(entry) || entry.refusedOnly),
     );
     for (const entry of marked) updated.set(entry.opId, SENDING);
     if (marked.length === 0 && takenOut === done.length) return true;
@@ -373,6 +389,8 @@ export async function flushOutbox(
         lastError: keepReason ? entry.lastError : lastError,
         lastCode: keepReason ? (entry.lastCode ?? null) : result.code,
       };
+      if (entry.type === "task.create")
+        next.refusedOnly = (permanent && neverArrived(entry)) || undefined;
       if (park) next.parkedAt = entry.parkedAt ?? new Date().toISOString();
       updated.set(entry.opId, next);
       if (park) block(entry);
@@ -421,7 +439,7 @@ export async function flushOutbox(
     const error =
       failure ??
       (parked.length > 0
-        ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
+        ? parked[0]!.lastError || "Onbekende synchronisatiefout" // of SENDING
         : null);
     const meta: SyncMeta =
       kind === "tasks" && error === null && !missingTable

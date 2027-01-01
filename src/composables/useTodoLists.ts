@@ -239,16 +239,16 @@ async function pullFromServer(): Promise<PullResult> {
   );
   for (const id of revived.ids) pinned.add(`todo:${id}`);
   const merged = mergeTodoLists(result.data, todoLists.value, pinned);
-  if (revived.ids.size > 0) {
-    // De volgorde zet hem terug op zijn plek.
-    const todoListIds = merged.map((list) => list.id);
-    enqueue({ type: "todo_list.reorder", todoListIds }, revived.queue);
-  }
   todoLists.value = merged;
   // Vóór het opslaan: dat gooit bij een volle opslag, en de lijsten zijn dan
   // wel binnen (LST-0090).
   todoListsKnown.value = true;
   saveTodoLists(user, merged, browserStorage);
+  if (revived.ids.size > 0) {
+    // De volgorde zet hem terug op zijn plek. Als laatste, om dezelfde reden.
+    const todoListIds = merged.map((list) => list.id);
+    enqueue({ type: "todo_list.reorder", todoListIds }, revived.queue);
+  }
   return null;
 }
 

@@ -65,6 +65,12 @@ interface OutboxEntryBase {
    */
   rejections?: number;
   /**
+   * Alleen bij een `task.create`: de server weigerde élke poging, dus de taak is
+   * zeker niet aangekomen (LST-0114). Ontbreekt = onbekend, ook in oudere
+   * wachtrijen.
+   */
+  refusedOnly?: true | undefined;
+  /**
    * ISO-tijdstip waarop de operatie geparkeerd werd (#10): de server weigerde
    * hem blijvend. Hij blijft bewaard (tot de gebruiker verwijdert waar hij over
    * gaat), gaat niet meer automatisch opnieuw en houdt de rest van de wachtrij
@@ -240,7 +246,8 @@ export function hasFailed(entry: OutboxEntry): boolean {
 /**
  * Kan deze operatie al op de server staan: gefaald (bv. een timeout), of een
  * create of verhuizing die verstuurd werd toen de app dichtging? Dan nooit
- * samenvoegen, en alleen schrappen als het item of de taak daarna verwijderd is
+ * samenvoegen, en alleen schrappen als het item of de taak daarna verwijderd is,
+ * of als de server een taak weigerde en er een latere wijziging van is
  * (`compactOutbox`, §7.3).
  */
 export function mayHaveArrived(entry: OutboxEntry): boolean {
@@ -268,6 +275,7 @@ function isOutboxEntry(value: unknown): value is OutboxEntry {
       v.lastCode === null ||
       typeof v.lastCode === "string") &&
     (v.rejections === undefined || typeof v.rejections === "number") &&
+    (v.refusedOnly === undefined || v.refusedOnly === true) &&
     (v.parkedAt === undefined || typeof v.parkedAt === "string") &&
     typeof v.type === "string"
   );

@@ -52,7 +52,12 @@ const ID_LIST_FIELDS = new Set([
 ]);
 
 /** Pogingstatus van een outbox-entry; gaat terug naar "nog niet geprobeerd". */
-const ATTEMPT_FIELDS = ["lastCode", "rejections", "parkedAt"] as const;
+const ATTEMPT_FIELDS = [
+  "lastCode",
+  "rejections",
+  "refusedOnly",
+  "parkedAt",
+] as const;
 
 type Json = unknown;
 

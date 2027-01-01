@@ -547,28 +547,44 @@ export function wasRefused(entry: OutboxEntry): boolean {
   return isParked(entry) || (entry.rejections ?? 0) > 0;
 }
 
-/** De lijst waarom de server dit nieuwe of verhuisde ding weigerde: hij is er niet. */
+/**
+ * De lijst waarom de server dit nieuwe of verhuisde ding misschien weigerde: hij
+ * is er niet. De toegangsregels eisen die lijst en gaan vóór de foreign key, dus
+ * de code is `42501`; `23503` alleen als hij net daarna verdween. Geen bewijs:
+ * `42501` komt ook bij andere toegangsfouten (zie `reviveLists`).
+ */
 function missingListOf(entry: OutboxEntry): string | null {
   if (!wasRefused(entry)) return null;
-  if (entry.type === "item.create")
-    return entry.lastCode === "42501" ? entry.item.listId : null; // RLS
-  if (entry.type === "task.create" || entry.type === "task.update")
-    return entry.lastCode === "23503" ? entry.task.todoListId : null; // FK
-  return null;
+  if (entry.lastCode !== "42501" && entry.lastCode !== "23503") return null;
+  if (entry.type === "item.create") return entry.item.listId;
+  if (entry.type === "task.create") return entry.task.todoListId;
+  // Alleen een verhuizing: stond de taak al in die lijst, dan is hij mee weg.
+  if (entry.type !== "task.update") return null;
+  const { todoListId } = entry.task;
+  return entry.fromTodoListId === todoListId ? null : todoListId;
 }
 
 /**
  * Mag een latere wijziging van dezelfde taak deze geweigerde vervangen
- * (LST-0114)? Die schrijft de hele rij. Een create alleen als zijn lijst niet
- * bestond: een andere lijst kan dat oplossen. Eindigde de laatste poging niet
- * in een weigering, dan is die misschien toch aangekomen en blijft hij staan.
+ * (LST-0114)? Die schrijft de hele rij. Eindigde de laatste poging niet in een
+ * weigering, dan is die misschien toch aangekomen en blijft hij staan.
+ *
+ * Een create alleen als zijn lijst niet bestond (een andere lijst kan dat
+ * oplossen) en élke poging geweigerd is (`refusedOnly`). Kan een eerdere zijn
+ * aangekomen, dan zegt een weigering daarna niets: de toegangsregel gaat vóór
+ * het negeren van een dubbele. Een nieuwe create zou dan genegeerd worden, met
+ * de wijziging erin.
  */
 function isReplaceable(
   entry: OutboxEntry | null,
 ): entry is Extract<OutboxEntry, { type: "task.create" | "task.update" }> {
   if (!entry?.rejections || entry.lastError === SENDING.lastError) return false;
   if (entry.type === "task.update") return true;
-  return entry.type === "task.create" && missingListOf(entry) !== null;
+  return (
+    entry.type === "task.create" &&
+    missingListOf(entry) !== null &&
+    entry.refusedOnly === true
+  );
 }
 
 /**

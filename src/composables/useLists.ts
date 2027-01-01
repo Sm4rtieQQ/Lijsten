@@ -215,16 +215,17 @@ async function pullFromServer(): Promise<PullResult> {
   );
   for (const id of revived.ids) pinned.add(`list:${id}`);
   const merged = mergeLists(data, lists.value, pinned);
-  if (revived.ids.size > 0) {
-    // De volgorde zet hem terug op zijn plek.
-    const listIds = merged.map((list) => list.id);
-    enqueue({ type: "list.reorder", listIds }, revived.queue);
-  }
   lists.value = merged;
   listsKnown.value = true;
   saveLists(user, merged, browserStorage);
   // Op een ander apparaat verwijderd → terug naar het overzicht.
   ensureActiveListExists();
+  if (revived.ids.size > 0) {
+    // De volgorde zet hem terug op zijn plek. Als laatste: dit gooit bij een
+    // volle opslag, en de lijsten zijn dan wel binnen (LST-0090).
+    const listIds = merged.map((list) => list.id);
+    enqueue({ type: "list.reorder", listIds }, revived.queue);
+  }
   return null;
 }
 
