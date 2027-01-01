@@ -1,11 +1,11 @@
 # LST-0053 — Dark mode with a Licht / Donker / Systeem setting
 
-Lean plan (handoff flow "short plan, then implement"). Sources: the issue's Done-when, Martin's words ("Build a dark mode similar to the home assistant. Dark/light/system toggleable in the menu tray."), the commander's handoff, the Casita HA theme (`home-assistant/config/themes/casita.yaml`, dark mode, read only) and AGENTS.md §7.1, §8.7, §8.8, §8.12, §9.
+Lean plan (handoff flow "short plan, then implement"). Sources: the issue's Done-when, the user's words ("Build a dark mode similar to the home assistant. Dark/light/system toggleable in the menu tray."), the commander's handoff, the Casita HA theme (`home-assistant/config/themes/casita.yaml`, dark mode, read only) and AGENTS.md §7.1, §8.7, §8.8, §8.12, §9.
 
 ## Added after the plan
 
 - LST-0052 moved `+ Nieuw lijstje` / `+ Nieuwe takenlijst` out of the menu (merged in). The menu is now `Weergave`, then `Account`; where this plan says the block sits between the create action and Account, read "first, above Account".
-- Martin approved the look and the design points of §5 (2026-12-08, d31). Dark mode ships in 1.6.0.
+- The user approved the look and the design points of §5 (2026-12-08, d31). Dark mode ships in 1.6.0.
 
 ## 1. Approach
 
@@ -89,11 +89,11 @@ Dark meets AA for every text and control pair. The **light** theme as it is toda
 | `android/app/src/main/res/drawable-night-*`  | dark splash (if approved)                                                                 |
 | `AGENTS.md`                                  | §4 tree, §7.1 key exception, §8.8 menu, new §8.20 Weergave, §9 dark tokens (Dutch)        |
 
-## 5. Design points for Martin
+## 5. Design points for the user
 
 1. **Palette**: Casita dark as above, Lijsten's light untouched. Accent `#F0804A` in dark (brighter than light's `#E66D35`, as in HA).
 2. **Text on the accent in dark is dark** (`#1B1815`), as in HA; the token `white` becomes `on-accent`.
-3. **Light contrast**: today's light theme misses AA on muted text (3.0), accent text (2.8), white on accent buttons (3.2), placeholders (2.3). Recommendation: keep light unchanged in this PR (Martin's approved look) and file a follow-up issue with a minimal fix proposal.
+3. **Light contrast**: today's light theme misses AA on muted text (3.0), accent text (2.8), white on accent buttons (3.2), placeholders (2.3). Recommendation: keep light unchanged in this PR (the user's approved look) and file a follow-up issue with a minimal fix proposal.
 4. **Per-device key without userId**: `lijstjes:theme` (the login screen and first paint come before a user). Second documented exception in §7.1.
 5. **Drawer**: `Weergave` eyebrow + segmented `Licht | Donker | Systeem` between `+ Nieuw lijstje` and `Account`.
 6. **Dark native splash** following the device setting: recommended (cheap: same PNGs, dark background).
@@ -105,5 +105,5 @@ Dark meets AA for every text and control pair. The **light** theme as it is toda
 - [ ] no flash of the wrong theme on load (set before first paint); Android status/navigation bar and splash follow sensibly; `theme-color` meta updates
 - [ ] all screens checked in dark: overview, list, tasks day view, dialogs, sync pill, login
 - [ ] specs (data/ARIA attributes), AGENTS.md updated (Dutch)
-- [ ] 360 and 1280 screenshots light and dark on the `pr-assets` branch; phone-reachable preview (private artifact with in-page mock); the look goes to Martin for approval
+- [ ] 360 and 1280 screenshots light and dark on the `pr-assets` branch; phone-reachable preview (private artifact with in-page mock); the look goes to the user for approval
 - [ ] PR into development

@@ -26,11 +26,13 @@ describe("TodoListCard (LST-0051)", () => {
     ).toBe(true);
   });
 
-  it("enkelvoud en nul", async () => {
+  it("enkelvoud, nul en onbekend", async () => {
     const wrapper = mount(TodoListCard, { props: { todoList, openTasks: 1 } });
     expect(wrapper.text()).toContain("1 open taak");
     await wrapper.setProps({ openTasks: 0 });
     expect(wrapper.text()).toContain("Geen open taken");
+    await wrapper.setProps({ openTasks: null }); // nog nooit opgehaald
+    expect(wrapper.text()).toContain("Taken ophalen…");
   });
 
   it("meldt openen, verwijderen en het handvat", async () => {

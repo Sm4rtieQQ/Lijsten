@@ -5,14 +5,15 @@ import { useArmedConfirm } from "../composables/useArmedConfirm";
 import { useAuth } from "../composables/useAuth";
 import { flushBeforeSignOut } from "../composables/useSync";
 import { useTheme } from "../composables/useTheme";
+import { useWhatsNew } from "../composables/useWhatsNew";
 import type { ThemePreference } from "../lib/theme";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiSegmented from "./ui/UiSegmented.vue";
 
 /**
- * Accountmenu (§8.8): de knop met het paneel ernaast. Weergave, e-mail en
- * Uitloggen. `open` is een `v-model`, zodat `HomeView` het menu kan sluiten
+ * Accountmenu (§8.8): de knop met het paneel ernaast. Weergave, Wat is er
+ * nieuw, e-mail en Uitloggen. `open` is een `v-model`, zodat `HomeView` het menu kan sluiten
  * (terugknop, §8.13).
  */
 const open = defineModel<boolean>("open", { required: true });
@@ -61,6 +62,17 @@ function toggleAccount(): void {
   open.value = !open.value;
 }
 
+/**
+ * Wat is er nieuw (§8.21): eerst het menu dicht en de focus op de accountknop;
+ * de dialoog geeft de focus bij het sluiten daaraan terug.
+ */
+const { release: whatsNewRelease, openWhatsNew } = useWhatsNew();
+function onWhatsNew(): void {
+  open.value = false;
+  accountButtonRef.value?.focus();
+  openWhatsNew();
+}
+
 // --- Uitloggen (§7.3): uitloggen wist de outbox, dus eerst alles versturen. ---
 // Blijven er wijzigingen achter (offline of fout), dan wordt de knop gewapend
 // met de twee-staps bevestiging van §8.6; pas de tweede klik logt uit.
@@ -103,6 +115,9 @@ const menu = {
     "absolute top-12 right-0 z-5 grid w-[232px] gap-1 rounded-lg border border-line bg-surface p-3 shadow-md",
   action:
     "rounded-sm px-2 py-[10px] text-left hover:bg-accent-soft hover:text-accent-dark",
+  /* Het `::after`-vlak maakt het klikvlak 44 px hoog zonder de stijl te wijzigen (§9). */
+  whatsNew:
+    "relative mt-1.5 text-xs text-muted after:absolute after:inset-x-0 after:-inset-y-1",
   /* Kopje van een blok; het tweede blok (Account) krijgt een dunne lijn erboven. */
   heading: "mx-2",
   divider: "mx-2 mt-[10px] border-t border-line pt-[10px]",
@@ -137,6 +152,15 @@ const menu = {
         class="mx-2 mt-[6px] mb-1"
         data-testid="theme-setting"
       />
+      <button
+        v-if="whatsNewRelease"
+        :class="[menu.action, menu.whatsNew]"
+        type="button"
+        data-testid="whats-new-open"
+        @click="onWhatsNew"
+      >
+        Wat is er nieuw
+      </button>
       <div :class="menu.divider">
         <UiEyebrow>Account</UiEyebrow>
       </div>
