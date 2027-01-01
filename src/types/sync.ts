@@ -129,7 +129,8 @@ interface UpdateTaskOp extends OutboxEntryBase {
   /**
    * De takenlijst waar de taak vóór deze wijziging in stond, ook als hij daar
    * blijft. Zo is een verhuizing te onderscheiden van een andere wijziging
-   * (LST-0093). Ontbreekt in oudere wachtrijen = onbekend.
+   * (LST-0093), en gaat de wijziging weg (LST-0070), dan staat hij op de server
+   * nog daar (`keepTasksOnServer`). Ontbreekt in oudere wachtrijen = onbekend.
    */
   fromTodoListId?: string | undefined;
 }
@@ -220,6 +221,16 @@ export const SENDING: Pick<OutboxEntry, "lastError"> = { lastError: "" };
 
 /** Haalt `SENDING` weer weg: de server heeft de operatie zeker niet. */
 export const NOT_SENT: Pick<OutboxEntry, "lastError"> = { lastError: null };
+
+/**
+ * Een pull waarvan het antwoord is weggegooid (of niet eens gevraagd), omdat
+ * er intussen lokaal iets wijzigde (LST-0080). Geen fout, maar er is ook niets
+ * binnengekomen: `useSync` haalt het later alsnog op.
+ */
+export const PULL_DROPPED = Symbol("pull dropped");
+
+/** Een NL-foutmelding, `null` (binnen, of niets te halen) of weggegooid. */
+export type PullResult = string | null | typeof PULL_DROPPED;
 
 /** Bepaalt of een entry gefaald is en dus in de UI als "fout" telt. */
 export function hasFailed(entry: OutboxEntry): boolean {

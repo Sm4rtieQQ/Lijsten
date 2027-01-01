@@ -6,6 +6,7 @@ import { useLists } from "../composables/useLists";
 import { fieldResult, showStorageFull } from "../composables/useStorageNotice";
 import { useTasks } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
+import { countOpenTasks } from "../lib/openTasks";
 import { storageWasFull } from "../lib/storage";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import type { TodoList } from "../types/app";
@@ -32,19 +33,14 @@ const {
   deleteTodoList,
   reorderTodoLists,
 } = useTodoLists();
-const { tasks } = useTasks();
+const { tasks, tasksKnown } = useTasks();
 const { setActiveTodoList } = useLists();
 
 /** Open taken per takenlijst; alle open taken staan op het apparaat (besluit 7). */
-const openCounts = computed(() => {
-  const counts = new Map<string, number>();
-  for (const task of tasks.value) {
-    if (task.completedAt !== null) continue;
-    counts.set(task.todoListId, (counts.get(task.todoListId) ?? 0) + 1);
-  }
-  return counts;
-});
-const openTasksOf = (id: string): number => openCounts.value.get(id) ?? 0;
+const openCounts = computed(() => countOpenTasks(tasks.value));
+/** `null`: onbekend tot de taken een keer zijn opgehaald (LST-0077, LST-0110). */
+const openTasksOf = (id: string): number | null =>
+  tasksKnown.value ? (openCounts.value.get(id) ?? 0) : null;
 
 // --- Nieuwe takenlijst (dialoog, zoals Nieuw lijstje) ---
 const newOpen = ref(false);

@@ -80,6 +80,9 @@ describe("tokens.css", () => {
     ["--radius-md", "12px"],
     ["--radius-xl", "20px"],
     ["--text-base", "16px"],
+    ["--leading-compact", "1.1"],
+    ["--leading-caption", "1.3"],
+    ["--ease-standard", "ease"],
     ["--breakpoint-sm", "521px"],
   ])("%s is %s", (name, value) => {
     expect(token(tokensCss, name)).toBe(value);
@@ -90,6 +93,247 @@ describe("tokens.css", () => {
     expect(tokensCss).toContain("@keyframes fade {");
     expect(tokensCss).toContain("--animate-spin-fast: spin ");
     expect(tokensCss).toContain("@keyframes spin {");
+  });
+});
+
+/*
+ * De sync-pill toont minder als zijn ruimte te klein is (§7.4). Hoe breed een
+ * tekst is, staat hier in `ch` (de breedte van de `0`), gemeten in Chromium met
+ * DM Sans 600 en de breedste cijfers. Die verhouding is bij elke lettergrootte
+ * gelijk. Verandert een tekst in de pill, meet dan opnieuw.
+ */
+describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
+  const pill = sources["components/SyncIndicator.vue"] ?? "";
+  const TIME = 4.343; // 00:00
+  const DATE = 8.673; // 04/04/2030
+  const DATE_TIME = 13.648; // 04/04/2030, 00:00
+  const SYNCED = 12.696; // Gesynchroniseerd
+  const NEVER = 1.298; // —
+  const PENDING = 7.186; // In wachtrij
+  const ERROR = 16.153; // Fout bij synchroniseren
+  /** 2 × 7px rand en 5px voor elke tekst; de dot is 0.25rem. */
+  const one = 19;
+  const two = 24;
+
+  it.each([
+    ["--container-pill-synced-time", two, SYNCED + TIME],
+    ["--container-pill-time", one, TIME],
+    ["--container-pill-date-time", one, DATE_TIME],
+    ["--container-pill-date", one, DATE],
+    ["--container-pill-synced-never", two, SYNCED + NEVER],
+    ["--container-pill-synced", one, SYNCED],
+    ["--container-pill-pending-time", two, PENDING + TIME],
+    ["--container-pill-pending", one, PENDING],
+    ["--container-pill-error", one, ERROR],
+  ])("%s is net genoeg voor zijn tekst", (name, px, ch) => {
+    const value = /^calc\((\d+)px \+ 0\.25rem \+ ([\d.]+)ch\)$/.exec(
+      token(tokensCss, name) ?? "",
+    );
+    expect(Number(value?.[1])).toBe(px);
+    expect(Number(value?.[2])).toBeGreaterThanOrEqual(ch);
+    expect(Number(value?.[2])).toBeLessThan(ch + 0.05);
+    expect(pill).toContain(`@max-${name.replace("--container-", "")}:`);
+  });
+
+  it.each([
+    ["--spacing-sync-time", DATE_TIME],
+    ["--spacing-sync-label", ERROR],
+    ["--spacing-sync-pill", ERROR],
+  ])("%s groeit mee met de letter", (name, ch) => {
+    const value = /^([\d.]+)ch$/.exec(token(tokensCss, name) ?? "");
+    expect(Number(value?.[1])).toBeGreaterThan(ch);
+    expect(pill).toContain(`max-w-${name.replace("--spacing-", "")}`);
+  });
+
+  // De breedtes hierboven horen bij precies deze teksten.
+  it.each([
+    ["synced", "Gesynchroniseerd"],
+    ["pending", "In wachtrij"],
+    ["error", "Fout bij synchroniseren"],
+  ])("de tekst van %s is nog de gemeten tekst", (status, text) => {
+    expect(pill).toContain(`  ${status}: "${text}",`);
+  });
+
+  /** De stijl van een deel (`pill`, `label`, `time`) per vorm, zonder prefix. */
+  function hides(form: string, part: string): string {
+    const from = pill.indexOf(`const ${part} = [`);
+    const list = pill.slice(from, pill.indexOf("\n];", from));
+    return [...list.matchAll(/group-data-\[form=([a-z-]+)\]:(\S+?)(?=[\s"])/g)]
+      .filter((match) => match[1] === form)
+      .map((match) => match[2])
+      .join(" ");
+  }
+
+  // Eerst verdwijnt het minst belangrijke deel; het laatste deel laat zijn
+  // regelhoogte staan, zodat de pill met alleen de dot even hoog blijft.
+  it.each([
+    ["synced-time", "label", "synced-time", "time", "time"],
+    ["synced-date", null, null, "time", "date"],
+    ["synced-never", "time", "synced-never", "label", "synced"],
+    ["pending-time", "time", "pending-time", "label", "pending"],
+    ["pending", null, null, "label", "pending"],
+  ])(
+    "%s: eerst weg is %s onder %s, dan %s onder %s",
+    (form, first, firstLimit, last, lastLimit) => {
+      if (first)
+        expect(hides(form, first)).toBe(`@max-pill-${firstLimit}:sr-only`);
+      const at = `@max-pill-${lastLimit}:`;
+      expect(hides(form, last)).toContain(`${at}ml-0 ${at}w-0`);
+      expect(hides(form, "pill")).toBe(
+        `${at}min-w-touch-grow ${at}justify-center ${at}p-0`,
+      );
+    },
+  );
+
+  it("een fout houdt zijn woorden en eindigt op …", () => {
+    expect(hides("error", "label")).toContain("@max-pill-error:text-ellipsis");
+    expect(hides("error", "label")).not.toMatch(/:sr-only|:w-0/);
+    expect(hides("error", "pill")).toBe("");
+  });
+
+  // `hidden` en `invisible` halen de tekst ook weg bij de schermlezer: die leest
+  // een nieuwe stand dan niet meer voor (`aria-live`).
+  it("wat niet past blijft leesbaar voor de schermlezer", () => {
+    expect(pill).not.toMatch(/:(?:hidden|invisible)\b/);
+  });
+
+  // `sr-only` is `absolute`: zonder `relative` op het tijdstip knipt zijn
+  // `overflow-hidden` het deel `, 14:05` niet af. Dat staat dan naast het scherm
+  // en maakt de pagina breder dan de telefoon.
+  it("de verborgen klok blijft binnen het tijdstip", () => {
+    const time = pill.slice(pill.indexOf("const time = ["));
+    expect(time.split("\n")[1]).toMatch(/ relative .*overflow-hidden /);
+  });
+
+  it("de wortel is de container waar de grenzen naar kijken", () => {
+    expect(pill).toMatch(/class="group @container flex min-w-0 flex-1 /);
+  });
+
+  it("de klikzone krimpt niet mee met een kleine tekstgrootte van de browser (LST-0125)", () => {
+    expect(token(tokensCss, "--spacing-touch-grow")).toBe(
+      "max(var(--spacing-touch), 2.75rem)",
+    );
+    expect(pill).toContain(" min-h-touch-grow ");
+    expect(pill).toContain("group-data-[collapsed=true]:min-w-touch-grow");
+    expect(pill).not.toMatch(/min-[hw]-[1-9]/);
+  });
+});
+
+/*
+ * Met een grote letter past de hint van een toevoegveld niet, en de keuze
+ * Licht, Donker, Systeem niet naast elkaar. Gemeten zoals bij de sync-pill,
+ * met DM Sans 400 (de hints) en 700 (de keuze), zonder afronding van letters.
+ */
+describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141)", () => {
+  const add = sources["components/AddInput.vue"] ?? "";
+  const password = sources["components/PasswordInput.vue"] ?? "";
+  const segmented = sources["components/ui/UiSegmented.vue"] ?? "";
+  const theme = sources["components/AccountMenu.vue"] ?? "";
+  const reset = sources["components/ResetPasswordView.vue"] ?? "";
+  const ITEM = 15.014; // Wat wil je onthouden?
+  const TASK = 15.928; // Wat moet er gebeuren?
+  const PASSWORD = 12.565; // Minimaal 6 tekens (700)
+  const SYSTEM = 6.06; // Systeem
+  // Wachtwoord, en de pijl (20px; uit het systeemfont van Android, niet DM Sans)
+  const SAVE = 9.184 + 1.828;
+
+  it.each([
+    ["--container-hint-item", "1.5rem", ITEM],
+    ["--container-hint-task", "1.5rem", TASK],
+    ["--container-hint-password", "45px + 0.75rem", PASSWORD],
+    ["--container-segments", "2px + 2.125rem", 3 * SYSTEM],
+    ["--container-save-password", "38px", SAVE],
+  ])("%s is net genoeg voor zijn tekst", (name, around, ch) => {
+    const value = /^calc\((.+) \+ ([\d.]+)ch\)$/.exec(
+      token(tokensCss, name) ?? "",
+    );
+    expect(value?.[1]).toBe(around);
+    expect(Number(value?.[2])).toBeGreaterThanOrEqual(ch);
+    expect(Number(value?.[2])).toBeLessThan(ch + 0.05);
+  });
+
+  // Zonder `@container` kijkt een grens nergens meer naar en wisselt er niets.
+  it.each([
+    ["AddInput", add, '<div class="@container relative '],
+    ["PasswordInput", password, '<span class="@container relative '],
+    ["UiSegmented", segmented, 'class="@container text-xs font-bold"'],
+    ["ResetPasswordView", reset, 'class="@container grid '],
+  ])("%s is de container waar zijn grens naar kijkt", (_, source, root) => {
+    expect(source).toContain(root);
+  });
+
+  // De breedtes hierboven horen bij precies deze teksten.
+  it("de teksten zijn nog de gemeten teksten", () => {
+    expect(add).toContain('item: { long: "Wat wil je onthouden?"');
+    expect(add).toContain('task: { long: "Wat moet er gebeuren?"');
+    expect(password).toContain("hint ? 'Minimaal 6 tekens'");
+    expect([...theme.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "Licht",
+      "Donker",
+      "Systeem",
+    ]);
+  });
+
+  it.each(["item", "task"])(
+    "%s: onder de grens maakt de lange hint plaats voor de korte",
+    (kind) => {
+      const at = `@max-hint-${kind}:`;
+      expect(add).toContain(`${at}placeholder:text-transparent`);
+      expect(add).toContain(`${at}peer-placeholder-shown:text-placeholder`);
+    },
+  );
+
+  it("onder de grens wisselt ook de hint van het wachtwoord", () => {
+    const at = "@max-hint-password:";
+    expect(password).toContain(`${at}placeholder:text-transparent`);
+    expect(password).toContain(
+      `${at}peer-placeholder-shown:text-field-placeholder`,
+    );
+  });
+
+  it("de ruimte voor de oog-knop staat in px, net als de knop", () => {
+    expect(token(tokensCss, "--spacing-field-eye")).toBe("43px");
+    expect(password).toContain(" pr-field-eye ");
+  });
+
+  it("onder de grens staat de keuze onder elkaar", () => {
+    expect(segmented).toContain("@max-segments:grid-flow-row");
+    // Anders valt het klikvlak van 44px over de buurknop.
+    expect(segmented).toContain("@max-segments:gap-2");
+  });
+
+  it("onder de grens vervalt de pijl van `Wachtwoord opslaan` (LST-0141)", () => {
+    expect(reset).toMatch(
+      /trailing-class="@max-save-password:sr-only"[^>]*>\s*Wachtwoord opslaan\s*<template #trailing>&#8594;</,
+    );
+  });
+});
+
+describe("klikvlakken (§9, LST-0137)", () => {
+  // Een stap van de spacing-schaal is rem en krimpt mee met een kleine
+  // lettergrootte in de browser: dan hoort het minimum van 44px erbij.
+  it("een klikvlak met een stap van de schaal is minstens 44px hoog", () => {
+    const areas = Object.values(sources).flatMap(
+      (source) =>
+        source.match(/["`][^"`\n]*after:-inset(-[xy])?-[\d.]+ [^"`\n]*["`]/g) ??
+        [],
+    );
+    expect(areas.length).toBeGreaterThan(0);
+    expect(
+      areas.filter((area) => !area.includes(" after:min-h-touch ")),
+    ).toEqual([]);
+  });
+
+  it("de naam van een taak en `Uitloggen` zijn 44px hoog te raken (LST-0139)", () => {
+    const row = sources["components/TaskRow.vue"] ?? "";
+    const menu = sources["components/AccountMenu.vue"] ?? "";
+    expect(/nameClasses =\s*"([^"]*)"/.exec(row)?.[1]).toContain(
+      "after:h-touch",
+    );
+    expect(/action:\s*"([^"]*)"/.exec(menu)?.[1]).toContain("after:h-touch");
+    // Het vinkje ligt boven het klikvlak van de naam, alleen binnen de rij.
+    expect(/rowBase =\s*"([^"]*)"/.exec(row)?.[1]).toContain("isolate");
+    expect(row).toMatch(/<UiCheck\s+class="z-1"/);
   });
 });
 

@@ -12,6 +12,7 @@ import {
 import HomeView from "./components/HomeView.vue";
 import ListDetailView from "./components/ListDetailView.vue";
 import LoginView from "./components/LoginView.vue";
+import ParkedChangesDialog from "./components/ParkedChangesDialog.vue";
 import PullToRefresh from "./components/PullToRefresh.vue";
 import RegisterView from "./components/RegisterView.vue";
 import ResetPasswordView from "./components/ResetPasswordView.vue";
@@ -19,6 +20,7 @@ import SplashView from "./components/SplashView.vue";
 import TodoListDetailView from "./components/TodoListDetailView.vue";
 import UiBanner from "./components/ui/UiBanner.vue";
 import VerifyEmailView from "./components/VerifyEmailView.vue";
+import WhatsNewDialog from "./components/WhatsNewDialog.vue";
 import { useAuth, wasLastSignOutUserInitiated } from "./composables/useAuth";
 import {
   disposeBackButton,
@@ -26,6 +28,7 @@ import {
 } from "./composables/useBackNavigation";
 import { initDeepLink, useDeepLink } from "./composables/useDeepLink";
 import { useLists } from "./composables/useLists";
+import { useParkedDialog } from "./composables/useParkedDialog";
 import { useSplash } from "./composables/useSplash";
 import {
   hideStorageFull,
@@ -36,10 +39,12 @@ import { startTheme } from "./composables/useTheme";
 import {
   bindSyncUser,
   flushNow,
+  resumeSync,
   syncWithServerIfStale,
 } from "./composables/useSync";
 import { STORAGE_FULL } from "./lib/errorMessages";
 import { StorageFullError } from "./lib/storage";
+import { prepareWhatsNew } from "./composables/useWhatsNew";
 
 const {
   user,
@@ -50,8 +55,16 @@ const {
   init,
   setJustVerified,
 } = useAuth();
-const { activeListId, activeSection, activeTodoListId, hydrate, reset } =
-  useLists();
+const {
+  activeListId,
+  activeSection,
+  activeTodoListId,
+  activeTodoTab,
+  hydrate,
+  reset,
+} = useLists();
+
+const { showParked } = useParkedDialog();
 
 // Registratie is een eigen scherm naast het inlogscherm (AGENTS.md §8.9).
 const registerOpen = ref(false);
@@ -128,10 +141,11 @@ watch(
 // Een andere pagina of sectie begint bovenaan (LST-0073). De pagina's staan met
 // `v-show` in hetzelfde document, dus de scrollstand van de vorige pagina bleef
 // staan: in liggend stond het overzicht dan voorbij zijn kop en deed de swipe
-// omlaag (§8.14, alleen bij `scrollY === 0`) niets. Alleen deze drie keuzes
-// tellen, een update binnen de pagina (sync, item toevoegen) scrolt niet.
+// omlaag (§8.14, alleen bij `scrollY === 0`) niets. Dat geldt ook voor de twee
+// weergaven van een takenlijst (LST-0088). Alleen deze vier keuzes tellen, een
+// update binnen de pagina (sync, item toevoegen) scrolt niet.
 watch(
-  [activeListId, activeTodoListId, activeSection],
+  [activeListId, activeTodoListId, activeSection, activeTodoTab],
   () => {
     window.scrollTo(0, 0);
   },
@@ -163,6 +177,8 @@ watch(
       reset();
       bindSyncUser(null);
     }
+    // Vóór de pull van hydrate: die vult de cache waar dit naar kijkt (§8.21).
+    prepareWhatsNew(nextId);
     // Eerst de sync binden: hydrate synchroniseert via useSync (§7.4).
     bindSyncUser(nextId);
     beginHydrate(hydrate(nextId));
@@ -220,7 +236,7 @@ let stopTheme: (() => void) | null = null;
 onMounted(() => {
   stopTheme = startTheme();
   // Eén plek die de auth initialiseert (A2.2): de composable blijft testbaar.
-  void init();
+  void init(() => void resumeSync());
   void initBackButton(onUnhandledBack);
   // Deep link + webvariant van bevestiging en herstel (AGENTS.md §8.11).
   // `useDeepLink()` registreert de opruiming van de `appUrlOpen`-listener.
@@ -281,6 +297,8 @@ onUnmounted(hideStorageFull);
       <TodoListDetailView v-show="!!activeTodoListId" />
       <!-- Swipe omlaag synchroniseert, op elk scherm (§8.14). -->
       <PullToRefresh />
+      <!-- Buiten de views: in een verborgen view toont een dialoog niets (§8.21). -->
+      <WhatsNewDialog />
     </template>
     <VerifyEmailView
       v-else-if="verificationEmail"
@@ -288,5 +306,8 @@ onUnmounted(hideStorageFull);
     />
     <RegisterView v-else-if="registerOpen" @cancel="registerOpen = false" />
     <LoginView v-else :key="sessionKey" @register="registerOpen = true" />
+    <!-- Niet verstuurde wijzigingen, achter elke sync-pill (§7.4). Uitloggen
+         leegt ze, en dan sluit het venster zichzelf. -->
+    <ParkedChangesDialog v-if="showParked" @close="showParked = false" />
   </div>
 </template>

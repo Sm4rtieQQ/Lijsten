@@ -4,6 +4,7 @@ import { nextTick, ref, watch } from "vue";
 import type { DropSide } from "../composables/useDragReorder";
 import type { ListItem } from "../types/app";
 import IconDragHandle from "./icons/IconDragHandle.vue";
+import IconPencil from "./icons/IconPencil.vue";
 import IconTrash from "./icons/IconTrash.vue";
 import UiCheck from "./ui/UiCheck.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
@@ -61,7 +62,7 @@ const rowGhost = "m-0 border-line bg-surface shadow-md";
 
 /** Sleephandvat; alleen hier neemt een vinger het gebaar over (§8.15). */
 const handleClasses =
-  "relative block w-[22px] touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:-left-[5px] after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
+  "relative block w-[22px] touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:my-auto after:min-h-touch after:-left-[5px] after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
 
 /** Tekst en bewerkveld: zelfde maat; afgevinkt grijs en doorgestreept (§8.5). */
 const textClasses =
@@ -135,9 +136,7 @@ watch(
       label="Item aanpassen"
       @click.stop="emit('start-edit')"
     >
-      <svg class="stroke-[1.8]" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />
-      </svg>
+      <IconPencil />
     </UiIconButton>
     <UiIconButton
       variant="ghost"

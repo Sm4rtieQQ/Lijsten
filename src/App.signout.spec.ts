@@ -19,6 +19,12 @@ vi.mock("./lib/supabase", () => ({
     },
   },
   isSupabaseConfigured: true,
+  storedUser: () => null,
+  // Het echte `endSession` staat in `App.session.spec.ts`.
+  endSession: async () => {
+    await mockSignOut();
+    return false;
+  },
 }));
 // Geen echte sync: alleen de lokale cache en outbox zijn hier van belang.
 vi.mock("./composables/useSync", () => ({
@@ -28,6 +34,7 @@ vi.mock("./composables/useSync", () => ({
   syncWithServerIfStale: vi.fn(() => Promise.resolve()),
   bindSyncUser: vi.fn(),
   flushNow: vi.fn(() => Promise.resolve(true)),
+  resumeSync: vi.fn(() => Promise.resolve()),
   flushBeforeSignOut: vi.fn(() => Promise.resolve(true)),
   // HomeView laadt de Taken-sectie, en daarmee useTasks (LST-0041).
   onSyncUserChange: vi.fn(),

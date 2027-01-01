@@ -3,10 +3,10 @@ import { nextTick, ref, watch } from "vue";
 
 import { fieldResult } from "../composables/useStorageNotice";
 import type { TaskResult } from "../composables/useTasks";
+import AddInput from "./AddInput.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
-import UiInput from "./ui/UiInput.vue";
 
 /**
  * `+ Taak toevoegen` onder een blok van de Taken-sectie (LST-0041). De knop
@@ -27,7 +27,7 @@ const open = defineModel<boolean>("open", { required: true });
 
 const text = ref("");
 const error = ref<string | null>(null);
-const inputEl = ref<InstanceType<typeof UiInput> | null>(null);
+const inputEl = ref<InstanceType<typeof AddInput> | null>(null);
 const openButton = ref<InstanceType<typeof UiButton> | null>(null);
 
 watch(
@@ -77,15 +77,10 @@ function onBlur(): void {
       novalidate
       @submit.prevent="submit"
     >
-      <UiInput
+      <AddInput
         ref="inputEl"
         v-model="text"
-        variant="bare"
-        class="flex-1 px-3 placeholder:text-placeholder"
-        type="text"
-        maxlength="160"
-        placeholder="Wat moet er gebeuren?"
-        autocomplete="off"
+        kind="task"
         :aria-label="label"
         :aria-invalid="error ? 'true' : undefined"
         @keydown.esc.prevent="close"
