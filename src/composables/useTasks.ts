@@ -1,4 +1,4 @@
-import { ref, type Ref } from "vue";
+import { ref, shallowRef, type Ref } from "vue";
 
 import { NETWORK_ERROR } from "../lib/errorMessages";
 import { addDays, isLocalDate, localDateString } from "../lib/localDate";
@@ -60,6 +60,15 @@ import {
 const tasks: Ref<Task[]> = ref([]);
 /** Afgeronde taken van dagen buiten het venster, per `completedOn`. */
 const olderDays: Ref<Record<string, Task[]>> = ref({});
+/**
+ * De taken van vlak vóór en ná de laatste pull die is overgenomen (LST-0087),
+ * zodat de kalender kan tonen wat er veranderde (`changedByPull`). Alleen in
+ * het geheugen; wisselen van gebruiker wist hem.
+ */
+const lastPull = shallowRef<{
+  before: readonly Task[];
+  after: readonly Task[];
+} | null>(null);
 let boundUser: string | null = null;
 /** Verhoogd bij elk wisselen van gebruiker: een lopende pull van de vorige telt niet. */
 let bindToken = 0;
@@ -94,6 +103,7 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   olderDays.value = {};
+  lastPull.value = null;
   tasks.value = userId ? (loadTasks(userId, browserStorage) ?? []) : [];
 }
 onSyncUserChange(bind);
@@ -545,6 +555,7 @@ async function pullFromServer(): Promise<string | null> {
     pinned,
     new Set(todoLists.value.map((list) => list.id)),
   );
+  lastPull.value = { before: tasks.value, after: merged };
   tasks.value = merged;
   saveTasks(user, merged, browserStorage);
   return null;
@@ -555,6 +566,7 @@ export function useTasks() {
   return {
     tasks,
     olderDays,
+    lastPull,
     addTask,
     updateTask,
     setTaskCompleted,
