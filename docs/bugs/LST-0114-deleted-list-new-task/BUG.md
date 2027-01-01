@@ -20,7 +20,7 @@ refuses it for good.
 with the access rules and the cascades of the database)
 Run with: `npx vitest run src/composables/deletedListNewTask.spec.ts`
 
-On the base (`a4d8d61`) 19 of its 24 tests fail: the queue never becomes empty. The 5 that pass guard what must not
+On the base (`a4d8d61`) 21 of its 28 tests fail: the queue never becomes empty. The 7 that pass guard what must not
 change.
 
 ## Root Cause
@@ -56,6 +56,10 @@ No change of the database, its rules or the screen.
   queue, the refusals of those operations are cleared, and a reorder puts the list back in its place. The code alone
   proves nothing (an unconfirmed email address also gives `42501`), so the server's own lists decide. The queue is saved
   last, so with full storage the pulled lists still come in (LST-0090).
+- `useSync`: only a pull can bring the list back, and an app that is open and up to date does not pull by itself. So
+  when a flush parks such an operation, it marks the pull as due once; the existing quiet catch-up does the rest.
+- `reviveLists` looks at the compacted queue: a refused task that was moved or deleted while the pull was running does
+  not bring its list back.
 - `prepare` (`src/lib/sync.ts`): a refused create or move that is sent again also gets the `SENDING` mark. Such a retry
   can succeed, because the list can be back by then. If the app closes before the answer, the change may be on the
   server, and then it must not be replaced: the server ignores a second create, so the later change would be lost.
@@ -88,6 +92,8 @@ Known limits, not solved here:
 - When the task is moved on or deleted after the list was already on its way back, the list stays, empty.
 - A new task that had an attempt with an unknown result (timeout, app closed) or a refusal before this update is not
   replaced by a later change. It waits until its list is back; if this device deleted that list too, until `Weggooien`.
+- A new task with such an unknown result, moved on to a second list that was deleted elsewhere too: only the first list
+  comes back. The task is then in that list on the server, and the move stays parked here until `Weggooien`.
 - A task that got stuck before this update, whose list this device no longer knows, keeps waiting until `Weggooien`:
   the title of the list is unknown.
 - A move that is refused, arrives on a retry while the app closes, and is then moved back, after which that other list
