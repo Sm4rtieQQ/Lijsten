@@ -254,19 +254,15 @@
   --spacing-title-tail: 9px;
   --spacing-title-line: 5px;
 
-  /* Het toevoegveld van een lijstje en, kleiner, dat van een taak. In px: met een
-     kleine letter in de browser blijft het veld even hoog om op te tikken. */
-  --spacing-add-field: 58px;
-  --spacing-add-field-pad: 6px;
-  --spacing-add-field-sm: 52px;
-
-  /* De minste hoogte van een item- en een taakrij. `snug` is de krappe ruimte
-     naast of onder tekst: rechts in een rij, onder de telling van een lijst, en
+  /* De minste hoogte van een item- en een taakrij, en de hoogte van een
+     toevoegveld (LST-0113). Met `add-field-pad` en een rand van 1px blijft er in
+     dat veld 44px over om op te tikken. `snug` is de krappe ruimte naast of onder
+     tekst: rechts in een rij, onder de telling van een lijst, en
      boven en onder een regel in het accountmenu. In px: zo ligt het klikvlak van
      44px ook bij een kleine letter in de browser niet over dat van de buur, en
      houdt de tekst bij een grote letter evenveel plek. */
-  --spacing-item-row: 62px;
-  --spacing-task-row: 54px;
+  --spacing-row: 56px;
+  --spacing-add-field-pad: 5px;
   --spacing-snug: 10px;
 
   /* De kaart van een overzicht; `card-title-end` houdt de naam weg van de

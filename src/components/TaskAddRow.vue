@@ -72,7 +72,7 @@ function onBlur(): void {
 
 <template>
   <div class="mt-1">
-    <UiAddForm v-if="open" size="task" @submit="submit">
+    <UiAddForm v-if="open" @submit="submit">
       <AddInput
         ref="inputEl"
         v-model="text"

@@ -166,7 +166,7 @@ function onSubmit(): void {
       <UiButton variant="outline" data-testid="detail-cancel" @click="onCancel">
         Annuleren
       </UiButton>
-      <UiButton type="submit">Opslaan</UiButton>
+      <UiButton variant="solid" type="submit">Opslaan</UiButton>
     </UiDialogActions>
   </UiDialog>
 </template>

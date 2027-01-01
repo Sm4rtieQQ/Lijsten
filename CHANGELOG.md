@@ -119,6 +119,10 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   pijl meer (LST-0112).
 - De kop boven de taken in de kalender en `Niet ingepland` staan in gewone letters:
   `Woensdag 30 december (2)` in plaats van `WOENSDAG 30 DECEMBER (2)` (LST-0112).
+- Items en taken zijn nu even hoog, met evenveel ruimte ertussen, en het veld voor een nieuw item is
+  even hoog als dat voor een nieuwe taak. Op een lijstje past zo meer op je scherm (LST-0113).
+- `Opslaan` en `Annuleren` bij een taak zijn even hoog, met even grote letters (LST-0113).
+- Op een lege startpagina staat nu `Maak je eerste lijstje en houd alles bij.` (LST-0113).
 
 ### Synchroniseren
 

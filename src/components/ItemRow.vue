@@ -79,7 +79,6 @@ watch(
 <template>
   <UiRow
     ref="rowEl"
-    size="item"
     :drag-id="item.id"
     :done="item.done"
     :dragging="dragging"

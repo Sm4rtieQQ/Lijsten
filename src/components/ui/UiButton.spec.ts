@@ -74,7 +74,7 @@ describe("UiButton", () => {
     "text",
     "text-muted",
     "outline",
-    "danger",
+    "solid",
   ] as const;
 
   it.each(VARIANTS)("variant %s heeft een eigen uiterlijk", (variant) => {
