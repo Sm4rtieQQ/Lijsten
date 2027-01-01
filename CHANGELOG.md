@@ -124,6 +124,12 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   op een heel smal scherm; op andere schermen blijft de pill met een gewone letter zoals hij was.
 - Met een kleine letter in de browser blijft de sync-pill goed te raken met je vinger.
 
+### Bediening
+
+- Ook andere kleine knoppen blijven met een kleine letter in de browser goed te raken: het vinkje,
+  verwijderen op een kaart, de knoppen onder de titel, de weergave in het menu en het sleephandvat.
+- De naam van een taak en `Uitloggen` zijn makkelijker te raken. Je ziet geen verschil.
+
 ### Inloggen
 
 - Op het scherm `Nieuw wachtwoord` heeft ook het veld `Wachtwoord herhalen` een oog-knop om het

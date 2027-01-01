@@ -35,4 +35,9 @@ describe("UiCheck (AGENTS.md §8.5)", () => {
     await wrapper.trigger("click");
     expect(wrapper.emitted("click")).toHaveLength(1);
   });
+
+  it("het klikvlak is nooit kleiner dan 44px (§9, LST-0137)", () => {
+    const wrapper = mount(UiCheck, { props: { checked: false, label: "x" } });
+    expect(wrapper.classes()).toContain("after:size-touch-grow");
+  });
 });

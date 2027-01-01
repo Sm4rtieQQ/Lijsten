@@ -219,6 +219,34 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
   });
 });
 
+describe("klikvlakken (§9, LST-0137)", () => {
+  // Een stap van de spacing-schaal is rem en krimpt mee met een kleine
+  // lettergrootte in de browser: dan hoort het minimum van 44px erbij.
+  it("een klikvlak met een stap van de schaal is minstens 44px hoog", () => {
+    const areas = Object.values(sources).flatMap(
+      (source) =>
+        source.match(/["`][^"`\n]*after:-inset(-[xy])?-[\d.]+ [^"`\n]*["`]/g) ??
+        [],
+    );
+    expect(areas.length).toBeGreaterThan(0);
+    expect(
+      areas.filter((area) => !area.includes(" after:min-h-touch ")),
+    ).toEqual([]);
+  });
+
+  it("de naam van een taak en `Uitloggen` zijn 44px hoog te raken (LST-0139)", () => {
+    const row = sources["components/TaskRow.vue"] ?? "";
+    const menu = sources["components/AccountMenu.vue"] ?? "";
+    expect(/nameClasses =\s*"([^"]*)"/.exec(row)?.[1]).toContain(
+      "after:h-touch",
+    );
+    expect(/action:\s*"([^"]*)"/.exec(menu)?.[1]).toContain("after:h-touch");
+    // Het vinkje ligt boven het klikvlak van de naam, alleen binnen de rij.
+    expect(/rowBase =\s*"([^"]*)"/.exec(row)?.[1]).toContain("isolate");
+    expect(row).toMatch(/<UiCheck\s+class="z-1"/);
+  });
+});
+
 /** De inhoud van het eerste blok `<selector> {` … `}` (zonder geneste blokken). */
 function block(css: string, selector: string): string {
   const start = css.indexOf(`${selector} {`);
