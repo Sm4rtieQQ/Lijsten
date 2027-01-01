@@ -47,6 +47,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Wat al verstuurd is, blijft ook staan als daarna iets anders niet verstuurd kan worden en je opslag
   bijna vol is. Eerder kon je na heropenen de oude stand zien, en zette je volgende aanpassing die
   oude stand terug (LST-0122).
+- Sluit je de app terwijl hij een taak naar een andere takenlijst verstuurt, zet je de taak daarna terug
+  en verwijder je die lijst, dan blijft de taak weg. Eerder kon hij na het synchroniseren terugkomen in
+  de andere lijst (LST-0118).
 - Verwijder je een takenlijst met een taak die je meer dan 90 dagen geleden hebt afgerond, dan
   verdwijnt de lijst ook op je andere apparaten als de server een wijziging van die taak had
   geweigerd. Eerder kon de lijst daar blijven staan.

@@ -276,12 +276,11 @@ export async function flushOutbox(
   /**
    * Zet vlak vóór een request in de opslag wat de app moet weten als hij
    * tijdens dat request dichtgaat (LST-0109): wat al verstuurd is, is weg uit
-   * de wachtrij, en de creates van dit request zijn `SENDING`. Alleen creates:
-   * de server negeert een herhaalde create, dus wat daarin gevouwen is, komt
-   * nooit aan. Eén keer schrijven, en alleen als er iets verandert.
+   * de wachtrij, en wat van dit request het merkteken nodig heeft, is `SENDING`
+   * (`needsMarker`). Eén keer schrijven, en alleen als er iets verandert.
    *
    * Loopt de kopie achter (volle opslag), dan blijft het verstuurde tot het
-   * eind staan (creates met hun merkteken): de kopie bijwerken zou de ruimte
+   * eind staan (met het merkteken): de kopie bijwerken zou de ruimte
    * innemen die `finish` nodig heeft om te bewaren wat er mislukt is. Past de
    * wachtrij niet, dan de korte stand (LST-0119), zodat het merkteken er staat;
    * past ook die niet, dan blijft de vorige staan en gaat het versturen door.
@@ -290,11 +289,11 @@ export async function flushOutbox(
    */
   const prepare = (batch: readonly OutboxEntry[]): boolean => {
     if (isCleared()) return false;
-    const creates = batch.filter(
-      (entry) => primaryKeyOf(entry) !== null && !mayHaveArrived(entry),
+    const marked = batch.filter(
+      (entry) => needsMarker(entry) && !mayHaveArrived(entry),
     );
-    for (const entry of creates) updated.set(entry.opId, SENDING);
-    if (creates.length === 0 && takenOut === done.length) return true;
+    for (const entry of marked) updated.set(entry.opId, SENDING);
+    if (marked.length === 0 && takenOut === done.length) return true;
     const stored = store.load(userId, backend);
     const full = currentQueue(stored);
     const { leaving, after } = full;
@@ -304,7 +303,7 @@ export async function flushOutbox(
       { before: leaving, leaving, after },
       backend,
     );
-    if (creates.length === 0 && !inCopy) return true;
+    if (marked.length === 0 && !inCopy) return true;
     const save = (queues: typeof full): void => {
       store.save(userId, inCopy ? queues.after : queues.before, backend);
       if (inCopy) takenOut = done.length;
@@ -315,8 +314,8 @@ export async function flushOutbox(
   };
 
   /**
-   * De server heeft dit hele request geweigerd: de creates die deze run als
-   * `SENDING` zette, zijn niet aangekomen. Stond het er al van een vorige run,
+   * De server heeft dit hele request geweigerd: wat deze run als `SENDING`
+   * zette, is niet aangekomen. Stond het er al van een vorige run,
    * dan blijft het staan: over dat request is niets bekend.
    */
   const notArrived = (batch: readonly OutboxEntry[]): void => {
@@ -607,6 +606,23 @@ function primaryKeyOf(entry: OutboxEntry): string | null {
   if (entry.type === "task.create") return "tasks_pkey";
   if (entry.type === "todo_list.create") return "todo_lists_pkey";
   return null;
+}
+
+/**
+ * Moet na een herstart bekend zijn dat deze operatie misschien al is
+ * aangekomen (`SENDING`)?
+ * - Een create: de server negeert een herhaalde, dus wat erin gevouwen is, komt
+ *   nooit aan (LST-0109).
+ * - Een taak die van lijst wisselt, of misschien (oudere wachtrij): na
+ *   samenvoegen met de weg terug lijkt hij nooit weg geweest. Gaat die lijst
+ *   dan weg, dan blijft de taak op de server in de andere staan (LST-0118).
+ *
+ * Al het andere doet bij een tweede keer versturen gewoon zijn werk.
+ */
+function needsMarker(entry: OutboxEntry): boolean {
+  if (entry.type === "task.update")
+    return entry.fromTodoListId !== entry.task.todoListId;
+  return primaryKeyOf(entry) !== null;
 }
 
 /**

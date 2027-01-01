@@ -40,7 +40,7 @@ import {
 
 /**
  * Wat er vlak vóór elk request in de opslag staat (LST-0109): het verstuurde is
- * eruit en de creates van dit request zijn `SENDING`. Zo is de wachtrij goed,
+ * eruit en de creates en verhuizingen van dit request zijn `SENDING`. Zo is de wachtrij goed,
  * op welk moment de app ook dichtgaat.
  */
 const USER = "00000000-0000-4000-8000-0000000000d1";
@@ -189,6 +189,51 @@ describe("de opslag vlak vóór een request (LST-0109)", () => {
     mem.writes = [];
     await flushOutbox(USER, fakeSupabase().client, mem.backend);
     expect(mem.writes.filter((key) => key === queueKey(USER))).toHaveLength(1);
+  });
+
+  it("een taak die van lijst wisselt, of misschien, ook; een andere wijziging niet (LST-0118)", async () => {
+    const mem = memory();
+    const load = () => loadTaskQueue(USER, mem.backend);
+    const update = (n: number, fromTodoListId?: string): OutboxOpPayload => ({
+      type: "task.update",
+      task: task(n),
+      fromTodoListId,
+    });
+    const run = async (...ops: OutboxOpPayload[]) => {
+      mem.limit = Infinity;
+      saveTaskQueue(USER, entries(...ops), mem.backend);
+      mem.limit = mem.used(); // het merkteken past ook in een volle opslag
+      mem.writes = [];
+      const { seen, server } = watch(load);
+      await flushOutbox(USER, server.client, mem.backend, { queue: "tasks" });
+      return { seen: seen.map(states), writes: mem.writes };
+    };
+
+    expect((await run(update(1, uuid(8)))).seen).toEqual([["task.update *"]]);
+    expect((await run(update(1))).seen).toEqual([["task.update *"]]);
+    const plain = await run(update(1, LIST));
+    expect(plain.seen).toEqual([["task.update"]]);
+    expect(
+      plain.writes.filter((key) => key === `lijstjes:task-queue:${USER}`),
+    ).toHaveLength(1);
+  });
+
+  it("zonder tabel gaat het merkteken van een verhuizing er weer af (LST-0118)", async () => {
+    const mem = memory();
+    const queue = entries({
+      type: "task.update",
+      task: task(1),
+      fromTodoListId: uuid(8),
+    });
+    saveTaskQueue(USER, queue, mem.backend);
+    const { seen, server } = watch(
+      () => loadTaskQueue(USER, mem.backend),
+      () => missingTableError("tasks"),
+    );
+    await flushOutbox(USER, server.client, mem.backend, { queue: "tasks" });
+    expect(seen.map(states)).toEqual([["task.update *"]]);
+    expect(seen.flat().some(hasFailed)).toBe(false);
+    expect(loadTaskQueue(USER, mem.backend)).toEqual(queue);
   });
 
   it("wat er tijdens de run bij komt of af gaat, ook in een ander tabblad, blijft zo", async () => {
