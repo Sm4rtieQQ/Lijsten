@@ -58,7 +58,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <AuthCard eyebrow="ACCOUNT AANMAKEN">
+  <AuthCard eyebrow="Account aanmaken">
     <form class="grid gap-[15px]" novalidate @submit.prevent="onSubmit">
       <UiField label="E-mailadres">
         <UiInput

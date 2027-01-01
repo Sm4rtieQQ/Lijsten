@@ -37,7 +37,7 @@ describe("ConfirmDeleteDialog — takenlijst (LST-0051)", () => {
     expect(w.get("h2").text()).toBe(
       "Voer de naam in om de takenlijst te verwijderen",
     );
-    expect(w.text()).toContain("TAKENLIJST VERWIJDEREN");
+    expect(w.text()).toContain("Takenlijst verwijderen");
     expect(w.get("label").text()).toBe("Naam van de takenlijst");
     expect(w.get('[data-testid="delete-open-tasks"]').text()).toBe(
       "Verwijdert ook 3 open taken.",
@@ -102,7 +102,7 @@ describe("ConfirmDeleteDialog — takenlijst (LST-0051)", () => {
         attachTo: document.body,
       });
       await nextTick();
-      expect(w.text()).toContain("LIJST VERWIJDEREN");
+      expect(w.text()).toContain("Lijst verwijderen");
       expect(w.text()).not.toContain("Verwijdert ook");
       expect(w.get("input").attributes("aria-describedby")).toBeUndefined();
       w.unmount();

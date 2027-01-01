@@ -25,13 +25,13 @@ const emit = defineEmits<{ close: []; confirm: [] }>();
 
 const TEXTS = {
   list: {
-    eyebrow: "LIJST VERWIJDEREN",
+    eyebrow: "Lijst verwijderen",
     title: "Voer lijsttitel in om de lijst te verwijderen",
     label: "Lijsttitel",
     mismatch: "Titel komt niet overeen",
   },
   todoList: {
-    eyebrow: "TAKENLIJST VERWIJDEREN",
+    eyebrow: "Takenlijst verwijderen",
     title: "Voer de naam in om de takenlijst te verwijderen",
     label: "Naam van de takenlijst",
     mismatch: "Naam komt niet overeen",

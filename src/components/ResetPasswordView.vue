@@ -52,7 +52,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <AuthCard eyebrow="NIEUW WACHTWOORD">
+  <AuthCard eyebrow="Nieuw wachtwoord">
     <form
       class="@container grid gap-3.75"
       novalidate

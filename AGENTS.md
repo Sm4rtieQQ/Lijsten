@@ -400,7 +400,7 @@ Bij klikken op "verwijder lijst" (per kaart) opent een **bevestigingsmodal/dialo
 - Validatie: gebruiker moet de **exacte titel** van de lijst invoeren. Vergelijking is **exact en hoofdlettergevoelig**, na `trim()`.
 - Bij **succesvolle validatie** wordt de lijst verwijderd. Bij **foutieve invoer** wordt **geen** lijst verwijderd, en er verschijnt een **inline foutmelding** (bv. "Titel komt niet overeen").
 - De lijst wordt pas verwijderd na succesvolle validatie (client + outbox → sync). Geen `window.confirm` meer.
-- **Takenlijsten** (LST-0051) gebruiken dezelfde dialoog met `kind="todoList"`: `TAKENLIJST VERWIJDEREN`, `Voer de naam in om de takenlijst te verwijderen`, label `Naam van de takenlijst`, fout `Naam komt niet overeen`, en daarboven `Verwijdert ook N open taken.` (`1 open taak`; alleen bij N > 0, `aria-describedby` op het veld). Zijn de taken nog nooit opgehaald (`tasksKnown`, §8.18), dan staat op diezelfde plek `Verwijdert ook alle taken in deze lijst.`, zonder getal (LST-0110). De takenlijst gaat met al zijn taken weg (`deleteTodoList`).
+- **Takenlijsten** (LST-0051) gebruiken dezelfde dialoog met `kind="todoList"`: `Takenlijst verwijderen`, `Voer de naam in om de takenlijst te verwijderen`, label `Naam van de takenlijst`, fout `Naam komt niet overeen`, en daarboven `Verwijdert ook N open taken.` (`1 open taak`; alleen bij N > 0, `aria-describedby` op het veld). Zijn de taken nog nooit opgehaald (`tasksKnown`, §8.18), dan staat op diezelfde plek `Verwijdert ook alle taken in deze lijst.`, zonder getal (LST-0110). De takenlijst gaat met al zijn taken weg (`deleteTodoList`).
 
 ### 8.4 Taken: `[ ]` / `[x]` prefix
 
@@ -452,7 +452,7 @@ Het accountmenu (`AccountMenu.vue`) heeft deze **volgorde**, exact:
 4. `<email>` van de ingelogde gebruiker
 5. `Uitloggen`
 
-`+ Nieuw lijstje` en `+ Nieuwe takenlijst` staan **niet meer in het menu** (LST-0052): ze staan onder de laatste kaart van het eigen overzicht (`OverviewCreateLink`, `data-testid="new-list"`, 44 px hoog) en openen dezelfde dialoog als voorheen (`NIEUWE TAKENLIJST` / `Hoe heet de takenlijst?`, LST-0051). Zonder kaarten is de knop van de lege staat (`OverviewEmpty`) de koppeling; er komt dan geen tweede bij.
+`+ Nieuw lijstje` en `+ Nieuwe takenlijst` staan **niet meer in het menu** (LST-0052): ze staan onder de laatste kaart van het eigen overzicht (`OverviewCreateLink`, `data-testid="new-list"`, 44 px hoog) en openen dezelfde dialoog als voorheen (`Nieuwe takenlijst` / `Hoe heet de takenlijst?`, LST-0051). Zonder kaarten is de knop van de lege staat (`OverviewEmpty`) de koppeling; er komt dan geen tweede bij.
 
 - De **accountknop wordt oranje** zodra het menu open is, en wordt **hersteld** naar de normale stijl zodra het menu weer sluit (de stijl hangt aan `aria-expanded="true"`, `UiIconButton`).
 - **In de Android-app wordt de knop niet blauw bij tikken.** Onderdruk de standaard tap-highlight van het platform: `-webkit-tap-highlight-color: transparent` (en `touch-action: manipulation`) voor knoppen. Dat staat voor alle knoppen in de base-laag van `src/styles/main.css`. De focusring blijft zichtbaar via de globale `:focus-visible` daar — dus nooit `outline-none` zonder alternatief.

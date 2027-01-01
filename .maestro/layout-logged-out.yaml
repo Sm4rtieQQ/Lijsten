@@ -10,7 +10,7 @@ name: "§4 Notch uitgelogd"
 - takeScreenshot: notch-uitgelogd-${ORIENT}-01-laadscherm
 # In liggend valt de knop "Inloggen" onder de vouw: wacht op de kop.
 - extendedWaitUntil:
-    visible: "WELKOM BIJ"
+    visible: "Welkom bij"
     timeout: 30000
 - takeScreenshot: notch-uitgelogd-${ORIENT}-02-inlogscherm-boven
 - scrollUntilVisible:
