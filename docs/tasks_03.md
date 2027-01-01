@@ -358,7 +358,7 @@ account te accepteren.`** (met het werkelijke adres uit `verificationEmail`).
 
 - [x] **8.1** Versie opgehoogd naar **1.3** (`package.json` `1.3.0`; `android/app/build.gradle`
       `versionName "1.3"` + `versionCode 3`, consistent conform AGENTS.md §10.2).
-- [x] **8.2** Eigen **release-keystore** aangemaakt in `Documenten/Projecten/code_26/.keys/`
+- [x] **8.2** Eigen **release-keystore** aangemaakt in `<map buiten de repo>/.keys/`
       (`lijstjes-release.jks`, alias `lijstjes`, PKCS12, RSA 2048, 10.000 dagen) met een
       willekeurig wachtwoord. Wiring via `android/keystore.properties` (in `.gitignore`);
       `signingConfigs.release` in `android/app/build.gradle`. Eén back-up-map `.keys/`.
