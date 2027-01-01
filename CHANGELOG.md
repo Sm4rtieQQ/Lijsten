@@ -98,6 +98,8 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   grootste letter steken ze nog een klein stukje uit.
 - Past de titel `Mijn lijstjes` of `Mijn taken` met een grote letter niet naast de menuknop, dan gaat
   hij naar een tweede regel. Eerder werd hij afgeknipt.
+- Het voorbeeld in het veld voor de naam van een nieuw lijstje of een nieuwe takenlijst is met een
+  grote letter niet meer afgeknipt: past het niet, dan staat er `Bijv. Feest` of `Bijv. Werk`.
 
 ### Synchroniseren
 

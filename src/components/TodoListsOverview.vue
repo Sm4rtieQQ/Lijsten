@@ -11,13 +11,13 @@ import { storageWasFull } from "../lib/storage";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import type { TodoList } from "../types/app";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
+import NameInput from "./NameInput.vue";
 import OverviewCreateLink from "./OverviewCreateLink.vue";
 import OverviewEmpty from "./OverviewEmpty.vue";
 import TodoListCard from "./TodoListCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
-import UiInput from "./ui/UiInput.vue";
 
 /**
  * Het takenoverzicht (LST-0051): de takenlijsten als kaarten, precies zoals
@@ -168,13 +168,10 @@ const draggedList = computed(() =>
     <UiDialog v-model:open="newOpen" closable @submit="onCreate">
       <template #eyebrow>NIEUWE TAKENLIJST</template>
       <template #title>Hoe heet de takenlijst?</template>
-      <UiInput
+      <NameInput
         v-model="newTitle"
-        variant="underline"
-        type="text"
+        kind="todoList"
         :maxlength="MAX_TITLE_LENGTH"
-        placeholder="Bijvoorbeeld: Werk"
-        autocomplete="off"
         autofocus
         aria-label="Naam van de takenlijst"
         :aria-invalid="newError ? 'true' : undefined"

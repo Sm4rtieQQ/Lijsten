@@ -229,6 +229,7 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
 describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141)", () => {
   const add = sources["components/AddInput.vue"] ?? "";
   const password = sources["components/PasswordInput.vue"] ?? "";
+  const name = sources["components/NameInput.vue"] ?? "";
   const segmented = sources["components/ui/UiSegmented.vue"] ?? "";
   const theme = sources["components/AccountMenu.vue"] ?? "";
   const todo = sources["components/TodoListDetailView.vue"] ?? "";
@@ -236,6 +237,8 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   const ITEM = 15.014; // Wat wil je onthouden?
   const TASK = 15.928; // Wat moet er gebeuren?
   const PASSWORD = 12.565; // Minimaal 6 tekens (700)
+  const LIST = 19.338; // Bijvoorbeeld: Boodschappen
+  const TODO_LIST = 12.548; // Bijvoorbeeld: Werk
   const SYSTEM = 6.06; // Systeem
   const OVERVIEW = 6.76; // Overzicht
   // Wachtwoord, en de pijl (20px; uit het systeemfont van Android, niet DM Sans)
@@ -257,10 +260,21 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     expect(Number(value?.[2])).toBeLessThan(ch + 0.05);
   });
 
+  // Het naamveld heeft geen padding opzij: alleen de tekst telt (LST-0147).
+  it.each([
+    ["--container-hint-list", LIST],
+    ["--container-hint-todo-list", TODO_LIST],
+  ])("%s is net genoeg voor zijn tekst", (limit, ch) => {
+    const value = /^([\d.]+)ch$/.exec(token(tokensCss, limit) ?? "");
+    expect(Number(value?.[1])).toBeGreaterThanOrEqual(ch);
+    expect(Number(value?.[1])).toBeLessThan(ch + 0.05);
+  });
+
   // Zonder `@container` kijkt een grens nergens meer naar en wisselt er niets.
   it.each([
     ["AddInput", add, '<div class="@container relative '],
     ["PasswordInput", password, '<span class="@container relative '],
+    ["NameInput", name, '<div class="@container relative text-base"'],
     ["UiSegmented", segmented, 'class="@container text-xs font-bold"'],
     ["ResetPasswordView", reset, 'class="@container grid '],
   ])("%s is de container waar zijn grens naar kijkt", (_, source, root) => {
@@ -272,6 +286,8 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     expect(add).toContain('item: { long: "Wat wil je onthouden?"');
     expect(add).toContain('task: { long: "Wat moet er gebeuren?"');
     expect(password).toContain("hint ? 'Minimaal 6 tekens'");
+    expect(name).toContain('list: { long: "Bijvoorbeeld: Boodschappen"');
+    expect(name).toContain('todoList: { long: "Bijvoorbeeld: Werk"');
     expect([...theme.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual([
       "Licht",
       "Donker",
@@ -289,6 +305,17 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
       const at = `@max-hint-${kind}:`;
       expect(add).toContain(`${at}placeholder:text-transparent`);
       expect(add).toContain(`${at}peer-placeholder-shown:text-placeholder`);
+    },
+  );
+
+  it.each(["list", "todo-list"])(
+    "%s: onder de grens maakt het lange voorbeeld plaats voor het korte (LST-0147)",
+    (limit) => {
+      const at = `@max-hint-${limit}:`;
+      expect(name).toContain(`${at}placeholder:text-transparent`);
+      expect(name).toContain(
+        `${at}peer-placeholder-shown:text-field-placeholder`,
+      );
     },
   );
 

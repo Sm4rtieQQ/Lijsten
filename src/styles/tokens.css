@@ -193,6 +193,11 @@
      oog-knop in px, de padding links in `rem` en de tekst in `ch`. */
   --container-hint-password: calc(45px + 0.75rem + 12.57ch);
 
+  /* Hetzelfde voor het voorbeeld in NameInput, een veld zonder padding opzij:
+     `Bijvoorbeeld: Boodschappen` en `Bijvoorbeeld: Werk` (LST-0147). */
+  --container-hint-list: 19.36ch;
+  --container-hint-todo-list: 12.57ch;
+
   /* Ruimte die `Licht`, `Donker` en `Systeem` naast elkaar nodig hebben
      (`@max-segments:` in UiSegmented): de rand in px, de afstanden in `rem`, en
      drie keer het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
