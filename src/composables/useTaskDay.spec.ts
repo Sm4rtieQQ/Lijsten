@@ -93,6 +93,18 @@ describe("useTaskDay — getoonde dag (LST-0041)", () => {
     expect(day.shownDate.value).toBe("2026-12-07");
   });
 
+  it("een datum van buiten tonen: verleden, vandaag en ver vooruit (LST-0088)", async () => {
+    const day = setup();
+    day.showDate("2027-11-15");
+    expect(day.shownDate.value).toBe("2027-11-15");
+    expect(day.canAddToShownDay.value).toBe(true);
+    day.showDate("2026-10-19");
+    expect(day.shownDate.value).toBe("2026-10-19");
+    expect(day.canAddToShownDay.value).toBe(false);
+    day.showDate("2026-12-07");
+    expect(day.isToday.value).toBe(true);
+  });
+
   it("na middernacht volgt de dag vandaag, als vandaag getoond werd", async () => {
     const day = setup();
     mocks.state!.today.value = "2026-12-08";

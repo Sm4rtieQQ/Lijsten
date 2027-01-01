@@ -1,7 +1,7 @@
-import { ref, type Ref } from "vue";
+import { ref, shallowRef, type Ref } from "vue";
 
 import { NETWORK_ERROR, SYNC_GENERIC_ERROR } from "../lib/errorMessages";
-import { addDays, isLocalDate, localDateString } from "../lib/localDate";
+import { isLocalDate, localDateString } from "../lib/localDate";
 import { createOutboxEntry, pinnedKeys } from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
 import { isReadable, replayTasks } from "../lib/replayQueue";
@@ -9,16 +9,14 @@ import {
   browserStorage,
   loadTaskQueue,
   loadTasks,
+  loadTasksPartial,
   saveTaskQueue,
   saveTasks,
+  saveTasksPartial,
   storageWasFull,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
-import {
-  TASK_WINDOW_DAYS,
-  pullTasksForDay,
-  pullTasksFromServer,
-} from "../lib/sync";
+import { pullTasksForDay, pullTasksFromServer } from "../lib/sync";
 import {
   TASK_DATE_INVALID,
   TASK_LIST_REQUIRED,
@@ -26,8 +24,14 @@ import {
   normalizeTaskDescription,
   normalizeTaskName,
 } from "../lib/taskValidation";
+import { inTaskWindow, taskWindowStart } from "../lib/taskWindow";
 import type { Task } from "../types/app";
-import type { OutboxEntry, TaskOpPayload } from "../types/sync";
+import {
+  PULL_DROPPED,
+  type OutboxEntry,
+  type PullResult,
+  type TaskOpPayload,
+} from "../types/sync";
 import { todoLists } from "./todoListState";
 import { createId } from "../lib/utils";
 import {
@@ -60,8 +64,23 @@ import {
  *   `removeTasksOfList` aanroept.
  */
 const tasks: Ref<Task[]> = ref([]);
+/**
+ * Zijn de taken van deze gebruiker ooit opgehaald (LST-0077)? Zo niet, dan zijn
+ * `tasks` alleen de taken die hier zijn toegevoegd, en weet de app niet of er
+ * op de server meer staan: geen tekst mag dan zeggen dat er niets is.
+ */
+const tasksKnown: Ref<boolean> = ref(false);
 /** Afgeronde taken van dagen buiten het venster, per `completedOn`. */
 const olderDays: Ref<Record<string, Task[]>> = ref({});
+/**
+ * De taken van vlak vóór en ná de laatste pull die is overgenomen (LST-0087),
+ * zodat de kalender kan tonen wat er veranderde (`changedByPull`). Alleen in
+ * het geheugen; wisselen van gebruiker wist hem.
+ */
+const lastPull = shallowRef<{
+  before: readonly Task[];
+  after: readonly Task[];
+} | null>(null);
 let boundUser: string | null = null;
 /** Verhoogd bij elk wisselen van gebruiker: een lopende pull van de vorige telt niet. */
 let bindToken = 0;
@@ -69,6 +88,8 @@ let bindToken = 0;
 let mutationCount = 0;
 /** Zo vaak vraagt `loadTasksForDay` een dag hooguit op (LST-0107). */
 const DAY_LOAD_TRIES = 3;
+/** `olderDays` toont mogelijk nog een weggegooide versie (LST-0070). */
+let olderDaysStale = false;
 
 export type TaskResult =
   | { ok: true; id: string }
@@ -98,14 +119,21 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   olderDays.value = {};
+  olderDaysStale = false;
+  lastPull.value = null;
+  const cached = userId ? loadTasks(userId, browserStorage) : null;
   // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089).
   tasks.value = userId
     ? replayTasks(
-        loadTasks(userId, browserStorage) ?? [],
+        cached ?? [],
         loadTaskQueue(userId, browserStorage),
-        inWindow,
+        inTaskWindow,
       )
     : [];
+  tasksKnown.value =
+    userId !== null &&
+    cached !== null &&
+    !loadTasksPartial(userId, browserStorage);
 }
 onSyncUserChange(bind);
 // Laadt deze module pas na het binden (lazy import), dan meteen meedoen.
@@ -133,22 +161,24 @@ function enqueue(
   markDirty();
 }
 
+/**
+ * De enige plek hier die de taken-cache schrijft. Zijn de taken nog nooit opgehaald,
+ * dan staat dat er al bij vóór de cache er staat, en gaat het pas weg als de
+ * opgehaalde taken zijn opgeslagen. Mislukt een schrijfactie, dan telt een
+ * onvolledige cache dus nooit als opgehaald (LST-0077).
+ */
+function saveCache(user: string): void {
+  if (!tasksKnown.value) saveTasksPartial(user, true, browserStorage);
+  saveTasks(user, tasks.value, browserStorage);
+  if (tasksKnown.value) saveTasksPartial(user, false, browserStorage);
+}
+
 function persist(): void {
   const user = boundUser;
   if (!user) return;
   // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
   // de lokale kopie loopt achter tot de volgende keer (LST-0071).
-  storageWasFull(() => saveTasks(user, tasks.value, browserStorage));
-}
-
-/** Eerste dag van het venster: afgeronde taken van vóór deze dag staan niet op het apparaat. */
-function windowStart(): string {
-  return addDays(localDateString(), -TASK_WINDOW_DAYS);
-}
-
-/** Hoort deze taak in de cache (open, of afgerond binnen het venster)? */
-function inWindow(task: Task): boolean {
-  return task.completedOn === null || task.completedOn >= windowStart();
+  storageWasFull(() => saveCache(user));
 }
 
 function findTask(id: string): Task | undefined {
@@ -181,7 +211,7 @@ function removeEverywhere(id: string): void {
  */
 function place(next: Task): void {
   if (tasks.value.some((t) => t.id === next.id)) {
-    if (inWindow(next)) {
+    if (inTaskWindow(next)) {
       tasks.value = tasks.value.map((t) => (t.id === next.id ? next : t));
     } else {
       removeEverywhere(next.id);
@@ -189,7 +219,7 @@ function place(next: Task): void {
     }
   } else {
     removeEverywhere(next.id);
-    if (inWindow(next)) tasks.value = [...tasks.value, next];
+    if (inTaskWindow(next)) tasks.value = [...tasks.value, next];
     else addToDay(next);
   }
   persist();
@@ -332,7 +362,8 @@ function toggleTask(id: string): TaskResult {
 /** Bewaart een gewijzigde taak met `updatedAt` = nu en stuurt `task.update`. */
 function commit(next: Task): TaskResult {
   const task = { ...next, updatedAt: new Date().toISOString() };
-  enqueue({ type: "task.update", task });
+  const fromTodoListId = findTask(task.id)?.todoListId;
+  enqueue({ type: "task.update", task, fromTodoListId });
   place(task);
   return { ok: true, id: task.id };
 }
@@ -411,7 +442,11 @@ function moveTask(
     updatedAt: new Date().toISOString(),
   };
   enqueue([
-    { type: "task.update", task: moved },
+    {
+      type: "task.update",
+      task: moved,
+      fromTodoListId: current.todoListId,
+    },
     ...(othersShift
       ? [
           {
@@ -462,9 +497,8 @@ function taskIdsOfList(todoListId: string): string[] {
 
 /**
  * Haalt alle taken van takenlijst `todoListId` lokaal weg (cache en oudere
- * dagen), zonder operaties: de server verwijdert ze met de lijst mee
- * (cascade). Geeft hun ids. `useTodoLists` schrapt hun wachtende operaties
- * eerst (met `taskIdsOfList`) en roept dit pas daarna aan (LST-0058).
+ * dagen), zonder operaties. Geeft hun ids. `useTodoLists` werkt eerst de
+ * wachtrij bij (met `taskIdsOfList`) en roept dit pas daarna aan (LST-0058).
  */
 function removeTasksOfList(todoListId: string): string[] {
   const ids = taskIdsOfList(todoListId);
@@ -473,6 +507,24 @@ function removeTasksOfList(todoListId: string): string[] {
   for (const id of ids) removeEverywhere(id);
   persist();
   return ids;
+}
+
+/**
+ * De taken van een weggegooide nieuwe takenlijst (LST-0070) gaan lokaal weg.
+ * Staat er van een taak nog een eerdere wijziging in de wachtrij, dan krijgt
+ * hij die stand terug: de pull laat hem staan zoals hij lokaal is
+ * (`pinnedKeys`), dus weg zou weg blijven. Een andere taak die erheen verhuisd
+ * was, brengt de pull terug.
+ */
+function dropTasksOfDiscardedList(todoListId: string): void {
+  if (!boundUser) return;
+  const ids = new Set(removeTasksOfList(todoListId));
+  const queued = new Map<string, Task>();
+  for (const entry of loadTaskQueue(boundUser, browserStorage)) {
+    if (entry.type !== "task.create" && entry.type !== "task.update") continue;
+    if (ids.has(entry.task.id)) queued.set(entry.task.id, entry.task);
+  }
+  for (const task of queued.values()) place(task);
 }
 
 /**
@@ -491,7 +543,7 @@ async function loadTasksForDay(
   const user = boundUser;
   if (!user || !isLocalDate(date))
     return { ok: false, error: TASK_DATE_INVALID };
-  if (date >= windowStart()) return { ok: true };
+  if (date >= taskWindowStart()) return { ok: true };
   const token = bindToken;
   for (let tries = 0; tries < DAY_LOAD_TRIES; tries += 1) {
     if (
@@ -566,23 +618,30 @@ const isInt4 = (value: number): boolean =>
  * (§7.4) alleen als de taakwachtrij niets meer kan versturen, vóór én na het
  * request, en als er intussen lokaal niets veranderde; geparkeerde operaties
  * houden alleen hun eigen sleutels lokaal (`pinnedKeys`, LST-0059). Bestaat de `tasks`-tabel nog niet, dan
- * stil overslaan: geen fout, de pill blijft groen.
+ * stil overslaan: geen fout, de pill blijft groen. Na het weggooien van een
+ * geparkeerde operatie (`afterDiscard`, LST-0070) komen ook de geopende oudere
+ * dagen opnieuw van de server; die vallen buiten de pull. Lukt dat niet, dan
+ * probeert de volgende sync het weer.
  */
-async function pullFromServer(): Promise<string | null> {
+async function pullFromServer(afterDiscard = false): Promise<PullResult> {
   const user = boundUser;
   if (!user || !supabase) return null;
+  if (afterDiscard) olderDaysStale = true;
   const pinnedBefore = pinnedKeys(loadTaskQueue(user, browserStorage));
-  if (pinnedBefore === null) return null;
+  if (pinnedBefore === null) return PULL_DROPPED;
   const token = bindToken;
   const mutationsBefore = mutationCount;
 
   const result = await pullTasksFromServer(user, supabase, localDateString());
-  if (token !== bindToken) return null; // gebruiker gewisseld
-  if (result.missingTable) return null;
+  if (token !== bindToken) return PULL_DROPPED; // gebruiker gewisseld
+  if (result.missingTable) {
+    tasksKnown.value = true; // zonder tabel zijn er nog geen taken
+    return null;
+  }
   if (result.error) return result.error;
   const pinnedAfter = pinnedKeys(loadTaskQueue(user, browserStorage));
   if (mutationCount !== mutationsBefore || pinnedAfter === null) {
-    return null; // lokale state blijft leidend; de volgende sync haalt in
+    return PULL_DROPPED; // lokale state blijft leidend; `useSync` haalt later in
   }
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
   const merged = mergeTasks(
@@ -591,16 +650,37 @@ async function pullFromServer(): Promise<string | null> {
     pinned,
     new Set(todoLists.value.map((list) => list.id)),
   );
+  lastPull.value = { before: tasks.value, after: merged };
   tasks.value = merged;
-  saveTasks(user, merged, browserStorage);
+  tasksKnown.value = true;
+  saveCache(user);
+  if (olderDaysStale) {
+    const days = await Promise.all(
+      Object.keys(olderDays.value).map((day) => loadTasksForDay(day)),
+    );
+    if (token !== bindToken) return PULL_DROPPED; // gebruiker gewisseld
+    for (const day of days) if (!day.ok) return day.error;
+    olderDaysStale = false;
+  }
   return null;
 }
-registerPuller(pullFromServer, "tasks");
+
+/** Weggegooide nieuwe taken (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  mutationCount += 1;
+  for (const key of keys) {
+    if (key.startsWith("task:")) removeEverywhere(key.slice("task:".length));
+  }
+  persist();
+}
+registerPuller(pullFromServer, "tasks", dropDiscarded);
 
 export function useTasks() {
   return {
     tasks,
+    tasksKnown,
     olderDays,
+    lastPull,
     addTask,
     updateTask,
     setTaskCompleted,
@@ -612,5 +692,6 @@ export function useTasks() {
     loadTasksForDay,
     taskIdsOfList,
     removeTasksOfList,
+    dropTasksOfDiscardedList,
   };
 }

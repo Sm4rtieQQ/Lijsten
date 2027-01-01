@@ -1,5 +1,6 @@
 import {
   createOutboxEntry,
+  deletedTaskIds,
   pinnedKeys,
   pruneQueueForTodoList,
 } from "../lib/outbox";
@@ -8,6 +9,7 @@ import { replayTodoLists } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
+  loadTasks,
   loadTodoLists,
   saveTaskQueue,
   saveTodoLists,
@@ -18,7 +20,12 @@ import { pullTodoListsFromServer } from "../lib/sync";
 import { normalizeListTitle } from "../lib/taskValidation";
 import { createId, reorderedBy } from "../lib/utils";
 import type { TodoList } from "../types/app";
-import type { OutboxEntry, TaskOpPayload } from "../types/sync";
+import {
+  PULL_DROPPED,
+  type OutboxEntry,
+  type PullResult,
+  type TaskOpPayload,
+} from "../types/sync";
 import { todoLists, todoListsKnown } from "./todoListState";
 import { useTasks, type TaskResult } from "./useTasks";
 import {
@@ -40,7 +47,9 @@ import {
  *   (`todo_list.reorder` zet `position`). Het apparaat zet `createdAt` en
  *   `updatedAt` (besluit 13).
  * - Verwijderen haalt ook de taken van de lijst lokaal weg en schrapt hun
- *   wachtende operaties; de server verwijdert ze mee (cascade).
+ *   wachtende operaties; de server verwijdert ze mee (cascade). Een taak die
+ *   er met een wachtende wijziging heen verhuisde krijgt een eigen
+ *   `task.delete` (LST-0093).
  */
 let boundUser: string | null = null;
 /** Verhoogd bij elk wisselen van gebruiker: een lopende pull van de vorige telt niet. */
@@ -135,8 +144,9 @@ function renameTodoList(id: string, title: string): TaskResult {
 
 /**
  * Verwijdert een takenlijst met al zijn taken: lokaal weg, hun wachtende
- * operaties geschrapt (`pruneQueueForTodoList`), en één `todo_list.delete`
- * (de server verwijdert de taken mee).
+ * operaties geschrapt, een `task.delete` voor elke taak die er met een
+ * wachtende wijziging heen verhuisde (`pruneQueueForTodoList`), en één
+ * `todo_list.delete` (de server verwijdert de andere taken mee).
  */
 function deleteTodoList(id: string): void {
   const user = boundUser;
@@ -147,13 +157,19 @@ function deleteTodoList(id: string): void {
     loadTaskQueue(user, browserStorage),
     id,
     tasks.taskIdsOfList(id),
+    (loadTasks(user, browserStorage) ?? []).flatMap((task) =>
+      task.todoListId === id ? [] : [task.id],
+    ),
   );
   // Een wachtende verhuizing uit deze lijst moet eerst aankomen; is hij
   // geparkeerd, dan wacht de delete (anders neemt de cascade de taak mee).
+  // Op een taak die toch weggaat, wacht hij niet.
+  const deleted = deletedTaskIds(queue);
   const waitForTaskIds = [
     ...new Set(
       queue.flatMap((entry) =>
-        entry.type === "task.create" || entry.type === "task.update"
+        (entry.type === "task.create" || entry.type === "task.update") &&
+        !deleted.has(entry.task.id)
           ? [entry.task.id]
           : [],
       ),
@@ -191,16 +207,16 @@ function reorderTodoLists(ids: string[]): void {
  * niets veranderde; geparkeerde operaties houden alleen hun eigen sleutels
  * lokaal (`pinnedKeys`, LST-0059). Bestaat de `todo_lists`-tabel nog niet, dan stil overslaan.
  */
-async function pullFromServer(): Promise<string | null> {
+async function pullFromServer(): Promise<PullResult> {
   const user = boundUser;
   if (!user || !supabase) return null;
   const pinnedBefore = pinnedKeys(loadTaskQueue(user, browserStorage));
-  if (pinnedBefore === null) return null;
+  if (pinnedBefore === null) return PULL_DROPPED;
   const token = bindToken;
   const mutationsBefore = mutationCount;
 
   const result = await pullTodoListsFromServer(user, supabase);
-  if (token !== bindToken) return null; // gebruiker gewisseld
+  if (token !== bindToken) return PULL_DROPPED; // gebruiker gewisseld
   if (result.missingTable) {
     todoListsKnown.value = true; // zonder tabel zijn er nog geen lijsten
     return null;
@@ -208,7 +224,7 @@ async function pullFromServer(): Promise<string | null> {
   if (result.error) return result.error;
   const pinnedAfter = pinnedKeys(loadTaskQueue(user, browserStorage));
   if (mutationCount !== mutationsBefore || pinnedAfter === null) {
-    return null; // lokale state blijft leidend; de volgende sync haalt in
+    return PULL_DROPPED; // lokale state blijft leidend; `useSync` haalt later in
   }
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
   const merged = mergeTodoLists(result.data, todoLists.value, pinned);
@@ -219,7 +235,17 @@ async function pullFromServer(): Promise<string | null> {
   saveTodoLists(user, merged, browserStorage);
   return null;
 }
-registerPuller(pullFromServer, "tasks");
+
+/** Weggegooide nieuwe takenlijsten, met hun taken (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  const gone = todoLists.value.filter((l) => keys.has(`todo:${l.id}`));
+  if (gone.length === 0) return;
+  mutationCount += 1;
+  todoLists.value = todoLists.value.filter((l) => !gone.includes(l));
+  for (const list of gone) tasks.dropTasksOfDiscardedList(list.id);
+  persist();
+}
+registerPuller(pullFromServer, "tasks", dropDiscarded);
 
 export function useTodoLists() {
   return {

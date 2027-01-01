@@ -36,9 +36,16 @@ import {
   loadLists,
   loadQueue,
   loadTaskQueue,
+  saveLists,
   saveQueue,
+  saveSyncMeta,
   saveTaskQueue,
+  saveTaskSyncMeta,
+  saveTasks,
+  saveTodoLists,
 } from "../lib/storage";
+import { flushOutbox } from "../lib/sync";
+import { fakeSupabase } from "../lib/testing/fakeSupabase";
 import { createId } from "../lib/utils";
 import type { List, Task, TodoList } from "../types/app";
 import { isParked, type OutboxEntry } from "../types/sync";
@@ -59,6 +66,14 @@ const TODO = useTodoLists();
 
 /** Keys waarvoor de opslag vol is. */
 let fullFor: RegExp | null = null;
+/** Zoveel tekens passen er in de opslag (keys en waarden samen). */
+let limit = Infinity;
+
+const used = (): number =>
+  Object.entries({ ...localStorage }).reduce(
+    (sum, [key, value]) => sum + key.length + String(value).length,
+    0,
+  );
 
 function ok(result: { ok: boolean; id?: string }): string {
   if (!result.ok || !result.id) throw new Error("opzet mislukt");
@@ -81,6 +96,7 @@ async function restart(): Promise<void> {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T10:00:00") });
   fullFor = null;
+  limit = Infinity;
   localStorage.clear();
   const realSetItem = Storage.prototype.setItem;
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
@@ -88,7 +104,10 @@ beforeEach(async () => {
     key: string,
     value: string,
   ) {
-    if (fullFor?.test(key)) throw new DOMException("vol", "QuotaExceededError");
+    const old = this.getItem(key);
+    const now = used() - (old === null ? 0 : key.length + old.length);
+    if (fullFor?.test(key) || now + key.length + value.length > limit)
+      throw new DOMException("vol", "QuotaExceededError");
     realSetItem.call(this, key, value);
   });
   await start();
@@ -234,17 +253,6 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
   const items = () => LISTS.lists.value.flatMap((l) => l.items);
   const DAYS = [null, "2026-12-07", "2026-12-08"];
 
-  /**
-   * Een lijst verwijderen schrapt ook een wachtende volgorde waar hij in staat
-   * (`pruneQueueForList`). De server krijgt die volgorde dus nooit, en hij komt
-   * met of zonder herstart niet terug; die combinatie slaat deze test over.
-   */
-  function hasWaitingOrder(listId: string): boolean {
-    return loadQueue(USER).some(
-      (e) => e.type === "list.reorder" && e.listIds.includes(listId),
-    );
-  }
-
   function changeLists(): void {
     const list = pick(LISTS.lists.value);
     const item = pick(items());
@@ -256,7 +264,7 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
         if (list) LISTS.renameList(list.id, text());
         break;
       case 2:
-        if (list && !hasWaitingOrder(list.id)) LISTS.deleteList(list.id);
+        if (list) LISTS.deleteList(list.id);
         break;
       case 3:
         LISTS.reorderLists(shuffled(LISTS.lists.value.map((l) => l.id)));
@@ -279,17 +287,6 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
     }
   }
 
-  /**
-   * Een lijst waar een nog niet verstuurde verhuizing in uitkomt, wordt hier
-   * niet verwijderd: `pruneQueueForTodoList` schrapt die verhuizing, dus de
-   * taak komt met of zonder herstart terug in zijn oude lijst (LST-0092).
-   */
-  function hasWaitingTask(todoListId: string): boolean {
-    return loadTaskQueue(USER).some(
-      (e) => e.type === "task.update" && e.task.todoListId === todoListId,
-    );
-  }
-
   function changeTasks(): void {
     const list = pick(TODO.todoLists.value);
     const known = new Set(TODO.todoLists.value.map((l) => l.id));
@@ -308,7 +305,7 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
         if (list) TODO.renameTodoList(list.id, text());
         break;
       case 2:
-        if (list && !hasWaitingTask(list.id)) TODO.deleteTodoList(list.id);
+        if (list) TODO.deleteTodoList(list.id);
         break;
       case 3:
         TODO.reorderTodoLists(shuffled(TODO.todoLists.value.map((l) => l.id)));
@@ -349,35 +346,13 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
     }
   }
 
-  /**
-   * Gemaakt én verwijderd: samenvoegen haalt beide uit de wachtrij, dus een
-   * kopie die achterloopt, weet daarna niet dat de rij weg is. Dat is LST-0096
-   * (niet meer in de wachtrij, wel een oude kopie) en valt buiten deze test.
-   */
-  function cancelsOut(queue: OutboxEntry[]): boolean {
-    const created = new Set(
-      queue.flatMap((e) =>
-        e.type === "item.create"
-          ? e.item.id
-          : e.type === "task.create"
-            ? e.task.id
-            : [],
-      ),
-    );
-    return queue.some(
-      (e) =>
-        (e.type === "item.delete" && created.has(e.itemId)) ||
-        (e.type === "task.delete" && created.has(e.taskId)),
-    );
-  }
-
-  /** Verstuurt wat kan; de server weigert daarvan het deel `refused`. */
-  function flush(queue: OutboxEntry[], refused = 0.3): OutboxEntry[] {
+  /** Verstuurt wat kan; de server weigert daarvan ongeveer een derde. */
+  function flush(queue: OutboxEntry[]): OutboxEntry[] {
     const blocked = new Set<string>();
     return compactOutbox(queue).flatMap((entry) => {
       const parked = isParked(entry);
       const ready = !parked && readyEntries([entry], blocked).length > 0;
-      if (ready && !chance(refused)) return [];
+      if (ready && !chance(0.3)) return [];
       for (const key of blockKeys(entry)) blocked.add(key);
       return ready
         ? [
@@ -390,6 +365,33 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
           ]
         : [entry];
     });
+  }
+
+  /**
+   * Echt versturen zonder pull (LST-0096): wat de wachtrij verlaat, moet de
+   * kopie in. Is er niets geweigerd, dan is er daarbij geen teken vrij. Een
+   * geweigerde operatie krijgt er zelf een foutmelding bij en heeft plek nodig.
+   */
+  let sentFull = 0;
+  async function send(): Promise<void> {
+    const full = fullFor;
+    const refused = pick([0, 0.3, 1]) ?? 0;
+    fullFor = null;
+    const queued = [...loadQueue(USER), ...loadTaskQueue(USER)];
+    if (refused === 0 && !queued.some(isParked)) {
+      limit = used();
+      sentFull += queued.length;
+    }
+    const denied = { code: "42501", message: "geweigerd" };
+    const { client } = fakeSupabase({
+      allowNonUuidIds: true, // `USER` is geen UUID
+      errorFor: () => (chance(refused) ? denied : null),
+    });
+    for (const queue of ["lists", "tasks"] as const) {
+      await flushOutbox(USER, client, localStorage, { queue });
+    }
+    limit = Infinity;
+    fullFor = full;
   }
 
   /** Wat een ander apparaat intussen deed: rijen weg, gewijzigd, erbij en verschoven. */
@@ -489,6 +491,13 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
       LISTS.reset({ keepStoredData: true });
       localStorage.clear();
       for (const bind of mocks.binders) bind(null);
+      const meta = { lastSyncedAt: new Date().toISOString(), lastError: null };
+      saveSyncMeta(USER, meta);
+      saveTaskSyncMeta(USER, meta);
+      // Zonder kopie bewaart het versturen er ook geen (LST-0096).
+      saveLists(USER, []);
+      saveTodoLists(USER, []);
+      saveTasks(USER, []);
       await start();
       for (let step = 0; step < 60; step += 1) {
         vi.setSystemTime(Date.now() + 1000);
@@ -496,13 +505,8 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
           // Een pull die niet past, is er na een herstart nooit (geen wachtrij).
           fullFor = null;
           await sync();
-        } else if (
-          chance(0.05) &&
-          !cancelsOut([...loadQueue(USER), ...loadTaskQueue(USER)])
-        ) {
-          // Alles geweigerd en geen pull: de kopie blijft achter.
-          saveQueue(USER, flush(loadQueue(USER), 1));
-          saveTaskQueue(USER, flush(loadTaskQueue(USER), 1));
+        } else if (chance(0.1)) {
+          await send();
         } else {
           if (chance(0.15)) fullFor = fullFor ? null : COPIES;
           if (chance(0.5)) changeLists();
@@ -524,5 +528,6 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
     expect(waiting).toBeGreaterThan(1000);
     expect(parked).toBeGreaterThan(200);
     expect(behind).toBeGreaterThan(200);
+    expect(sentFull).toBeGreaterThan(200);
   });
 });
