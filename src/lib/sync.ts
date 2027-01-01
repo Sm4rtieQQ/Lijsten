@@ -928,8 +928,9 @@ async function reorderViaRpc(
   client: SupabaseClient<Database>,
   script: ReorderScript,
   viaRpc: () => PromiseLike<{ error: RawError }>,
-  perRow: () => Promise<RawError>,
-): Promise<RawError> {
+  ids: readonly string[],
+  updateRow: (id: string, position: number) => PromiseLike<{ error: RawError }>,
+): Promise<{ error: RawError }> {
   let known = rpcAvailable.get(client);
   if (!known) {
     known = new Map();
@@ -939,12 +940,229 @@ async function reorderViaRpc(
     const { error } = await viaRpc();
     if (!isMissingFunction(error)) {
       known.set(script, true);
-      return error;
+      return { error };
     }
     known.set(script, false);
   }
-  return perRow();
+  const results = await Promise.all(ids.map(updateRow));
+  return { error: results.find((r) => r.error)?.error ?? null };
 }
+
+/** Waarmee elke operatie haar request maakt. */
+interface RequestContext {
+  userId: string;
+  client: SupabaseClient<Database>;
+  signal: AbortSignal;
+}
+
+/** Per operatietype het request; het antwoord draagt de ruwe Supabase-fout. */
+const REQUESTS: {
+  [Type in OutboxEntry["type"]]: (
+    entry: Extract<OutboxEntry, { type: Type }>,
+    context: RequestContext,
+  ) => PromiseLike<{ error: RawError }>;
+} = {
+  "list.create"(entry, { userId, client, signal }) {
+    // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
+    return client
+      .from("lists")
+      .upsert(
+        {
+          id: entry.listId,
+          owner_id: userId,
+          title: entry.title,
+        },
+        IGNORE_EXISTING,
+      )
+      .abortSignal(signal);
+  },
+  "list.update"(entry, { userId, client, signal }) {
+    return client
+      .from("lists")
+      .update({ title: entry.title })
+      .eq("id", entry.listId)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "list.delete"(entry, { userId, client, signal }) {
+    return client
+      .from("lists")
+      .delete()
+      .eq("id", entry.listId)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "item.create"(entry, { client, signal }) {
+    return client
+      .from("list_items")
+      .upsert(itemRow(entry), IGNORE_EXISTING)
+      .abortSignal(signal);
+  },
+  "item.update"(entry, { client, signal }) {
+    return client
+      .from("list_items")
+      .update({
+        text: entry.item.text,
+        done: entry.item.done,
+        position: entry.item.position,
+      })
+      .eq("id", entry.item.id)
+      .eq("list_id", entry.item.listId)
+      .abortSignal(signal);
+  },
+  "item.delete"(entry, { client, signal }) {
+    return client
+      .from("list_items")
+      .delete()
+      .eq("id", entry.itemId)
+      .eq("list_id", entry.listId)
+      .abortSignal(signal);
+  },
+  "list.reorder"(entry, { userId, client, signal }) {
+    return reorderViaRpc(
+      client,
+      "reorder.sql",
+      () =>
+        client
+          .rpc("reorder_lists", { p_list_ids: entry.listIds })
+          .abortSignal(signal),
+      entry.listIds,
+      (listId, position) =>
+        client
+          .from("lists")
+          .update({ position })
+          .eq("id", listId)
+          .eq("owner_id", userId)
+          .abortSignal(signal),
+    );
+  },
+  "item.reorder"(entry, { client, signal }) {
+    return reorderViaRpc(
+      client,
+      "reorder.sql",
+      () =>
+        client
+          .rpc("reorder_items", {
+            p_list_id: entry.listId,
+            p_item_ids: entry.itemIds,
+          })
+          .abortSignal(signal),
+      entry.itemIds,
+      (itemId, position) =>
+        client
+          .from("list_items")
+          .update({ position })
+          .eq("id", itemId)
+          .eq("list_id", entry.listId)
+          .abortSignal(signal),
+    );
+  },
+  "task.create"(entry, { userId, client, signal }) {
+    return client
+      .from("tasks")
+      .upsert(taskRow(entry.task, userId), IGNORE_EXISTING)
+      .abortSignal(signal);
+  },
+  "task.update"(entry, { userId, client, signal }) {
+    // De hele bewerkbare rij (last write wins, zoals items); de tijden zet
+    // het apparaat zelf (`useTasks`).
+    const { task } = entry;
+    return client
+      .from("tasks")
+      .update({
+        todo_list_id: task.todoListId,
+        name: task.name,
+        description: task.description,
+        planned_date: task.plannedDate,
+        position: task.position,
+        completed_at: task.completedAt,
+        completed_on: task.completedOn,
+        updated_at: task.updatedAt,
+      })
+      .eq("id", task.id)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "task.delete"(entry, { userId, client, signal }) {
+    return client
+      .from("tasks")
+      .delete()
+      .eq("id", entry.taskId)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "task.reorder"(entry, { userId, client, signal }) {
+    return reorderViaRpc(
+      client,
+      "tasks.sql",
+      () =>
+        client
+          .rpc("reorder_tasks", { p_task_ids: entry.taskIds })
+          .abortSignal(signal),
+      entry.taskIds,
+      (taskId, position) =>
+        client
+          .from("tasks")
+          .update({ position })
+          .eq("id", taskId)
+          .eq("owner_id", userId)
+          .abortSignal(signal),
+    );
+  },
+  "todo_list.create"(entry, { userId, client, signal }) {
+    // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
+    const { todoList } = entry;
+    return client
+      .from("todo_lists")
+      .upsert(
+        {
+          id: todoList.id,
+          owner_id: userId,
+          title: todoList.title,
+          created_at: todoList.createdAt,
+          updated_at: todoList.updatedAt,
+        },
+        IGNORE_EXISTING,
+      )
+      .abortSignal(signal);
+  },
+  "todo_list.update"(entry, { userId, client, signal }) {
+    const { todoList } = entry;
+    return client
+      .from("todo_lists")
+      .update({ title: todoList.title, updated_at: todoList.updatedAt })
+      .eq("id", todoList.id)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "todo_list.delete"(entry, { userId, client, signal }) {
+    // De server verwijdert de taken van de lijst mee (cascade).
+    return client
+      .from("todo_lists")
+      .delete()
+      .eq("id", entry.todoListId)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "todo_list.reorder"(entry, { userId, client, signal }) {
+    return reorderViaRpc(
+      client,
+      "tasks.sql",
+      () =>
+        client
+          .rpc("reorder_todo_lists", { p_todo_list_ids: entry.todoListIds })
+          .abortSignal(signal),
+      entry.todoListIds,
+      (todoListId, position) =>
+        client
+          .from("todo_lists")
+          .update({ position })
+          .eq("id", todoListId)
+          .eq("owner_id", userId)
+          .abortSignal(signal),
+    );
+  },
+};
 
 /** Voert één outbox-entry uit; geeft de raw Supabase-fout terug (of null). */
 async function applyToClient(
@@ -953,265 +1171,22 @@ async function applyToClient(
   client: SupabaseClient<Database>,
   signal: AbortSignal,
 ): Promise<RawError> {
-  // Elk pad zet hem, ook een onbekend type (dat telt nooit als verstuurd).
-  let error: RawError;
-
-  switch (entry.type) {
-    case "list.create": {
-      // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
-      const res = await client
-        .from("lists")
-        .upsert(
-          {
-            id: entry.listId,
-            owner_id: userId,
-            title: entry.title,
-          },
-          IGNORE_EXISTING,
-        )
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "list.update": {
-      const res = await client
-        .from("lists")
-        .update({ title: entry.title })
-        .eq("id", entry.listId)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "list.delete": {
-      const res = await client
-        .from("lists")
-        .delete()
-        .eq("id", entry.listId)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "item.create": {
-      const res = await client
-        .from("list_items")
-        .upsert(itemRow(entry), IGNORE_EXISTING)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "item.update": {
-      const res = await client
-        .from("list_items")
-        .update({
-          text: entry.item.text,
-          done: entry.item.done,
-          position: entry.item.position,
-        })
-        .eq("id", entry.item.id)
-        .eq("list_id", entry.item.listId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "item.delete": {
-      const res = await client
-        .from("list_items")
-        .delete()
-        .eq("id", entry.itemId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "list.reorder": {
-      error = await reorderViaRpc(
-        client,
-        "reorder.sql",
-        () =>
-          client
-            .rpc("reorder_lists", { p_list_ids: entry.listIds })
-            .abortSignal(signal),
-        async () => {
-          const updates = entry.listIds.map((listId, position) =>
-            client
-              .from("lists")
-              .update({ position })
-              .eq("id", listId)
-              .eq("owner_id", userId)
-              .abortSignal(signal),
-          );
-          const results = await Promise.all(updates);
-          return results.find((r) => r.error)?.error ?? null;
-        },
-      );
-      break;
-    }
-    case "item.reorder": {
-      error = await reorderViaRpc(
-        client,
-        "reorder.sql",
-        () =>
-          client
-            .rpc("reorder_items", {
-              p_list_id: entry.listId,
-              p_item_ids: entry.itemIds,
-            })
-            .abortSignal(signal),
-        async () => {
-          const updates = entry.itemIds.map((itemId, position) =>
-            client
-              .from("list_items")
-              .update({ position })
-              .eq("id", itemId)
-              .eq("list_id", entry.listId)
-              .abortSignal(signal),
-          );
-          const results = await Promise.all(updates);
-          return results.find((r) => r.error)?.error ?? null;
-        },
-      );
-      break;
-    }
-    case "task.create": {
-      const res = await client
-        .from("tasks")
-        .upsert(taskRow(entry.task, userId), IGNORE_EXISTING)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "task.update": {
-      // De hele bewerkbare rij (last write wins, zoals items); de tijden zet
-      // het apparaat zelf (`useTasks`).
-      const { task } = entry;
-      const res = await client
-        .from("tasks")
-        .update({
-          todo_list_id: task.todoListId,
-          name: task.name,
-          description: task.description,
-          planned_date: task.plannedDate,
-          position: task.position,
-          completed_at: task.completedAt,
-          completed_on: task.completedOn,
-          updated_at: task.updatedAt,
-        })
-        .eq("id", task.id)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "task.delete": {
-      const res = await client
-        .from("tasks")
-        .delete()
-        .eq("id", entry.taskId)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "task.reorder": {
-      error = await reorderViaRpc(
-        client,
-        "tasks.sql",
-        () =>
-          client
-            .rpc("reorder_tasks", { p_task_ids: entry.taskIds })
-            .abortSignal(signal),
-        async () => {
-          const updates = entry.taskIds.map((taskId, position) =>
-            client
-              .from("tasks")
-              .update({ position })
-              .eq("id", taskId)
-              .eq("owner_id", userId)
-              .abortSignal(signal),
-          );
-          const results = await Promise.all(updates);
-          return results.find((r) => r.error)?.error ?? null;
-        },
-      );
-      break;
-    }
-    case "todo_list.create": {
-      // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
-      const { todoList } = entry;
-      const res = await client
-        .from("todo_lists")
-        .upsert(
-          {
-            id: todoList.id,
-            owner_id: userId,
-            title: todoList.title,
-            created_at: todoList.createdAt,
-            updated_at: todoList.updatedAt,
-          },
-          IGNORE_EXISTING,
-        )
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "todo_list.update": {
-      const { todoList } = entry;
-      const res = await client
-        .from("todo_lists")
-        .update({ title: todoList.title, updated_at: todoList.updatedAt })
-        .eq("id", todoList.id)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "todo_list.delete": {
-      // De server verwijdert de taken van de lijst mee (cascade).
-      const res = await client
-        .from("todo_lists")
-        .delete()
-        .eq("id", entry.todoListId)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "todo_list.reorder": {
-      error = await reorderViaRpc(
-        client,
-        "tasks.sql",
-        () =>
-          client
-            .rpc("reorder_todo_lists", { p_todo_list_ids: entry.todoListIds })
-            .abortSignal(signal),
-        async () => {
-          const updates = entry.todoListIds.map((todoListId, position) =>
-            client
-              .from("todo_lists")
-              .update({ position })
-              .eq("id", todoListId)
-              .eq("owner_id", userId)
-              .abortSignal(signal),
-          );
-          const results = await Promise.all(updates);
-          return results.find((r) => r.error)?.error ?? null;
-        },
-      );
-      break;
-    }
-    default: {
-      // Een type dat deze versie niet kent: nooit als verstuurd tellen (dan
-      // zou hij stil uit de wachtrij verdwijnen). Een weigering zonder
-      // request; na `PARK_AFTER_ATTEMPTS` keer wordt hij geparkeerd.
-      const type = (entry as { type?: unknown }).type;
-      error = {
-        message: `Onbekend operatietype: ${String(type)}`,
-        code: UNKNOWN_OPERATION_CODE,
-      };
-    }
+  // Een type dat deze versie niet kent: nooit als verstuurd tellen (dan zou
+  // hij stil uit de wachtrij verdwijnen). Een weigering zonder request; na
+  // `PARK_AFTER_ATTEMPTS` keer wordt hij geparkeerd. `hasOwn`, want een naam
+  // als `toString` heeft elk object.
+  if (!Object.hasOwn(REQUESTS, entry.type)) {
+    return {
+      message: `Onbekend operatietype: ${entry.type}`,
+      code: UNKNOWN_OPERATION_CODE,
+    };
   }
-
+  // TypeScript koppelt het type van de entry niet aan dat van de functie.
+  const request = REQUESTS[entry.type] as (
+    entry: OutboxEntry,
+    context: RequestContext,
+  ) => PromiseLike<{ error: RawError }>;
+  const { error } = await request(entry, { userId, client, signal });
   return error;
 }
 
@@ -1275,6 +1250,54 @@ async function selectAll<Row extends { id: string }>(
       throw new Error("incomplete");
     }
     cursor = last;
+  }
+}
+
+/** Op `position`, dan nieuwste eerst, dan `id`: lijsten en takenlijsten. */
+function byPositionThenNewest(
+  a: { id: string; position: number; created_at: string },
+  b: { id: string; position: number; created_at: string },
+): number {
+  return (
+    a.position - b.position ||
+    b.created_at.localeCompare(a.created_at) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/** Resultaat van een pull van taken of takenlijsten; reject nooit. */
+interface TablePullResult<T> {
+  data: T[];
+  /** Leesbare NL-tekst (§7.5), of `null`. */
+  error: string | null;
+  /** De tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
+  missingTable: boolean;
+}
+
+/**
+ * Haalt de rijen van één tabel uit `tasks.sql` op, gesorteerd en als
+ * domeinmodel; reject nooit. De lijsten gaan hier niet langs: die kennen geen
+ * `missingTable` en halen per lijst nog items na.
+ */
+async function pullTable<Row extends { id: string }, T>(
+  query: (signal: AbortSignal) => PagedQuery,
+  compare: (a: Row, b: Row) => number,
+  toDomain: (row: Row) => T,
+): Promise<TablePullResult<T>> {
+  try {
+    const { rows, error } = await selectAll<Row>(query);
+    if (error) {
+      return isMissingTable(error.code ?? null)
+        ? { data: [], error: null, missingTable: true }
+        : { data: [], error: toUserFacingError(error), missingTable: false };
+    }
+    return {
+      data: rows.sort(compare).map((row) => toDomain(row)),
+      error: null,
+      missingTable: false,
+    };
+  } catch (err) {
+    return { data: [], error: toUserFacingError(err), missingTable: false };
   }
 }
 
@@ -1366,12 +1389,7 @@ export async function pullListsFromServer(
       row.items.push(...rest.rows);
     }
 
-    rows.sort(
-      (a, b) =>
-        a.position - b.position ||
-        b.created_at.localeCompare(a.created_at) ||
-        a.id.localeCompare(b.id),
-    );
+    rows.sort(byPositionThenNewest);
     return { data: rows.map(toDomainList), error: null };
   } catch (err) {
     // Netwerk weg / timeout: nooit een rejection doorslaan naar de caller.
@@ -1383,15 +1401,6 @@ export { TASK_WINDOW_DAYS };
 
 const TASK_COLUMNS =
   "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";
-
-/** Resultaat van een taak-pull; reject nooit. */
-interface TaskPullResult {
-  data: Task[];
-  /** Leesbare NL-tekst (§7.5), of `null`. */
-  error: string | null;
-  /** De `tasks`-tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
-  missingTable: boolean;
-}
 
 type TaskRowShape = Omit<TasksRow, "owner_id">;
 
@@ -1412,29 +1421,15 @@ function toDomainTask(row: TaskRowShape): Task {
 }
 
 /** Voert een taak-select uit met timeout; reject nooit. */
-async function selectTasks(
+function selectTasks(
   query: (signal: AbortSignal) => PagedQuery,
-): Promise<TaskPullResult> {
-  try {
-    const { rows, error } = await selectAll<TaskRowShape>(query);
-    if (error) {
-      return isMissingTable(error.code ?? null)
-        ? { data: [], error: null, missingTable: true }
-        : { data: [], error: toUserFacingError(error), missingTable: false };
-    }
-    return {
-      data: rows
-        .sort(
-          (a, b) =>
-            a.position - b.position || a.created_at.localeCompare(b.created_at),
-        )
-        .map(toDomainTask),
-      error: null,
-      missingTable: false,
-    };
-  } catch (err) {
-    return { data: [], error: toUserFacingError(err), missingTable: false };
-  }
+): Promise<TablePullResult<Task>> {
+  return pullTable<TaskRowShape, Task>(
+    query,
+    (a, b) =>
+      a.position - b.position || a.created_at.localeCompare(b.created_at),
+    toDomainTask,
+  );
 }
 
 /**
@@ -1446,7 +1441,7 @@ export function pullTasksFromServer(
   userId: string,
   client: SupabaseClient<Database>,
   today: string,
-): Promise<TaskPullResult> {
+): Promise<TablePullResult<Task>> {
   const cutoff = addDays(today, -TASK_WINDOW_DAYS);
   return selectTasks((signal) =>
     client
@@ -1466,7 +1461,7 @@ export function pullTasksForDay(
   userId: string,
   client: SupabaseClient<Database>,
   date: string,
-): Promise<TaskPullResult> {
+): Promise<TablePullResult<Task>> {
   return selectTasks((signal) =>
     client
       .from("tasks")
@@ -1475,15 +1470,6 @@ export function pullTasksForDay(
       .eq("completed_on", date)
       .abortSignal(signal),
   );
-}
-
-/** Resultaat van een takenlijst-pull (LST-0050); reject nooit. */
-interface TodoListPullResult {
-  data: TodoList[];
-  /** Leesbare NL-tekst (§7.5), of `null`. */
-  error: string | null;
-  /** De `todo_lists`-tabel bestaat (nog) niet: stil overgeslagen (deploy-gat). */
-  missingTable: boolean;
 }
 
 type TodoListRowShape = Omit<TodoListsRow, "owner_id">;
@@ -1503,38 +1489,20 @@ function toDomainTodoList(row: TodoListRowShape): TodoList {
  * (§7.1), op `position` en dan nieuwste eerst, zoals de lijsten. Bestaat de
  * tabel nog niet, dan stil overslaan (`missingTable`).
  */
-export async function pullTodoListsFromServer(
+export function pullTodoListsFromServer(
   userId: string,
   client: SupabaseClient<Database>,
-): Promise<TodoListPullResult> {
-  try {
-    const { rows, error } = await selectAll<TodoListRowShape>((signal) =>
+): Promise<TablePullResult<TodoList>> {
+  return pullTable<TodoListRowShape, TodoList>(
+    (signal) =>
       client
         .from("todo_lists")
         .select("id,title,position,created_at,updated_at", { count: "exact" })
         .eq("owner_id", userId)
         .abortSignal(signal),
-    );
-    if (error) {
-      return isMissingTable(error.code ?? null)
-        ? { data: [], error: null, missingTable: true }
-        : { data: [], error: toUserFacingError(error), missingTable: false };
-    }
-    // Op `position`, dan nieuwste eerst, dan `id`.
-    rows.sort(
-      (a, b) =>
-        a.position - b.position ||
-        b.created_at.localeCompare(a.created_at) ||
-        a.id.localeCompare(b.id),
-    );
-    return {
-      data: rows.map(toDomainTodoList),
-      error: null,
-      missingTable: false,
-    };
-  } catch (err) {
-    return { data: [], error: toUserFacingError(err), missingTable: false };
-  }
+    byPositionThenNewest,
+    toDomainTodoList,
+  );
 }
 
 /** Backoff in milliseconden bij een gefaalde operatie. */
