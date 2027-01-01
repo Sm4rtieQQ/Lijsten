@@ -928,7 +928,8 @@ async function reorderViaRpc(
   client: SupabaseClient<Database>,
   script: ReorderScript,
   viaRpc: () => PromiseLike<{ error: RawError }>,
-  perRow: () => Promise<RawError>,
+  ids: readonly string[],
+  updateRow: (id: string, position: number) => PromiseLike<{ error: RawError }>,
 ): Promise<RawError> {
   let known = rpcAvailable.get(client);
   if (!known) {
@@ -943,7 +944,8 @@ async function reorderViaRpc(
     }
     known.set(script, false);
   }
-  return perRow();
+  const results = await Promise.all(ids.map(updateRow));
+  return results.find((r) => r.error)?.error ?? null;
 }
 
 /** Voert één outbox-entry uit; geeft de raw Supabase-fout terug (of null). */
@@ -1032,18 +1034,14 @@ async function applyToClient(
           client
             .rpc("reorder_lists", { p_list_ids: entry.listIds })
             .abortSignal(signal),
-        async () => {
-          const updates = entry.listIds.map((listId, position) =>
-            client
-              .from("lists")
-              .update({ position })
-              .eq("id", listId)
-              .eq("owner_id", userId)
-              .abortSignal(signal),
-          );
-          const results = await Promise.all(updates);
-          return results.find((r) => r.error)?.error ?? null;
-        },
+        entry.listIds,
+        (listId, position) =>
+          client
+            .from("lists")
+            .update({ position })
+            .eq("id", listId)
+            .eq("owner_id", userId)
+            .abortSignal(signal),
       );
       break;
     }
@@ -1058,18 +1056,14 @@ async function applyToClient(
               p_item_ids: entry.itemIds,
             })
             .abortSignal(signal),
-        async () => {
-          const updates = entry.itemIds.map((itemId, position) =>
-            client
-              .from("list_items")
-              .update({ position })
-              .eq("id", itemId)
-              .eq("list_id", entry.listId)
-              .abortSignal(signal),
-          );
-          const results = await Promise.all(updates);
-          return results.find((r) => r.error)?.error ?? null;
-        },
+        entry.itemIds,
+        (itemId, position) =>
+          client
+            .from("list_items")
+            .update({ position })
+            .eq("id", itemId)
+            .eq("list_id", entry.listId)
+            .abortSignal(signal),
       );
       break;
     }
@@ -1121,18 +1115,14 @@ async function applyToClient(
           client
             .rpc("reorder_tasks", { p_task_ids: entry.taskIds })
             .abortSignal(signal),
-        async () => {
-          const updates = entry.taskIds.map((taskId, position) =>
-            client
-              .from("tasks")
-              .update({ position })
-              .eq("id", taskId)
-              .eq("owner_id", userId)
-              .abortSignal(signal),
-          );
-          const results = await Promise.all(updates);
-          return results.find((r) => r.error)?.error ?? null;
-        },
+        entry.taskIds,
+        (taskId, position) =>
+          client
+            .from("tasks")
+            .update({ position })
+            .eq("id", taskId)
+            .eq("owner_id", userId)
+            .abortSignal(signal),
       );
       break;
     }
@@ -1185,18 +1175,14 @@ async function applyToClient(
           client
             .rpc("reorder_todo_lists", { p_todo_list_ids: entry.todoListIds })
             .abortSignal(signal),
-        async () => {
-          const updates = entry.todoListIds.map((todoListId, position) =>
-            client
-              .from("todo_lists")
-              .update({ position })
-              .eq("id", todoListId)
-              .eq("owner_id", userId)
-              .abortSignal(signal),
-          );
-          const results = await Promise.all(updates);
-          return results.find((r) => r.error)?.error ?? null;
-        },
+        entry.todoListIds,
+        (todoListId, position) =>
+          client
+            .from("todo_lists")
+            .update({ position })
+            .eq("id", todoListId)
+            .eq("owner_id", userId)
+            .abortSignal(signal),
       );
       break;
     }
