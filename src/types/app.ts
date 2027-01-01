@@ -8,6 +8,9 @@
 
 import { createId } from "../lib/utils";
 
+/** De weergaven van een takenlijst: Overzicht en Per dag (LST-0088). */
+export type TodoTab = "overview" | "day";
+
 export interface List {
   id: string;
   title: string;
@@ -24,7 +27,7 @@ export interface ListItem {
   createdAt: string;
 }
 
-function isListItem(value: unknown): value is ListItem {
+export function isListItem(value: unknown): value is ListItem {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return (

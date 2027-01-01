@@ -2,16 +2,136 @@
 
 Alle noemenswaardige wijzigingen aan Lijstjes, nieuwste bovenaan.
 Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
+Elke release na 1.6.0 heeft een blok `### In het kort` voor de popup in de app: drie tot vijf
+korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 
 ## [Nog niet uitgebracht]
+
+### Wat is er nieuw (nieuw)
+
+- Na een update toont de app één keer een korte popup `Wat is er nieuw`, met de belangrijkste
+  wijzigingen van die versie. Je leest hem altijd terug via `Wat is er nieuw` in het menu.
+
+### Opgelost
+
+- Is de opslag op je apparaat vol, dan zegt de app dat nu:
+  `Opslag op dit apparaat is vol. Je wijziging is niet bewaard.` Bij iets wat je typt staat de
+  melding onder het veld en blijft je tekst staan; bij afvinken, verwijderen of slepen staat ze
+  5 seconden boven in beeld. Eerder gebeurde er niets.
+- Heropen je de app terwijl je opslag bijna vol is, dan staan de wijzigingen die nog verstuurd
+  moeten worden er nog. Eerder kon je de oude stand zien, en ging een wijziging verloren zodra je
+  hetzelfde item of dezelfde taak nog eens aanpaste.
+- `Takenlijsten ophalen…` blijft bij een volle opslag niet meer staan als je nog geen takenlijsten
+  hebt: je ziet `Nog geen takenlijsten` met de knop om er een te maken.
+- Wijzig je een taak die je meer dan 90 dagen geleden afvinkte, dan staat hij na het heropenen van
+  de app gewoon op zijn dag, ook als de wijziging nog niet verstuurd is. Eerder was de taak daar
+  weg tot de wijziging verstuurd was.
+- Wijzig je zo'n oude taak terwijl zijn dag nog laadt, dan zie je de nieuwe stand, ook als de
+  wijziging meteen verstuurd wordt. Eerder kon de oude stand terugkomen tot je de dag opnieuw
+  opende (LST-0107).
+- Een wijziging die al verstuurd is terwijl je opslag vol was, staat er na heropenen zonder internet
+  nog steeds. Eerder kon je de oude stand zien, kwam iets wat je had verwijderd soms terug, en
+  overschreef je volgende aanpassing wat al verstuurd was. Is er na het versturen nog steeds geen
+  plek, dan kan dit nog gebeuren tot de app de lijsten weer heeft opgehaald.
+- Verplaats je een taak naar een andere takenlijst en verwijder je die lijst meteen daarna, dan blijft
+  de taak weg. Eerder kwam hij na het synchroniseren terug in zijn oude lijst.
+- Zet je je lijstjes in een andere volgorde en verwijder je er daarna een, dan houden de andere de
+  nieuwe volgorde. Eerder sprongen ze na het synchroniseren terug als de nieuwe volgorde nog niet
+  verstuurd was.
+- Sluit je de app terwijl hij iets nieuws verstuurt, dan komt wat je daarna wijzigt of verwijdert ook
+  aan. Eerder kon zo'n wijziging verloren gaan, of kwam een verwijderd item of een verwijderde taak
+  terug.
+- Mislukt het versturen terwijl je opslag helemaal vol is, dan wacht de app steeds langer voor hij het
+  opnieuw probeert, en gaan je taken gewoon door als het bij je lijstjes misging. Eerder probeerde hij
+  het elke 2 seconden opnieuw, en kon hij iets wat al verstuurd was nog eens versturen (LST-0119).
+- Wat al verstuurd is, blijft ook staan als daarna iets anders niet verstuurd kan worden en je opslag
+  bijna vol is. Eerder kon je na heropenen de oude stand zien, en zette je volgende aanpassing die
+  oude stand terug (LST-0122).
+- Sluit je de app terwijl hij een taak naar een andere takenlijst verstuurt, zet je de taak daarna terug
+  en verwijder je die lijst, dan blijft de taak weg. Eerder kon hij na het synchroniseren terugkomen in
+  de andere lijst (LST-0118).
+- Verwijder je een nieuw item of een nieuwe taak die de server weigert, dan is daarmee ook de fout weg.
+  Eerder bleef de synchronisatie rood, voor iets wat je niet meer zag (LST-0106, LST-0129).
+- Maak je nieuwe lijstjes of takenlijsten terwijl je opslag bijna vol is en weigert de server er een,
+  dan blijven ze na heropenen zonder internet in dezelfde volgorde staan. Eerder sprong de geweigerde
+  naar boven (LST-0127).
+- Maak je zonder internet een taak, zet je de taken in een andere volgorde en verplaats je de nieuwe
+  taak daarna, dan blijft hij op de laatst gekozen plek staan. Eerder sprong hij na het synchroniseren
+  terug naar de plek van daarvoor (LST-0099).
+- Wacht een nieuwe volgorde van je taken op een taak die de server weigert, en verplaats je intussen een
+  andere taak, dan blijft die op de nieuwe plek staan. Eerder sprong hij terug zodra de geweigerde taak
+  alsnog lukte of je hem verwijderde (LST-0131).
+- Dat geldt nu ook voor een nieuwe taak waarvan het versturen lukte terwijl je verbinding net wegviel:
+  hij blijft op de laatst gekozen plek staan. Eerder kon hij terugspringen (LST-0143).
+- Verwijder je een takenlijst met een taak die je meer dan 90 dagen geleden hebt afgerond, dan
+  verdwijnt de lijst ook op je andere apparaten als de server een wijziging van die taak had
+  geweigerd. Eerder kon de lijst daar blijven staan.
 
 ### Taken
 
 - De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
   kaart in het overzicht.
+- Elke taak heeft een potlood waarmee je hem wijzigt. Tikken op de naam vinkt de taak nu af,
+  en nog eens tikken maakt dat ongedaan, net als bij een lijstje.
+- Een takenlijst heeft nu twee weergaven: `Overzicht` en `Per dag`. Het overzicht is een
+  kalender van vijf weken met per dag hoeveel taken er open staan. Tik op een dag voor de
+  taken van die dag, en op `Open deze dag` om hem in `Per dag` te openen. De app onthoudt welke
+  weergave je het laatst gebruikte.
+- Zolang je taken nog niet zijn opgehaald, staat er `Taken ophalen…` in plaats van
+  `Geen open taken`, `Niets gepland.` of `Alles is ingepland.`, en staan er geen aantallen op
+  de kaarten, in de koppen en in de kalender.
+- Verwijder je een takenlijst terwijl je taken nog niet zijn opgehaald, dan staat er
+  `Verwijdert ook alle taken in deze lijst.` in plaats van een te laag aantal.
+
+### Weergave
+
+- Heb je een grote letter ingesteld op je telefoon, dan is de tekst in het veld voor een nieuw item
+  of een nieuwe taak niet meer afgeknipt. Past de lange tekst niet, dan staat er `Nieuw item` of
+  `Nieuwe taak`.
+- Ook de tekst in een wachtwoordveld is met een grote letter niet meer afgeknipt: past
+  `Minimaal 6 tekens` niet, dan staat er `Min. 6 tekens`. Alleen op een heel smal scherm met de
+  grootste letter past ook die niet helemaal.
+- Met een grote letter staan `Licht`, `Donker` en `Systeem` in het menu onder elkaar, in plaats van
+  over elkaar heen.
+- Op de pagina voor een nieuw wachtwoord steken de velden en de knop met een grote letter niet meer
+  naar rechts uit. Past de pijl in de knop niet, dan vervalt hij. Op een heel smal scherm met de
+  grootste letter steken ze nog een klein stukje uit.
 
 ### Synchroniseren
 
+- Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk
+  apparaat. Voorheen kon de server het antwoord afkappen en ontbrak de rest zonder melding.
+- Wijzig je iets terwijl de app gegevens ophaalt, dan komen de wijzigingen van je andere
+  apparaten nu vanzelf alsnog binnen. Het tijdstip naast de pill verspringt dan pas als ze er
+  zijn; voorheen telde zo'n sync als gelukt terwijl er niets was opgehaald.
+- Mislukt het ophalen of het versturen, dan blijft het tijdstip van de laatste volledig gelukte
+  sync staan. De ontbrekende gegevens komen vanzelf alsnog zodra versturen weer lukt of de
+  verbinding terug is; daarna wordt de pill weer groen.
+- Zijn je lijstjes verstuurd maar je taken niet, dan toont de app ook na opnieuw openen het
+  tijdstip van de laatste volledig gelukte sync. Voorheen stond er dan een te nieuw tijdstip.
+- De spinner in de pill draait alleen nog zolang er iets loopt. Wijzig je iets tijdens het
+  versturen, dan zie je daarna meteen "In wachtrij" en kun je weer op de pill tikken; voorheen
+  bleef de spinner staan. Tijdens een sync verspringt de pill ook niet meer tussendoor
+  (LST-0121).
+- Loopt een volledige sync vast op een onverwachte fout, dan blijft de pill rood tot de volgende
+  poging. Voorheen werd hij amber (LST-0123).
+- Log je in met een ander account terwijl er nog een sync loopt, dan worden de gegevens van dat
+  account nu meteen opgehaald. Voorheen kwam er niets binnen tot de volgende sync (LST-0103).
+- Eindigt je sessie tijdens het versturen, dan blijven de wijzigingen die nog niet zeker zijn
+  aangekomen bewaard tot je weer inlogt. Voorheen kon er een kwijtraken (LST-0128).
+- Kan de app je sessie even niet verlengen, dan blijven je wijzigingen in de wachtrij staan en
+  gaan ze later vanzelf alsnog weg. Voorheen kon er een kwijtraken, en konden je takenlijsten tot
+  de volgende sync van het scherm verdwijnen (LST-0130).
+- Open je de app zonder verbinding nadat je sessie is verlopen, dan zie je meteen je lijstjes en
+  taken. Voorheen kwam na zo'n 25 seconden laden het inlogscherm (LST-0132).
+- Log je uit zonder verbinding, dan ben je op dit apparaat ook echt uitgelogd. Voorheen was je
+  bij de volgende start weer ingelogd (LST-0133).
+- Kreeg de app bij het verlengen van je sessie te horen dat het te druk was, of een webpagina van
+  een wifi-netwerk als antwoord, dan werd je uitgelogd. Nu probeert ze het later opnieuw
+  (LST-0134).
+- Kwam er een antwoord van een wifi-netwerk in plaats van de server, dan telde een wijziging soms
+  als verstuurd en konden je lijstjes en taken van het apparaat verdwijnen. Herkent de app zo'n
+  antwoord, dan blijft nu alles staan en probeert ze het later opnieuw (LST-0135, LST-0136).
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.
@@ -33,6 +153,13 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - De naam van een taak en `Uitloggen` zijn makkelijker te raken. Je ziet geen verschil.
 - Ook de tekst van een item, het sleephandvat op een kaart en de ingeklapte sync-pill onder de
   accountknop zijn makkelijker te raken.
+
+### Inloggen
+
+- Op het scherm `Nieuw wachtwoord` heeft ook het veld `Wachtwoord herhalen` een oog-knop om het
+  wachtwoord te tonen, net als bij het aanmaken van een account.
+- Het scherm na het registreren zegt nu `je account` en `e-mail` in plaats van `uw account` en
+  `email`, net als de rest van de app.
 
 ## [1.6.0] — 2026-12-08
 
@@ -91,6 +218,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Is de opslag van je toestel vol, dan blijft je scherm gelijk aan wat er is opgeslagen: een wijziging die niet kan worden bewaard, verschijnt ook niet half op het scherm.
 - Nieuwe meldingen bij een geweigerde wijziging: `Geen toegang tot deze gegevens.` en `De server kon deze wijziging niet verwerken.`
 - Een mislukte wijziging zonder serverfout (bijvoorbeeld door een slechte verbinding) wordt weer samen met andere wijzigingen verstuurd, zodat je wachtrij sneller leegloopt.
+- Verplaats je een taak naar een andere takenlijst en verwijder je daarna de oude lijst, dan blijft de taak bestaan, ook als je hem vóór het synchroniseren nog eens wijzigt.
 
 ### Taal en vorm
 

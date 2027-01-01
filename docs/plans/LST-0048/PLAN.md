@@ -1,7 +1,7 @@
 # LST-0048 — Run the device tests on a CI Android emulator with Maestro
 
-Status: plan (light), 2026-12-07. Decision behind it (Martin, 2026-12-07): no more phone
-installs during development; Martin looks at screenshots. The manual phone pass happens once,
+Status: plan (light), 2026-12-07. Decision behind it (the user, 2026-12-07): no more phone
+installs during development; the user looks at screenshots. The manual phone pass happens once,
 on the signed release build, before `development` → `main`.
 
 Scope: automate `docs/device-tests.md` §0 and §2–§4 (Android part) on an emulator. §1
@@ -91,7 +91,7 @@ clean-up of `E2E *` lists of the test user in a `trap`, so a failed run leaves n
 | `deeplink-fake.yaml`                | §2 (partial)                             | no¹    | Fake-token recovery link, cold (`am start -W -d …` after `am force-stop`) and warm (app open on login). Asserts: app is in front (not a browser/chooser), stays on the login screen, and no raw error text (`assertNotVisible` regex on `Error`, `JWT`, `AuthApiError`, `TypeError`, `rate limit`, `SMTP`)                                                                                                                                                           |
 | `deeplink-recovery.yaml`            | §2 recovery + "groene bevestiging"       | yes    | Real tokens (open question 3): cold and warm `type=recovery` link → **"Nieuw wachtwoord"** screen; `type=signup` link → green "Je account is bevestigd." below the cutout. Does **not** set a new password (that would rotate the secret)                                                                                                                                                                                                                            |
 | `navigation.yaml`                   | §3 back cases 1, 2a, 2b, 3, 5; resume    | yes    | Login; create list (dialog open → back closes it = case 1); account menu → back (2a); edit item → back cancels (2b); detail → back → overview (3); overview → back → background, relaunch → overview (5). Open list → home → relaunch → same list; `stopApp` + cold launch → same list; list deleted via REST → app falls back to overview                                                                                                                           |
-| `sync-drag.yaml` (split in round 2) | §3 swipe, pill, drag                     | yes    | Swipe down from the top (past the threshold) on overview and in a list → sync runs, pill ends green (screenshots); short swipe → no sync; tap collapsed pill (screenshot only, Martin judges); drag a list and an item by the handle → order asserted, list did not open. Since round 2: `sync-overview`, `drag-lists`, `sync-list`, `drag-items`; the drags run from `run.sh` (`adb shell input swipe` at the measured handle), the order is asserted with `above:` |
+| `sync-drag.yaml` (split in round 2) | §3 swipe, pill, drag                     | yes    | Swipe down from the top (past the threshold) on overview and in a list → sync runs, pill ends green (screenshots); short swipe → no sync; tap collapsed pill (screenshot only, the user judges); drag a list and an item by the handle → order asserted, list did not open. Since round 2: `sync-overview`, `drag-lists`, `sync-list`, `drag-items`; the drags run from `run.sh` (`adb shell input swipe` at the measured handle), the order is asserted with `above:` |
 | `layout-logged-in.yaml`             | §4 Android (long list, sides, indicator) | yes    | List with ~25 items, scroll to the end → last item visible above the gesture area; portrait + landscape screenshots of overview and detail; pull indicator below the status bar (screenshot after release, see §6)                                                                                                                                                                                                                                                   |
 
 ¹ Needs the Supabase config in the APK (`supabase=true`); without it `setSession` is never
@@ -128,7 +128,7 @@ clean-up. Tokens never land in screenshots (the hash is never shown) or logs.
 ## 6. What can't be automated, and why
 
 - **§1 Supabase dashboard** (1.4–1.6): settings in the dashboard, not reachable from CI without
-  a management token. Stays with Martin.
+  a management token. Stays with the user.
 - **Mail arrival, spam, delay** (§2 "Komt de mail aan?"): CI can't read a mailbox.
 - **Opening the link from a mail app / the chooser with both apps installed:** the emulator only
   has the debug app; the link comes from `adb`, not a mail client.
@@ -149,7 +149,7 @@ clean-up. Tokens never land in screenshots (the hash is never shown) or logs.
 | Secret                                        | Exists?                 | Used in                                                |
 | --------------------------------------------- | ----------------------- | ------------------------------------------------------ |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | yes (repo)              | build step; flow step (password grant + REST clean-up) |
-| `E2E_EMAIL`, `E2E_PASSWORD`                   | **no — Martin creates** | flow step only                                         |
+| `E2E_EMAIL`, `E2E_PASSWORD`                   | **no — the user creates** | flow step only                                         |
 
 No service-role key, no signing secrets. All secrets are guarded against `pull_request` even
 though the workflow has no PR trigger.
@@ -158,9 +158,9 @@ though the workflow has no PR trigger.
 
 - `docs/device-tests.md`: the emulator run (`android-e2e.yml`) is the standard check, with how
   to find the screenshots (`gh run download <id> -n e2e-screenshots`); the manual phone pass is
-  once, on the signed release build before `development` → `main`; §1.4–1.6 stay with Martin;
-  per checklist line, which flow covers it. §1 (Martin's answer, 2026-12-07): mark §1.4 and
-  §1.6 as checked by Martin on 2026-12-07; rewrite §1.5 as "Niet mogelijk op het gratis plan;
+  once, on the signed release build before `development` → `main`; §1.4–1.6 stay with the user;
+  per checklist line, which flow covers it. §1 (the user's answer, 2026-12-07): mark §1.4 and
+  §1.6 as checked by the user on 2026-12-07; rewrite §1.5 as "Niet mogelijk op het gratis plan;
   standaardtemplate" without checkboxes (no follow-up issue for the template).
 - `AGENTS.md` §10.2 (debug APK line: e2e run), §10.4 (new bullet for `android-e2e.yml`: triggers,
   secrets, skip rules, Maestro pin), §12 (DoD line: Android-facing change → green
@@ -177,7 +177,7 @@ though the workflow has no PR trigger.
 - Real proof: a green `workflow_dispatch` run on the pushed branch, then on `development` after
   merge. Time budget: build ~6 min, emulator ~1 min (snapshot) / ~3 min (cold), flows ~8 min.
 
-## Open questions (for Martin, with recommendation)
+## Open questions (for the user, with recommendation)
 
 1. **Test account.** Create a dedicated e2e user in the live project (sign-up is off:
    _Authentication → Users → Add user_, "Auto confirm user" on) and the repo secrets `E2E_EMAIL`
@@ -197,7 +197,7 @@ though the workflow has no PR trigger.
 
 ## Decisions (commander, 2026-12-07)
 
-1. Test account: queued for Martin. Until it exists, the skip path runs (logged-out flows and the
+1. Test account: queued for the user. Until it exists, the skip path runs (logged-out flows and the
    fake-token flow, with summary lines).
 2. API 35, `google_apis`, x86_64, `pixel_6`, tall cutout and gesture navigation. Fallback 34 only if
    35 proves flaky.

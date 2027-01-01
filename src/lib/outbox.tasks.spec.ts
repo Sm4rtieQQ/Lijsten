@@ -9,6 +9,7 @@ import {
   pruneQueueForList,
   readyEntries,
   blockKeys,
+  SENT_PLACE,
 } from "./outbox";
 import { loadTaskQueue, saveTaskQueue, type StorageBackend } from "./storage";
 import { flushOutbox } from "./sync";
@@ -127,6 +128,16 @@ describe("compactOutbox — taken (LST-0039)", () => {
       ).toEqual([
         ["A", "B"],
         ["B", "X"],
+      ]);
+    });
+
+    it("een lege plek telt niet mee: niet bij het vervangen, niet bij het wachten (LST-0131)", () => {
+      const [old, next] = [["T1", SENT_PLACE], ["T1"]].map((taskIds) =>
+        entry({ type: "task.reorder", todoListId: "L1", taskIds }),
+      ) as [OutboxEntry, OutboxEntry];
+      expect(compactOutbox([old, next])).toEqual([next]);
+      expect(readyEntries([old], new Set([`task:${SENT_PLACE}`]))).toEqual([
+        old,
       ]);
     });
 

@@ -13,7 +13,8 @@ import OverviewCard from "./OverviewCard.vue";
 const props = withDefaults(
   defineProps<{
     todoList: TodoList;
-    openTasks: number;
+    /** `null`: de taken zijn nog nooit opgehaald (LST-0077). */
+    openTasks: number | null;
     dragging?: boolean;
     dropSide?: DropSide | null;
     ghost?: boolean;

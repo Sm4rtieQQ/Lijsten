@@ -29,6 +29,8 @@ interface TaskDay {
   goPrev: () => void;
   goNext: () => void;
   goToday: () => void;
+  /** Toont een gekozen dag (`Open deze dag` op het Overzicht, LST-0088). */
+  showDate: (date: string) => void;
   /** Open taken van de getoonde dag plus wat er die dag is afgerond. */
   dayTasks: ComputedRef<Task[]>;
   /** Niet ingepland: zonder datum, plus open taken van vóór vandaag. */
@@ -79,6 +81,9 @@ export function useTaskDay(todoListId: MaybeRefOrGetter<string>): TaskDay {
   const goToday = (): void => {
     shownDate.value = today.value;
   };
+  const showDate = (date: string): void => {
+    shownDate.value = date;
+  };
 
   const dayTasks = computed(() =>
     tasksForDay(
@@ -96,17 +101,21 @@ export function useTaskDay(todoListId: MaybeRefOrGetter<string>): TaskDay {
   const olderMessage = ref<string | null>(null);
 
   // Een dag van vóór het venster staat niet op het apparaat: bij elk bezoek
-  // online ophalen. Een antwoord voor een dag die niet meer getoond wordt telt
-  // niet mee voor de melding.
+  // online ophalen. Een antwoord voor een eerder bezoek telt niet mee voor de
+  // melding, ook niet als dezelfde dag weer getoond wordt.
   watch(
     shownDate,
-    async (date) => {
+    async (date, _previous, onCleanup) => {
+      let shown = true;
+      onCleanup(() => {
+        shown = false; // andere dag, of het scherm is weg
+      });
       olderState.value = "idle";
       olderMessage.value = null;
       if (date >= addDays(today.value, -TASK_WINDOW_DAYS)) return;
       olderState.value = "loading";
-      const result = await loadTasksForDay(date);
-      if (shownDate.value !== date) return;
+      const result = await loadTasksForDay(date, () => shown);
+      if (!shown) return;
       if (result.ok) {
         olderState.value = "idle";
         return;
@@ -125,6 +134,7 @@ export function useTaskDay(todoListId: MaybeRefOrGetter<string>): TaskDay {
     goPrev,
     goNext,
     goToday,
+    showDate,
     dayTasks,
     unassigned,
     olderState,
