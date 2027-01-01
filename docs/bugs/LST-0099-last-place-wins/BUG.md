@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-01
 **Issue:** LST-0099 and LST-0131 (Kendo tinkerberg, Lijsten)
-**Status:** Fixing
+**Status:** Verified
 
 ## Problem
 
@@ -57,4 +57,45 @@ into the create, and a tried one cannot exist behind a create that was never tri
 
 ## Verification
 
+**Verified:** 2027-01-01 by bug-fix-verifier
+**Reviewed against commit:** 3d1a237
+**Score:** 9 / 10
+**Verdict:** PASS
+
+### Reproduction
+
+**Failing test (3a):** `src/composables/lastPlaceWins.spec.ts` → ran with
+`npx --no-install vitest run <files> --maxWorkers=1`.
+
+- HEAD: **PASS**. One run with this spec, `outbox.tasks`, `outbox` and `sync`: 4 files, 69 tests. A second run with
+  this spec and 11 related sync, outbox, storage and replay specs: 12 files, 264 tests.
+- `src/lib/outbox.ts` and `src/lib/sync.ts` from `f0c87fb` (temporary swap, restored): **FAIL**, 7 of 7 tests. These
+  include the 4 reproduction tests of LST-0099 (arrows, dragging) and LST-0131 (accepted, deleted). The other 3 were
+  added with the fix.
+
+Neither bug reproduces. Typecheck, lint and build were not run.
+
+### Regression scan
+
+| File                                | Change | Note                                                                                                                                                                                                                                                               |
+| ----------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| src/lib/outbox.ts (`compactOutbox`) | OK     | The merged create only moves further back, and only when a reorder in between names the task. No operation is dropped by the move.                                                                                                                                 |
+| src/lib/outbox.ts (`withoutSent`)   | OK     | Removes only the sent `opId`s. Changes only older `task.reorder` entries, and only the ids of tasks that were just sent. Newer reorders stay as they are.                                                                                                          |
+| src/lib/outbox.ts (`SENT_PLACE`)    | OK     | Keeps the index of the other tasks; `reorder_tasks` and its per-row fallback match no row for this id. It no longer makes a reorder wait, which is right because that reorder no longer writes the task.                                                           |
+| src/lib/sync.ts (`currentQueue`)    | OK     | The sent operation and the blanked place are saved in one write, also on the full-storage paths. The list of pending operations in memory keeps the old ids, but a reorder that is skipped stays skipped for the rest of that run, so it cannot be sent with them. |
+
+No error handling was removed, no test was weakened and no debug logging was left behind.
+
+### Required fixes before PR
+
+None.
+
 ## Notes / Follow-ups
+
+Known limits, found by reading in the branch review and not tested. Only the order is wrong, no task is lost.
+
+- A moved create arrives on the server, but its response is lost. If the older order is released before the retry, it
+  puts the old place back, and the server ignores the retried create. This already happened before the fix.
+- An order is made while the storage is full, and the app restarts. If another device with a clock that runs ahead
+  changed one of those tasks, the app shows that task in its old place. Changing the task then sends that place, and the
+  waiting order no longer corrects it. Device and server show the same place.
