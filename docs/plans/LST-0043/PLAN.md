@@ -49,9 +49,9 @@ No SQL, no new outbox operation type, no storage change.
 - [ ] dragging a rolled-over task onto the shown day gives it that date;
 - [ ] the arrow drop targets are reachable and visible as drop targets while dragging (touch and mouse), with 44 px targets.
 
-## 4. Design points for Martin
+## 4. Design points for the user
 
-**Status: approved by Martin, 2026-12-07** (push review d20: "A–E approved"). All five proposals below are built as proposed. Each is one place in the code: A and D the classes in `TasksSection.vue` (`arrowClasses`, `zoneClasses`, the sticky classes on the day header), B `ALLOW_MOVE_TO_PAST_DAY` and C `ALLOW_MOVE_COMPLETED` in `src/lib/taskDrop.ts`, E `ARROW_FLASH_MS` and `dropStatus` in `TasksSection.vue`. Added while building: over an arrow the drag ghost turns translucent, so the filled arrow stays visible under a finger.
+**Status: approved by the user, 2026-12-07** (push review d20: "A–E approved"). All five proposals below are built as proposed. Each is one place in the code: A and D the classes in `TasksSection.vue` (`arrowClasses`, `zoneClasses`, the sticky classes on the day header), B `ALLOW_MOVE_TO_PAST_DAY` and C `ALLOW_MOVE_COMPLETED` in `src/lib/taskDrop.ts`, E `ARROW_FLASH_MS` and `dropStatus` in `TasksSection.vue`. Added while building: over an arrow the drag ghost turns translucent, so the filled arrow stays visible under a finger.
 
 A. **Arrows while dragging.** Both arrows get an orange ring when they accept the task, filled orange when the task hangs over them. To keep them reachable from far down the page (Niet ingepland under a long day), the day header sticks to the top of the screen during a drag (`position: sticky`), on top of the edge auto-scroll. Proposal: sticky header.
 

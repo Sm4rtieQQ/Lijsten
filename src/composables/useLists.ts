@@ -6,6 +6,7 @@ import {
   pruneQueueForList,
 } from "../lib/outbox";
 import { mergeLists } from "../lib/pullMerge";
+import { replayLists } from "../lib/replayQueue";
 import {
   loadLists,
   saveLists,
@@ -15,13 +16,19 @@ import {
   saveQueue,
   saveTodoTab,
   saveView,
+  storageWasFull,
   clearUserData,
   browserStorage,
   type Section,
 } from "../lib/storage";
 import { pullListsFromServer } from "../lib/sync";
 import { supabase } from "../lib/supabase";
-import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
+import {
+  PULL_DROPPED,
+  type OutboxEntry,
+  type OutboxOpPayload,
+  type PullResult,
+} from "../types/sync";
 import {
   createList,
   createListItem,
@@ -94,8 +101,11 @@ function enqueue(
 }
 
 function persistLists(): void {
-  if (!boundUser) return;
-  saveLists(boundUser, lists.value, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
+  // de lokale kopie loopt achter tot de volgende keer (LST-0071).
+  storageWasFull(() => saveLists(user, lists.value, browserStorage));
   listsKnown.value = true;
 }
 
@@ -130,15 +140,18 @@ watch([todoLists, todoListsKnown], ensureActiveTodoListExists, {
 });
 
 /**
- * Offline-first hydrate: cache laden → laatst bezochte pagina herstellen →
- * eigen outbox leegmaken → server pullen (AGENTS.md §8.13).
+ * Offline-first hydrate: cache laden met de wachtende wijzigingen eroverheen →
+ * laatst bezochte pagina herstellen → eigen outbox leegmaken → server pullen
+ * (AGENTS.md §8.13).
  */
 async function hydrate(userId: string): Promise<void> {
   boundUser = userId;
   hydrateToken.value += 1;
 
   const cached = loadLists(userId, browserStorage);
-  lists.value = cached ?? [];
+  // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089). Vóór
+  // `ensureActiveListExists`: de open lijst kan alleen nog in de wachtrij staan.
+  lists.value = replayLists(cached ?? [], loadQueue(userId, browserStorage));
   listsKnown.value = cached !== null;
   const view = loadView(userId, browserStorage);
   activeSection.value = view.section;
@@ -171,7 +184,7 @@ function refreshData(): Promise<void> {
  * gewijzigd, dan wordt het antwoord weggegooid. Het antwoord kan van vóór die
  * wijziging zijn, dus het zou haar van het scherm halen tot de volgende sync.
  */
-async function pullFromServer(): Promise<string | null> {
+async function pullFromServer(): Promise<PullResult> {
   const user = boundUser;
   if (!user) return null;
   if (!supabase) {
@@ -180,15 +193,15 @@ async function pullFromServer(): Promise<string | null> {
   }
   const token = hydrateToken.value;
   const pinnedBefore = pinnedKeys(loadQueue(user, browserStorage));
-  if (pinnedBefore === null) return null;
+  if (pinnedBefore === null) return PULL_DROPPED;
   const mutationsBefore = mutationCount;
 
   const { data, error } = await pullListsFromServer(user, supabase);
-  if (token !== hydrateToken.value) return null; // gebruiker gewisseld
+  if (token !== hydrateToken.value) return PULL_DROPPED; // gebruiker gewisseld
   if (error) return error;
   const pinnedAfter = pinnedKeys(loadQueue(user, browserStorage));
   if (mutationCount !== mutationsBefore || pinnedAfter === null) {
-    return null; // lokale state blijft leidend; de volgende sync haalt in
+    return PULL_DROPPED; // lokale state blijft leidend; `useSync` haalt later in
   }
   // Vóór én na: een ander tabblad kan een geparkeerde operatie intussen
   // verstuurd hebben, terwijl het antwoord nog van daarvoor is.
@@ -201,7 +214,20 @@ async function pullFromServer(): Promise<string | null> {
   ensureActiveListExists();
   return null;
 }
-registerPuller(pullFromServer);
+
+/** Weggegooide nieuwe lijstjes en items (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  mutationCount += 1;
+  lists.value = lists.value
+    .filter((l) => !keys.has(`list:${l.id}`))
+    .map((l) => ({
+      ...l,
+      items: l.items.filter((item) => !keys.has(`item:${item.id}`)),
+    }));
+  persistLists();
+  ensureActiveListExists();
+}
+registerPuller(pullFromServer, "lists", dropDiscarded);
 
 /**
  * Wist de in-memory state en, tenzij `keepStoredData`, ook alle per-user keys
@@ -315,7 +341,12 @@ function toggleItem(itemId: string): void {
 
 function renameItem(itemId: string, text: string): void {
   const clean = text.trim();
-  if (!clean) return;
+  // Ongewijzigd: niets te bewaren en dus ook niets te melden (zoals `renameList`).
+  if (
+    !clean ||
+    clean === findOwner(itemId)?.items.find((i) => i.id === itemId)?.text
+  )
+    return;
   updateItem(itemId, (item) => ({ ...item, text: clean }));
 }
 
@@ -405,20 +436,22 @@ function setActiveSection(section: Section): void {
 /** Kiest de weergave van een takenlijst en onthoudt die (LST-0088). */
 function setActiveTodoTab(tab: TodoTab): void {
   activeTodoTab.value = tab;
-  if (boundUser) saveTodoTab(boundUser, tab, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: alleen de weergave wordt niet onthouden (LST-0071).
+  storageWasFull(() => saveTodoTab(user, tab, browserStorage));
 }
 
 function saveCurrentView(): void {
-  if (!boundUser) return;
-  saveView(
-    boundUser,
-    {
-      section: activeSection.value,
-      listId: activeListId.value,
-      todoListId: activeTodoListId.value,
-    },
-    browserStorage,
-  );
+  const user = boundUser;
+  if (!user) return;
+  const view = {
+    section: activeSection.value,
+    listId: activeListId.value,
+    todoListId: activeTodoListId.value,
+  };
+  // Volle opslag: alleen de laatste pagina wordt niet onthouden (LST-0071).
+  storageWasFull(() => saveView(user, view, browserStorage));
 }
 
 export function useLists() {

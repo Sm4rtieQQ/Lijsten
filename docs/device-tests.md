@@ -19,7 +19,7 @@
 >
 > **De handmatige pass met de telefoon gebeurt één keer per release:** op de ondertekende
 > release-APK, vóór de merge van `development` naar `main`, plus de iOS-PWA. Gebruik daarvoor
-> deze checklist. §1 (Supabase-dashboard) blijft bij Martin.
+> deze checklist. §1 (Supabase-dashboard) blijft bij de eigenaar.
 
 > Samenvoeging van de open device-tests van **LST-0028** (deep link en wachtwoord herstellen
 > op Android) en **LST-0029** (navigatie, notch en home-indicator in de PWA en de Android-app).
@@ -92,7 +92,7 @@ levert hetzelfde artifact; zoek dan gewoon de laatste run op.
 ## 1. Supabase-dashboard (LST-0028 1.4 / 1.5 / 1.6)
 
 Alleen jij doet dit in het dashboard; deze regels beschrijven de stappen. §1.4 en §1.6 zijn
-op 2026-12-07 door Martin gecontroleerd.
+op 2026-12-07 door de eigenaar gecontroleerd.
 
 ### 1.4 URL-configuratie (Authentication → URL Configuration)
 
@@ -201,6 +201,10 @@ Gebruik de Android-terugknop of het terug-gebaar.
 - [ ] Onder de drempel loslaten → de indicator veert terug, geen sync — _AGENTS.md §8.14_
 - [ ] **Pill ingeklapt aantikken** → gedrag zoals bedoeld in `tasks_05.md` (noteer wat je ziet) — _tasks_05
       "Op het toestel"_
+- [ ] **Pill bij een fout of wachtrij** op een smalle telefoon (360px): zet het vliegtuig aan en
+      wijzig iets → `Fout bij synchroniseren` of `In wachtrij` blijft binnen de rij op het
+      beginscherm, in een lijst en in een takenlijst; de knop ernaast blijft op één regel en het
+      aantal open taken is heel — _LST-0076_
 - [ ] **Slepen met de vinger** aan het handvat: een lijst in het overzicht en een item in het
       detail → zwevende kopie volgt de vinger, oranje lijn toont de plek, na loslaten klopt de
       volgorde en de lijst opent niet per ongeluk — _tasks_05 "Op het toestel"_

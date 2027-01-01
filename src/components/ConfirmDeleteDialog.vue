@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { isExactTitleMatch } from "../lib/utils";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiInput from "./ui/UiInput.vue";
 
 /**
@@ -112,13 +113,9 @@ function onSubmit(): void {
         openTasksText ? 'confirm-delete-open-tasks' : undefined
       "
     />
-    <p
-      v-if="error"
-      class="mt-[10px] text-sm font-medium text-negative"
-      role="alert"
-    >
+    <UiFieldError v-if="error" weight="medium" class="mt-2.5">
       {{ error }}
-    </p>
+    </UiFieldError>
     <div class="mt-[26px] flex justify-end gap-[10px]">
       <UiButton variant="outline" @click="onCancel"> Annuleren </UiButton>
       <UiButton variant="danger" type="submit">Verwijderen</UiButton>

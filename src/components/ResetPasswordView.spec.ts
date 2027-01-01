@@ -52,6 +52,22 @@ describe("ResetPasswordView (nieuw wachtwoord na herstel-link)", () => {
     },
   );
 
+  it("beide velden hebben een eigen oog-knop (LST-0101)", async () => {
+    const wrapper = mount(ResetPasswordView);
+    const types = () =>
+      wrapper.findAll("input").map((input) => input.attributes("type"));
+
+    expect(types()).toEqual(["password", "password"]);
+
+    await wrapper
+      .get('button[aria-label="Toon wachtwoord herhalen"]')
+      .trigger("click");
+    expect(types()).toEqual(["password", "text"]);
+
+    await wrapper.get('button[aria-label="Toon wachtwoord"]').trigger("click");
+    expect(types()).toEqual(["text", "text"]);
+  });
+
   it("slaat het wachtwoord op en sluit de herstelmodus", async () => {
     const wrapper = await submit("geheim123", "geheim123");
 
