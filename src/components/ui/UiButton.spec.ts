@@ -102,6 +102,7 @@ describe("UiButton", () => {
         "relative",
         "after:absolute",
         "after:-inset-y-1.5",
+        "after:min-h-touch",
       ]),
     );
   });

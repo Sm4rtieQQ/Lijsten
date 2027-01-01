@@ -51,7 +51,7 @@ const track =
 /* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). Onder elkaar
    vult het alleen de ruimte ertussen, anders valt het over de buurknop. */
 const segment =
-  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm @max-segments:after:-inset-y-px";
+  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:my-auto after:min-h-touch after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm @max-segments:after:-inset-y-px @max-segments:after:min-h-0";
 </script>
 
 <template>

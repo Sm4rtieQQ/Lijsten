@@ -49,7 +49,7 @@ const variants: Record<Variant, string> = {
   text: "relative font-bold text-accent after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-[''] hover:text-accent-dark disabled:cursor-default disabled:text-disabled",
   /* 32px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). */
   "text-muted":
-    "relative flex items-center gap-[3px] py-[5px] text-sm font-semibold text-muted after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:text-ink",
+    "relative flex items-center gap-[3px] py-[5px] text-sm font-semibold text-muted after:absolute after:inset-x-0 after:-inset-y-1.5 after:my-auto after:min-h-touch after:content-[''] hover:text-ink",
   outline:
     "min-h-touch rounded-md border border-line px-[18px] py-[10px] text-sm font-bold text-ink hover:border-accent hover:bg-accent-soft",
   danger:

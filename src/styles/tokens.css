@@ -120,9 +120,9 @@
 
   --spacing-touch: 44px;
 
-  /* Alleen voor de sync-pill (LST-0125): nooit kleiner dan 44px, en groter als
-     iemand in de browser een grotere lettergrootte kiest. Gewone knoppen
-     gebruiken `touch`. */
+  /* Klikvlak dat nooit kleiner is dan 44px, en groter als iemand in de browser
+     een grotere lettergrootte kiest: de sync-pill (LST-0125), het vinkje en de
+     ronde knop op een kaart (LST-0137). Andere knoppen gebruiken `touch`. */
   --spacing-touch-grow: max(var(--spacing-touch), 2.75rem);
 
   /* Grootste breedte van het tijdstip, van de woorden en van de hele

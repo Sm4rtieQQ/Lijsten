@@ -268,12 +268,42 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
 
   it("onder de grens staat de keuze onder elkaar", () => {
     expect(segmented).toContain("@max-segments:grid-flow-row");
+    // Het klikvlak van 44px zou daar over de buurknop vallen.
+    expect(segmented).toContain("@max-segments:after:min-h-0");
   });
 
   it("onder de grens vervalt de pijl van `Wachtwoord opslaan` (LST-0141)", () => {
     expect(reset).toMatch(
       /@max-save-password:\*:sr-only[^>]*>\s*Wachtwoord opslaan\s*<template #trailing>&#8594;</,
     );
+  });
+});
+
+describe("klikvlakken (§9, LST-0137)", () => {
+  // Een stap van de spacing-schaal is rem en krimpt mee met een kleine
+  // lettergrootte in de browser: dan hoort het minimum van 44px erbij.
+  it("een klikvlak met een stap van de schaal is minstens 44px hoog", () => {
+    const areas = Object.values(sources).flatMap(
+      (source) =>
+        source.match(/["`][^"`\n]*after:-inset(-[xy])?-[\d.]+ [^"`\n]*["`]/g) ??
+        [],
+    );
+    expect(areas.length).toBeGreaterThan(0);
+    expect(
+      areas.filter((area) => !area.includes(" after:min-h-touch ")),
+    ).toEqual([]);
+  });
+
+  it("de naam van een taak en `Uitloggen` zijn 44px hoog te raken (LST-0139)", () => {
+    const row = sources["components/TaskRow.vue"] ?? "";
+    const menu = sources["components/AccountMenu.vue"] ?? "";
+    expect(/nameClasses =\s*"([^"]*)"/.exec(row)?.[1]).toContain(
+      "after:h-touch",
+    );
+    expect(/action:\s*"([^"]*)"/.exec(menu)?.[1]).toContain("after:h-touch");
+    // Het vinkje ligt boven het klikvlak van de naam, alleen binnen de rij.
+    expect(/rowBase =\s*"([^"]*)"/.exec(row)?.[1]).toContain("isolate");
+    expect(row).toMatch(/<UiCheck\s+class="z-1"/);
   });
 });
 
