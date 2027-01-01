@@ -4,6 +4,7 @@ import {
   pruneQueueForTodoList,
 } from "../lib/outbox";
 import { mergeTodoLists } from "../lib/pullMerge";
+import { replayTodoLists } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
@@ -53,7 +54,10 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   const cached = userId ? loadTodoLists(userId, browserStorage) : null;
-  todoLists.value = cached ?? [];
+  // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089).
+  todoLists.value = userId
+    ? replayTodoLists(cached ?? [], loadTaskQueue(userId, browserStorage))
+    : [];
   todoListsKnown.value = cached !== null;
 }
 onSyncUserChange(bind);
@@ -209,8 +213,10 @@ async function pullFromServer(): Promise<string | null> {
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
   const merged = mergeTodoLists(result.data, todoLists.value, pinned);
   todoLists.value = merged;
-  saveTodoLists(user, merged, browserStorage);
+  // Vóór het opslaan: dat gooit bij een volle opslag, en de lijsten zijn dan
+  // wel binnen (LST-0090).
   todoListsKnown.value = true;
+  saveTodoLists(user, merged, browserStorage);
   return null;
 }
 
