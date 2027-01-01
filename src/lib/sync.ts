@@ -1015,6 +1015,7 @@ const REQUESTS: {
       .from("list_items")
       .delete()
       .eq("id", entry.itemId)
+      .eq("list_id", entry.listId)
       .abortSignal(signal);
   },
   "list.reorder"(entry, { userId, client, signal }) {

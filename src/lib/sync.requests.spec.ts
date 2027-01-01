@@ -104,7 +104,15 @@ describe("het request per operatietype", () => {
     ],
     [
       { type: "item.delete", itemId: A, listId: LIST },
-      { table: "list_items", op: "delete", filters: [["id", "eq", A]] },
+      {
+        table: "list_items",
+        op: "delete",
+        // Ook op de lijst, net als de gebundelde delete (defense in depth).
+        filters: [
+          ["id", "eq", A],
+          ["list_id", "eq", LIST],
+        ],
+      },
     ],
     [
       { type: "task.update", task: TASK },
