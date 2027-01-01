@@ -468,7 +468,7 @@ describe("App: volle opslag (LST-0071)", () => {
 
     it("de taakdetails", async () => {
       await openTodoList();
-      await wrapper.get('[data-testid="task-name"]').trigger("click");
+      await wrapper.get('[data-testid="task-edit"]').trigger("click");
       fullFor = QUEUES;
       const name = wrapper.get('[data-testid="detail-name"]');
       await name.setValue("Ramen lappen");
