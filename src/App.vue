@@ -262,8 +262,8 @@ onUnmounted(hideStorageFull);
 </script>
 
 <template>
-  <!-- App-shell: veilige zones (notch + home-indicator) via de
-       safe-area-tokens, AGENTS.md §8.12. -->
+  <!-- App-shell: de veilige zones (notch + home-indicator) zitten in de
+       `page`-tokens, AGENTS.md §8.12. -->
   <div
     class="m-auto min-h-dvh w-page pt-page-top pr-page-right pb-page-bottom pl-page-left max-sm:pt-page-top-sm max-sm:pr-page-right-sm max-sm:pb-page-bottom-sm max-sm:pl-page-left-sm"
   >

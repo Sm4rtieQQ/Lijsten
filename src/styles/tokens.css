@@ -460,16 +460,16 @@
   --spacing-safe-left: env(safe-area-inset-left, 0px);
 
   /* Ruimte om de pagina, buiten de veilige zones; `-sm` op een telefoon. */
-  --spacing-page-top: calc(48px + env(safe-area-inset-top, 0px));
-  --spacing-page-right: calc(28px + env(safe-area-inset-right, 0px));
-  --spacing-page-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-  --spacing-page-left: calc(28px + env(safe-area-inset-left, 0px));
-  --spacing-page-top-sm: calc(32px + env(safe-area-inset-top, 0px));
-  --spacing-page-right-sm: calc(18px + env(safe-area-inset-right, 0px));
-  --spacing-page-bottom-sm: calc(48px + env(safe-area-inset-bottom, 0px));
-  --spacing-page-left-sm: calc(18px + env(safe-area-inset-left, 0px));
+  --spacing-page-top: calc(48px + --theme(--spacing-safe-top));
+  --spacing-page-right: calc(28px + --theme(--spacing-safe-right));
+  --spacing-page-bottom: calc(64px + --theme(--spacing-safe-bottom));
+  --spacing-page-left: calc(28px + --theme(--spacing-safe-left));
+  --spacing-page-top-sm: calc(32px + --theme(--spacing-safe-top));
+  --spacing-page-right-sm: calc(18px + --theme(--spacing-safe-right));
+  --spacing-page-bottom-sm: calc(48px + --theme(--spacing-safe-bottom));
+  --spacing-page-left-sm: calc(18px + --theme(--spacing-safe-left));
 
   /* De spinner in de hoek van het laadscherm. */
-  --spacing-splash-right: calc(24px + env(safe-area-inset-right, 0px));
-  --spacing-splash-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  --spacing-splash-right: calc(24px + --theme(--spacing-safe-right));
+  --spacing-splash-bottom: calc(24px + --theme(--spacing-safe-bottom));
 }

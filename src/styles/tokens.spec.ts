@@ -423,8 +423,11 @@ describe("klikvlakken (§9, LST-0137)", () => {
   it("het handvat op een kaart is 44px breed te raken (LST-0140)", () => {
     const handle = sources["components/ui/UiDragHandle.vue"] ?? "";
     expect(/card: "([^"]*)"/.exec(handle)?.[1]).toContain(
-      " after:-right-2 after:h-touch after:w-touch ",
+      " after:-right-card-gap after:h-touch after:w-touch ",
     );
+    // Het klikvlak loopt precies tot de naam, niet eroverheen.
+    expect(token(tokensCss, "--spacing-card-gap")).toMatch(/^\d+px$/);
+    expect(sources["components/OverviewCard.vue"]).toContain(" gap-card-gap ");
     expect(sources["components/OverviewCard.vue"]).toMatch(
       /<UiDragHandle\s+placement="card"/,
     );

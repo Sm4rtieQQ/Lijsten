@@ -27,7 +27,7 @@ const base =
 
 const placements: Record<Placement, string> = {
   row: "after:-inset-y-3 after:my-auto after:min-h-touch after:-left-handle-edge after:right-0",
-  card: "h-handle group-data-dragging:cursor-grabbing after:top-1/2 after:-right-2 after:h-touch after:w-touch after:-translate-y-1/2",
+  card: "h-handle group-data-dragging:cursor-grabbing after:top-1/2 after:-right-card-gap after:h-touch after:w-touch after:-translate-y-1/2",
 };
 </script>
 
