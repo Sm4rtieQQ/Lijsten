@@ -66,7 +66,7 @@ const ghostClass = "border-line bg-surface shadow-md";
  * klikvlak is onzichtbaar groter (§9), niet over de titel heen.
  */
 const handleClass =
-  "relative size-[22px] flex-none cursor-grab touch-none text-subtle group-data-dragging:cursor-grabbing after:absolute after:-inset-y-[11px] after:-right-[9px] after:-left-[11px] after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
+  "relative size-[22px] flex-none cursor-grab touch-none text-subtle group-data-dragging:cursor-grabbing after:absolute after:-inset-y-[11px] after:-right-[9px] after:w-touch after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
 </script>
 
 <template>

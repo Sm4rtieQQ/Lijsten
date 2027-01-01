@@ -51,6 +51,20 @@ describe("ItemRow", () => {
     );
   });
 
+  it("tekst en bewerkveld zijn 44px hoog te raken, onder het vinkje (§9, LST-0140)", async () => {
+    const wrapper = mount(ItemRow, { props: { item: item() } });
+    expect(wrapper.classes()).toContain("isolate");
+    expect(wrapper.getComponent(UiCheck).classes()).toContain("z-1");
+    expect(wrapper.get("span").classes()).toEqual(
+      expect.arrayContaining(["relative", "after:h-touch"]),
+    );
+
+    await wrapper.setProps({ editing: true });
+    expect(wrapper.get("input").classes()).toEqual(
+      expect.arrayContaining(["min-h-touch", "-my-1"]),
+    );
+  });
+
   it("de zwevende kopie heeft geen data-drag-id", () => {
     const row = mount(ItemRow, { props: { item: item() } });
     expect(row.attributes("data-drag-id")).toBeDefined();

@@ -240,6 +240,7 @@ function onClearCompleted(): void {
         <span>{{ itemCount === 1 ? "1 item" : `${itemCount} items` }}</span>
         <UiButton
           variant="text"
+          class="z-1"
           data-testid="clear-completed"
           :disabled="!canClear"
           :armed="isArmed(CLEAR_KEY)"

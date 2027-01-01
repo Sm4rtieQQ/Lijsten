@@ -50,7 +50,7 @@ const emit = defineEmits<{
  * De zwevende kopie (`ghost`) heeft een eigen rand, achtergrond en schaduw.
  */
 const rowBase =
-  "group flex min-h-[62px] items-center gap-[11px] rounded-md border py-2 pr-[10px] pl-[5px] max-sm:pl-[7px]";
+  "group isolate flex min-h-[62px] items-center gap-[11px] rounded-md border py-2 pr-[10px] pl-[5px] max-sm:pl-[7px]";
 const rowInList =
   "mb-[10px] border-row-line bg-row transition-all duration-180 ease-[ease] hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
 const rowGhost = "m-0 border-line bg-surface shadow-md";
@@ -62,6 +62,14 @@ const handleClasses =
 /** Tekst en bewerkveld: zelfde maat; afgevinkt grijs en doorgestreept (§8.5). */
 const textClasses =
   "flex-1 px-[2px] py-[7px] text-base leading-[1.35] group-data-done:text-done group-data-done:line-through";
+/**
+ * Onzichtbaar klikvlak van 44px hoog (§9, LST-0140), zoals de naam van een taak
+ * in `TaskRow`; het vinkje ligt erboven (`z-1`, binnen de rij: `isolate`).
+ */
+const textHitArea =
+  "relative after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-['']";
+/** Het bewerkveld is zelf 44px hoog; de marge houdt de rij even hoog. */
+const fieldHitArea = "-my-1 min-h-touch";
 
 const rowEl = ref<HTMLElement | null>(null);
 const inputEl = ref<InstanceType<typeof UiInput> | null>(null);
@@ -100,6 +108,7 @@ watch(
       <IconDragHandle />
     </button>
     <UiCheck
+      class="z-1"
       :checked="item.done"
       :label="item.done ? 'Afvinken ongedaan maken' : 'Item afvinken'"
       @click="emit('toggle')"
@@ -109,7 +118,7 @@ watch(
       ref="inputEl"
       v-model="editText"
       variant="bare"
-      :class="[textClasses, 'cursor-text']"
+      :class="[textClasses, fieldHitArea, 'cursor-text']"
       type="text"
       maxlength="160"
       :aria-label="'Pas item aan: ' + item.text"
@@ -119,7 +128,7 @@ watch(
     />
     <span
       v-else
-      :class="[textClasses, 'min-w-0 cursor-pointer text-ink']"
+      :class="[textClasses, textHitArea, 'min-w-0 cursor-pointer text-ink']"
       @click="emit('toggle')"
       >{{ item.text }}</span
     >

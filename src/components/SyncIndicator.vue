@@ -181,8 +181,14 @@ const tooltip = computed(
  * kleinere (LST-0125). De negatieve marge
  * houdt de lay-out gelijk en `bg-clip-padding` houdt de achtergrond binnen de
  * rand. Maten = zichtbare maat + 2 × de rand.
+ *
+ * In het overzicht ligt de accountknop over de bovenkant van die rand. Een
+ * tweede klikvlak, iets lager, houdt de ingeklapte pill ook daar 44px hoog
+ * (LST-0140). Het hangt aan de wortel (`relative`): binnen de knop zou
+ * `overflow-hidden` het afknippen.
  */
 const pill = [
+  "after:absolute after:top-1/2 after:mt-1.5 after:h-touch after:w-touch-grow after:-translate-y-1/2 after:content-['']",
   "-mx-[14px] -my-[13px] inline-flex min-h-touch-grow max-w-sync-pill min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-[13px] border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
   "[transition:min-width_0.3s_ease,min-height_0.3s_ease,max-width_0.3s_ease,padding_0.3s_ease,background-color_0.18s_ease,color_0.18s_ease]",
   "disabled:cursor-default disabled:px-1 focus-visible:outline-offset-[-13px]",
@@ -240,7 +246,7 @@ const ariaLabel = computed(
 
 <template>
   <div
-    class="group @container flex min-w-0 flex-1 justify-end text-xs font-semibold"
+    class="group @container relative flex min-w-0 flex-1 justify-end text-xs font-semibold"
     :data-status="status"
     :data-form="form()"
     :data-collapsed="isCollapsed ? 'true' : 'false'"

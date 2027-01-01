@@ -59,6 +59,13 @@ describe("UiIconButton", () => {
     wrapper.unmount();
   });
 
+  it("outline: het klikvlak eindigt op de onderrand en ligt boven (LST-0140)", () => {
+    const wrapper = mount(UiIconButton, { props: { label: "Account" } });
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining(["z-1", "after:size-touch", "after:-bottom-px"]),
+    );
+  });
+
   it("ghost-round: het klikvlak is nooit kleiner dan 44px (§9, LST-0137)", () => {
     const classes = mount(UiIconButton, {
       props: { label: "x", variant: "ghost-round" },
