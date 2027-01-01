@@ -97,6 +97,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   account nu meteen opgehaald. Voorheen kwam er niets binnen tot de volgende sync (LST-0103).
 - Eindigt je sessie tijdens het versturen, dan blijven de wijzigingen die nog niet zeker zijn
   aangekomen bewaard tot je weer inlogt. Voorheen kon er een kwijtraken (LST-0128).
+- Kan de app je sessie even niet verlengen, dan blijven je wijzigingen in de wachtrij staan en
+  gaan ze later vanzelf alsnog weg. Voorheen kon er een kwijtraken, en konden je takenlijsten tot
+  de volgende sync van het scherm verdwijnen (LST-0130).
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.
