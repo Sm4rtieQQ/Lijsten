@@ -79,7 +79,7 @@ const task = (id: string, todoListId: string): Task => ({
 const entry = (op: OutboxOpPayload, patch: Partial<OutboxEntry> = {}) =>
   ({ ...createOutboxEntry(op), ...patch }) as OutboxEntry;
 
-/** Zo stond Martins wachtrij: drie keer `22P02` geweigerd, dus geparkeerd. */
+/** Zo stond de wachtrij van de eigenaar: drie keer `22P02` geweigerd, dus geparkeerd. */
 const rejected = {
   attempts: 3,
   lastError: `invalid input syntax for type uuid: "${BAD_LIST}"`,
@@ -120,6 +120,28 @@ afterEach(() => {
 });
 
 describe("migrateLocalIds — takenlijsten en taken", () => {
+  it("ook de takenlijst waar een taak vandaan komt (LST-0070)", () => {
+    const mem = memoryStorage();
+    seedTaskDevice(mem);
+    saveTaskQueue(
+      USER,
+      [
+        entry({
+          type: "task.update",
+          task: task(BAD_TASK, GOOD),
+          fromTodoListId: BAD_LIST,
+        }),
+      ],
+      mem,
+    );
+    migrateLocalIds(USER, mem);
+    const from = loadTodoLists(USER, mem)![0]!.id;
+    expect(isUuid(from)).toBe(true);
+    expect(loadTaskQueue(USER, mem)).toMatchObject([
+      { task: { todoListId: GOOD }, fromTodoListId: from },
+    ]);
+  });
+
   it("geeft elk niet-UUID-id een UUID, overal hetzelfde", () => {
     const mem = memoryStorage();
     seedTaskDevice(mem);

@@ -25,7 +25,7 @@ import { useTodoLists } from "../composables/useTodoLists";
 
 const TODO = useTodoLists();
 const L = useLists();
-const { tasks } = useTasks();
+const { tasks, tasksKnown } = useTasks();
 const NOW = "2026-12-07T10:00:00.000Z";
 
 function todoList(id: string, title = id): TodoList {
@@ -53,6 +53,7 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
   beforeEach(() => {
     restore = stubDialog();
     TODO.todoListsKnown.value = true;
+    tasksKnown.value = true;
     for (const mock of Object.values(mocks)) mock.mockReset();
   });
   afterEach(() => {
@@ -62,6 +63,7 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
     TODO.todoLists.value = [];
     TODO.todoListsKnown.value = false;
     tasks.value = [];
+    tasksKnown.value = false;
     L.setActiveSection("lists");
   });
 
@@ -112,6 +114,27 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
     expect(wrapper.get('[data-testid="todo-lists-loading"]').text()).toBe(
       "Takenlijsten ophalen…",
     );
+  });
+
+  it("taken nog nooit opgehaald: de kaart zegt niet dat er geen open taken zijn (LST-0077)", () => {
+    TODO.todoLists.value = [todoList("A", "Werk")];
+    tasksKnown.value = false;
+    wrapper = mount(TodoListsOverview);
+    expect(cards()[0]!.text()).not.toContain("Geen open taken");
+    expect(cards()[0]!.text()).toContain("Taken ophalen…");
+  });
+
+  it("een eigen taak van vóór de eerste keer ophalen geeft nog geen aantal; daarna wel (LST-0077)", async () => {
+    TODO.todoLists.value = [todoList("A", "Werk")];
+    tasksKnown.value = false;
+    tasks.value = [task("1", "A")];
+    wrapper = mount(TodoListsOverview);
+    expect(cards()[0]!.text()).toContain("Taken ophalen…");
+    expect(cards()[0]!.text()).not.toContain("open taak");
+
+    tasksKnown.value = true;
+    await nextTick();
+    expect(cards()[0]!.text()).toContain("1 open taak");
   });
 
   it("nieuwe takenlijst: maakt hem (max. 24 tekens) en opent hem", async () => {
