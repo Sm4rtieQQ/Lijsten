@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
   <section class="animate-fade">
     <!-- Beide overzichten hebben dezelfde kop en afstand tot de kaarten
          (LST-0051; `Terug naar vandaag` staat nu in de dagkop van een takenlijst). -->
-    <header class="mb-9" :data-section="activeSection">
+    <header class="mb-header-gap" :data-section="activeSection">
       <!-- De titel deelt zijn rij alleen met de accountknop; de sectieknop en
            de pill staan in de rij van de streep eronder, zodat een
            uitklappende pill de titel nooit smaller maakt (§7.4). -->
@@ -85,13 +85,13 @@ onBeforeUnmount(() => {
            staat de streep op dezelfde hoogte als onder de titel van een lijst
            (het titelveld daar is 5px hoger dan dit h1). De pill krijgt alle
            ruimte naast de knop; `-mr-1.5` telt het lege stuk achter de pijl mee
-           (LST-0124). `z-2`: waar de twee elkaar raken wint de knop, ook van het
-           tweede klikvlak van de pill (`z-1`, LST-0149). -->
+           (LST-0124). `z-1`: waar de twee elkaar raken wint de knop, ook in een
+           browser die een container een eigen laag geeft. -->
       <div
         class="mt-[5px] flex h-[3px] items-center gap-px"
         data-testid="rule-row"
       >
-        <div class="relative z-2 -mr-1.5 flex items-center gap-3">
+        <div class="relative z-1 -mr-1.5 flex items-center gap-3">
           <UiAccentLine class="flex-none" data-testid="home-rule" />
           <UiButton
             variant="text-muted"

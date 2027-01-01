@@ -33,21 +33,20 @@ A browser font size changes `rem`, not `px`. Three things then move towards each
 ## Fix
 
 - `tokens.css`: `--spacing-touch-drop`, at least 4.5 px. From 12 px up it is the same as `mt-1.5`.
-- `SyncIndicator.vue`: the second tap area uses that token and lies above the edge of the card (`z-1`).
-- `HomeView.vue`: the section button next to the pill goes one layer higher (`z-2`), so it still wins a tap wherever the two would meet.
+- `SyncIndicator.vue`: the second tap area uses that token.
+- `tokens.css`: `--spacing-header-gap`, the space below the header of both overviews, at least 26 px. The tap area of the pill ends at 25 px, and the browser rounds the edge of a card to whole pixels, so 1 px is added. The first card (or the empty box) starts below the tap area. From a font size of 11.6 px up it is the same as `mb-9`.
 - `UiIconButton.vue`: the tap area of `ghost-round` (only the delete button on a card) starts at the top of the button, and sticks out below it only.
 
 ## Verification
 
-Chromium, before and after, widths 360, 320 and 900 px, font sizes 9, 12, 16 and 20 px, on the overview of lists and of tasks, a list, the calendar and the open menu, with the pill folded and unfolded:
+Chromium, `development` against this branch, font sizes 9, 10, 11, 12, 16 and 24 px at 360 px wide, and 9 px at 320 and 900 px. On both overviews, with cards and empty, with the pill folded and unfolded:
 
-- All 50 pictures are the same, pixel by pixel.
-- At 9 px and 360 px wide, the folded pill is 44 px high or more over 45 px of its width (before: 12 px).
-- The account button (44.5 px) and the delete button (44.5 px or more) keep their 44 px at every size measured.
+- No point of a card, the empty box or another button goes to the pill, at any size.
+- At 9 px and 360 px wide, the folded pill is 44 px high or more over 45 px of its width (before: 11 px).
+- From 12 px up, all pictures are the same, pixel by pixel. So are a list and the calendar, at 9 and 16 px.
+- At 9 px the cards start 5.75 px lower, at 11 px 1.25 px.
 - `tokens.spec.ts` and `UiIconButton.spec.ts` fail on the old code.
-- On the emulator at text sizes 1.0, 1.5 and 2.0, 360 and 320 px wide, no point of the section button goes to the pill, before or after.
 
 ## Notes
 
-- At 9 px, the top 4.5 px of the first card, below the pill, now syncs instead of opening the card.
 - The tap area of the delete button lies lower: 1 px at the normal font size, 6.5 px at 12 px. What you see does not move.

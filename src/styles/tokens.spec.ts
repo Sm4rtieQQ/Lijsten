@@ -432,7 +432,7 @@ describe("klikvlakken (§9, LST-0137)", () => {
     const pill = sources["components/SyncIndicator.vue"] ?? "";
     const classes = /const pill = (\[[\s\S]*?\n\]);/.exec(pill)?.[1] ?? "";
     expect(classes).toContain(
-      "after:top-1/2 after:z-1 after:mt-touch-drop after:h-touch after:w-touch-grow ",
+      "after:top-1/2 after:mt-touch-drop after:h-touch after:w-touch-grow ",
     );
     expect(classes).toContain("overflow-hidden");
     expect(classes).not.toMatch(/["\s]relative["\s]/);
@@ -465,18 +465,26 @@ describe("klikvlakken (§9, LST-0137)", () => {
     expect(drop - needed).toBeLessThan(0.5);
   });
 
-  // Het klikvlak ligt boven de eerste kaart (`z-1`), maar de sectieknop in
-  // dezelfde rij wint waar de twee elkaar raken.
-  it("het tweede klikvlak ligt onder de sectieknop (LST-0149)", () => {
-    const layer = (file: string, pattern: RegExp) =>
-      Number(pattern.exec(sources[file] ?? "")?.[1]);
-    const pill = layer("components/SyncIndicator.vue", /\bafter:z-(\d+) /);
-    const toggle = layer(
-      "components/HomeView.vue",
-      /<div class="relative z-(\d+) [^"]*">\s*<UiAccentLine/,
+  // De rij van de pill is 3px hoog en het klikvlak steekt eronder uit: de eerste
+  // kaart (of het lege vak) begint pas onder dat vlak. Plus 1px: de browser rondt
+  // de rand van de kaart af op hele pixels.
+  it("het tweede klikvlak eindigt ook met een kleine letter boven de eerste kaart (LST-0149)", () => {
+    const least = (name: string, rest: string) => {
+      const [, px, rem] =
+        /^max\(([\d.]+)px, ([\d.]+rem)\)$/.exec(token(tokensCss, name) ?? "") ??
+        [];
+      expect(rem).toBe(rest);
+      return Number(px);
+    };
+    const touch = Number.parseFloat(token(tokensCss, "--spacing-touch") ?? "");
+    const needed =
+      touch / 2 + least("--spacing-touch-drop", "0.375rem") - 3 / 2 + 1;
+    const gap = least("--spacing-header-gap", "2.25rem");
+    expect(gap).toBeGreaterThanOrEqual(needed);
+    expect(gap - needed).toBeLessThan(0.5);
+    expect(sources["components/HomeView.vue"]).toMatch(
+      /<header class="mb-header-gap"[\s\S]*class="mt-\[5px\] flex h-\[3px\]/,
     );
-    expect(pill).toBe(1);
-    expect(toggle).toBeGreaterThan(pill);
   });
 
   // Uitgeklapt ligt de accountknop over het rechter eind: daar hoort het
