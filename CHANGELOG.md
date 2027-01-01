@@ -27,6 +27,8 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   nog steeds. Eerder kon je de oude stand zien, kwam iets wat je had verwijderd soms terug, en
   overschreef je volgende aanpassing wat al verstuurd was. Is er na het versturen nog steeds geen
   plek, dan kan dit nog gebeuren tot de app de lijsten weer heeft opgehaald.
+- Verplaats je een taak naar een andere takenlijst en verwijder je die lijst meteen daarna, dan blijft
+  de taak weg. Eerder kwam hij na het synchroniseren terug in zijn oude lijst.
 
 ### Taken
 

@@ -298,17 +298,6 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
     }
   }
 
-  /**
-   * Een lijst waar een nog niet verstuurde verhuizing in uitkomt, wordt hier
-   * niet verwijderd: `pruneQueueForTodoList` schrapt die verhuizing, dus de
-   * taak komt met of zonder herstart terug in zijn oude lijst (LST-0092).
-   */
-  function hasWaitingTask(todoListId: string): boolean {
-    return loadTaskQueue(USER).some(
-      (e) => e.type === "task.update" && e.task.todoListId === todoListId,
-    );
-  }
-
   function changeTasks(): void {
     const list = pick(TODO.todoLists.value);
     const known = new Set(TODO.todoLists.value.map((l) => l.id));
@@ -327,7 +316,7 @@ describe("willekeurige wijzigingen, weigeringen en pulls (LST-0089)", () => {
         if (list) TODO.renameTodoList(list.id, text());
         break;
       case 2:
-        if (list && !hasWaitingTask(list.id)) TODO.deleteTodoList(list.id);
+        if (list) TODO.deleteTodoList(list.id);
         break;
       case 3:
         TODO.reorderTodoLists(shuffled(TODO.todoLists.value.map((l) => l.id)));

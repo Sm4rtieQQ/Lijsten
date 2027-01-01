@@ -335,39 +335,95 @@ export function pruneQueueForList(
 }
 
 /**
- * Taakwachtrij zonder de operaties van een te verwijderen takenlijst
- * (LST-0050): die van de lijst zelf, de reorders van zijn taken, en alle
- * operaties op `taskIds` (de taken die **nu** in die lijst staan), ook
- * geparkeerde. De verwijdering door de gebruiker vervangt ze; de server
- * verwijdert de taken mee (cascade). Een taak die eerder naar een andere lijst
- * verhuisde, houdt zijn operaties: die gaan vóór de delete de deur uit (FIFO),
- * en is zo'n verhuizing geparkeerd, dan wacht de delete erachter
- * (`waitForTaskIds`, zie `dependsOn`).
+ * De taakwachtrij voor het verwijderen van een takenlijst (LST-0050), zonder
+ * de operaties van de lijst zelf en de reorders van zijn taken. `taskIds` zijn
+ * de taken die op het scherm in die lijst staan; hun wachtende wijzigingen
+ * vervallen ook, ook geparkeerde.
+ *
+ * - **Al in deze lijst op de server:** de cascade verwijdert de taak mee.
+ * - **Hierheen verhuisd door een wachtende wijziging:** op de server staat de
+ *   taak mogelijk nog in zijn oude lijst, waar de cascade niet komt. Daarom
+ *   komt er een `task.delete` achteraan (LST-0093). Een nog niet geprobeerde
+ *   create blijft ervoor staan: die kan nu onderweg zijn. Is hij dat niet, dan
+ *   haalt `compactOutbox` beide weg zonder request.
+ * - **Oudere wachtrij zonder `fromTodoListId`:** de vorige wachtende operatie
+ *   van de taak zegt waar hij stond. Is die er niet, dan is een verhuizing niet
+ *   van een andere wijziging te onderscheiden en komt er geen `task.delete`:
+ *   liever een taak te veel terug dan een taak kwijt.
+ * - **Volgens de wachtrij naar een andere lijst** (eerder, of in een ander
+ *   tabblad): de taak houdt zijn operaties. Die gaan vóór de delete de deur uit
+ *   (FIFO), en is zo'n verhuizing geparkeerd, dan wacht de delete erachter
+ *   (`waitForTaskIds`, zie `dependsOn`).
+ *
+ * `copiedElsewhere`: taken die in de opgeslagen kopie nog in een andere lijst
+ * staan. Bij een create die al met zijn verhuizing is samengevoegd, is dat het
+ * enige spoor van de oude lijst (volle opslag).
  */
 export function pruneQueueForTodoList(
   queue: readonly OutboxEntry[],
   todoListId: string,
   taskIds: readonly string[],
+  copiedElsewhere: readonly string[] = [],
 ): OutboxEntry[] {
-  const tasks = new Set(taskIds);
-  return queue.filter((entry) => {
+  const inOtherCopy = new Set(copiedElsewhere);
+  /** Per taak de lijst waar zijn laatste wachtende operatie hem neerzet. */
+  const lastList = new Map<string, string>();
+  const movedHere = new Set<string>();
+  for (const entry of queue) {
+    if (entry.type !== "task.create" && entry.type !== "task.update") continue;
+    const { id, todoListId: to } = entry.task;
+    const from =
+      (entry.type === "task.update" ? entry.fromTodoListId : undefined) ??
+      lastList.get(id);
+    if (
+      to === todoListId &&
+      (from !== undefined
+        ? from !== todoListId
+        : entry.type === "task.create" && inOtherCopy.has(id))
+    ) {
+      movedHere.add(id);
+    }
+    lastList.set(id, to);
+  }
+  const gone = new Set(
+    taskIds.filter((id) => (lastList.get(id) ?? todoListId) === todoListId),
+  );
+
+  const kept = queue.filter((entry) => {
     switch (entry.type) {
       case "todo_list.create":
       case "todo_list.update":
         return entry.todoList.id !== todoListId;
       case "todo_list.delete":
-        return entry.todoListId !== todoListId;
-      case "task.create":
-      case "task.update":
-        return !tasks.has(entry.task.id);
-      case "task.delete":
-        return !tasks.has(entry.taskId);
       case "task.reorder":
         return entry.todoListId !== todoListId;
+      case "task.create":
+        return (
+          !gone.has(entry.task.id) ||
+          (movedHere.has(entry.task.id) && !hasFailed(entry))
+        );
+      case "task.update":
+        return !gone.has(entry.task.id);
       default:
         return true;
     }
   });
+  const deleted = deletedTaskIds(kept);
+  return [
+    ...kept,
+    ...[...gone]
+      .filter((id) => movedHere.has(id) && !deleted.has(id))
+      .map((taskId) => createOutboxEntry({ type: "task.delete", taskId })),
+  ];
+}
+
+/** De taken waarvoor een `task.delete` wacht. */
+export function deletedTaskIds(queue: readonly OutboxEntry[]): Set<string> {
+  return new Set(
+    queue.flatMap((entry) =>
+      entry.type === "task.delete" ? [entry.taskId] : [],
+    ),
+  );
 }
 
 /**
