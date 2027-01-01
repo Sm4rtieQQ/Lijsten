@@ -43,6 +43,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 
 - Wie heel veel taken, takenlijsten, lijstjes of items heeft, krijgt ze nu allemaal op elk
   apparaat. Voorheen kon de server het antwoord afkappen en ontbrak de rest zonder melding.
+- Wijzig je iets terwijl de app gegevens ophaalt, dan komen de wijzigingen van je andere
+  apparaten nu vanzelf alsnog binnen. Het tijdstip naast de pill verspringt dan pas als ze er
+  zijn; voorheen telde zo'n sync als gelukt terwijl er niets was opgehaald.
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.
   Bij `Fout bij synchroniseren` staat geen tijdstip meer, en bij `In wachtrij` alleen als de
   laatste sync vandaag was.

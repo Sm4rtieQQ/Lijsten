@@ -204,6 +204,16 @@ export type TaskOpPayload =
   | Omit<DeleteTodoListOp, keyof OutboxEntryBase>
   | Omit<ReorderTodoListsOp, keyof OutboxEntryBase>;
 
+/**
+ * Een pull waarvan het antwoord is weggegooid (of niet eens gevraagd), omdat
+ * er intussen lokaal iets wijzigde (LST-0080). Geen fout, maar er is ook niets
+ * binnengekomen: `useSync` haalt het later alsnog op.
+ */
+export const PULL_DROPPED = Symbol("pull dropped");
+
+/** Een NL-foutmelding, `null` (binnen, of niets te halen) of weggegooid. */
+export type PullResult = string | null | typeof PULL_DROPPED;
+
 /** Bepaalt of een entry gefaald is en dus in de UI als "fout" telt. */
 export function hasFailed(entry: OutboxEntry): boolean {
   return entry.attempts > 0 || entry.lastError !== null;

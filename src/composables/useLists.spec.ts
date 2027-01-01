@@ -28,6 +28,7 @@ vi.mock("./useSync", () => ({
 }));
 
 import { createOutboxEntry } from "../lib/outbox";
+import { PULL_DROPPED } from "../types/sync";
 import {
   LIST_TITLE_REQUIRED,
   LIST_TITLE_TOO_LONG,
@@ -497,7 +498,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     const id = L.lists.value[0]!.id;
     L.addItem(id, "melk");
 
-    await expect(pull()).resolves.toBeNull();
+    await expect(pull()).resolves.toBe(PULL_DROPPED);
     expect(mocks.pullListsFromServer).not.toHaveBeenCalled();
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
   });
@@ -510,7 +511,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     L.addItem(list.id, "melk");
     respond({ data: serverState(list), error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
     expect(loadLists(USER)?.[0]?.items.map((i) => i.text)).toEqual(["melk"]);
     expect(opTypes()).toEqual(["item.create"]);
@@ -526,7 +527,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     saveQueue(USER, []); // bv. flushNow bij `visibilitychange` → hidden
     respond({ data: serverState(list), error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
   });
 
@@ -540,7 +541,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     ]);
     respond({ data: [], error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value.map((l) => l.id)).toEqual([list.id]);
   });
 
