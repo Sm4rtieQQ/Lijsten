@@ -49,6 +49,23 @@ describe("UiIconButton", () => {
     expect(wrapper.classes()).toContain("aria-expanded:bg-accent");
   });
 
+  it("disabled: grijs en zonder hover, geen klik (LST-0085)", async () => {
+    const wrapper = mount(UiIconButton, {
+      props: { label: "Vijf weken eerder" },
+      attrs: { disabled: true },
+    });
+    expect(wrapper.attributes("disabled")).toBeDefined();
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining([
+        "disabled:text-disabled",
+        "disabled:border-line",
+        "disabled:cursor-default",
+      ]),
+    );
+    await wrapper.trigger("click");
+    expect(wrapper.emitted("click")).toBeUndefined();
+  });
+
   it("kan de focus krijgen via focus()", () => {
     const wrapper = mount(UiIconButton, {
       props: { label: "Account" },

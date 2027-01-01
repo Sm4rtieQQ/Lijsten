@@ -269,6 +269,43 @@ describe("alleen wat echt verstuurd is, komt in de kopie", () => {
   });
 });
 
+describe("een geparkeerde wijziging die alsnog lukt", () => {
+  it("staat in de kopie zodra ze uit de wachtrij is, ook als de app dan stopt", async () => {
+    const mem = setup(
+      {
+        lists: [
+          { type: "item.update", item: item(11, "nieuw") },
+          { type: "list.update", listId: L1, title: "Winkel" },
+        ],
+      },
+      { lists: [list(L1, "Boodschappen", [item(11, "oud")])] },
+    );
+    const [first, ...rest] = loadQueue(USER, mem.backend);
+    saveQueue(USER, [{ ...first!, parkedAt: T0 }, ...rest], mem.backend);
+    let requests = 0;
+    let during: { queued: number; text: string | undefined } | undefined;
+    const { client } = fakeSupabase({
+      errorFor: () => {
+        requests += 1;
+        if (requests === 2) {
+          during = {
+            queued: loadQueue(USER, mem.backend).length,
+            text: loadLists(USER, mem.backend)?.[0]?.items[0]?.text,
+          };
+        }
+        return null;
+      },
+    });
+
+    await flushOutbox(USER, client, mem.backend, { retryParked: true });
+
+    expect(during).toEqual({ queued: 1, text: "nieuw" });
+    expect(loadLists(USER, mem.backend)).toEqual([
+      list(L1, "Winkel", [item(11, "nieuw")]),
+    ]);
+  });
+});
+
 describe("geen kopie, dan ook geen maken", () => {
   it("er was nog nooit een kopie", async () => {
     const mem = setup(

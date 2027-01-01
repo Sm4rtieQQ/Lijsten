@@ -9,6 +9,7 @@ import {
   saveTaskSyncMeta,
   saveTasks,
   saveTodoLists,
+  saveTodoTab,
   saveView,
   StorageFullError,
   storageWasFull,
@@ -51,6 +52,7 @@ describe("volle opslag wordt één fout (LST-0071)", () => {
     ["saveTaskQueue", (b) => saveTaskQueue(USER, [], b)],
     ["saveSyncMeta", (b) => saveSyncMeta(USER, meta, b)],
     ["saveTaskSyncMeta", (b) => saveTaskSyncMeta(USER, meta, b)],
+    ["saveTodoTab", (b) => saveTodoTab(USER, "overview", b)],
     ["saveFlushLease", (b) => saveFlushLease(USER, lease, b)],
     [
       "saveView (lijst)",
