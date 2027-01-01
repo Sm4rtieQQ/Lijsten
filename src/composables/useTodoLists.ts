@@ -153,10 +153,13 @@ function deleteTodoList(id: string): void {
   if (!user || !todoLists.value.some((l) => l.id === id)) return;
   // Eerst de wachtrij (geschoond plus de delete, in één keer), dan de
   // caches (LST-0058).
+  const waiting = loadTaskQueue(user, browserStorage);
   const queue = pruneQueueForTodoList(
-    loadTaskQueue(user, browserStorage),
+    waiting,
     id,
-    tasks.taskIdsOfList(id),
+    // Ook geweigerde taken die alleen de wachtrij kent, van alle lijsten: de
+    // prune houdt degene over die in deze lijst uitkomen (LST-0111).
+    [...tasks.taskIdsOfList(id), ...tasks.refusedQueueOnlyTaskIds(waiting)],
     (loadTasks(user, browserStorage) ?? []).flatMap((task) =>
       task.todoListId === id ? [] : [task.id],
     ),

@@ -38,6 +38,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Zet je je lijstjes in een andere volgorde en verwijder je er daarna een, dan houden de andere de
   nieuwe volgorde. Eerder sprongen ze na het synchroniseren terug als de nieuwe volgorde nog niet
   verstuurd was.
+- Verwijder je een takenlijst met een taak die je meer dan 90 dagen geleden hebt afgerond, dan
+  verdwijnt de lijst ook op je andere apparaten als de server een wijziging van die taak had
+  geweigerd. Eerder kon de lijst daar blijven staan.
 
 ### Taken
 
