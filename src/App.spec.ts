@@ -55,6 +55,8 @@ vi.mock("./composables/useDeepLink", () => ({
 }));
 
 import App from "./App.vue";
+import ParkedChangesDialog from "./components/ParkedChangesDialog.vue";
+import { useParkedDialog } from "./composables/useParkedDialog";
 import { useWhatsNew } from "./composables/useWhatsNew";
 import { loadSeenVersion, saveLists, saveSeenVersion } from "./lib/storage";
 import { stubDialog } from "./lib/testing/dialogStub";
@@ -87,6 +89,7 @@ beforeEach(() => {
     activeListId: ref(null),
     activeTodoListId: ref(null),
     activeSection: ref("lists"),
+    activeTodoTab: ref("day"),
     hydrate,
     reset,
     refreshData: vi.fn(),
@@ -230,6 +233,14 @@ describe("App — een andere pagina begint bovenaan (LST-0073)", () => {
     (lists.activeSection as Ref<string>).value = "tasks";
     await nextTick();
     expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it("wisselen tussen Overzicht en Per dag scrolt naar boven (LST-0088)", async () => {
+    await mountLoggedIn();
+    (lists.activeTodoTab as Ref<string>).value = "overview";
+    await nextTick();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
   });
 
   it("een update binnen de pagina scrolt niet", async () => {
@@ -422,6 +433,26 @@ describe("App — Weergave (LST-0053)", () => {
     localStorage.setItem("lijstjes:theme", "dark");
     const wrapper = shallowMount(App);
     expect(document.documentElement.dataset.theme).toBe("dark");
+    wrapper.unmount();
+  });
+});
+
+describe("App — venster met niet verstuurde wijzigingen (LST-0070)", () => {
+  it("staat los van de pagina's en sluit met `close`", async () => {
+    const { showParked } = useParkedDialog();
+    user.value = { id: "a" };
+    const wrapper = shallowMount(App);
+    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
+
+    showParked.value = true;
+    await nextTick();
+    const dialog = wrapper.findComponent(ParkedChangesDialog);
+    expect(dialog.exists()).toBe(true);
+
+    dialog.vm.$emit("close");
+    await nextTick();
+    expect(showParked.value).toBe(false);
+    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
     wrapper.unmount();
   });
 });

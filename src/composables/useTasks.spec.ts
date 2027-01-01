@@ -547,6 +547,35 @@ describe("useTasks — pull (LST-0039, §7.4)", () => {
     expect(loadTasks(USER)).toEqual(T.tasks.value);
   });
 
+  it("lastPull: de taken van vóór en ná de pull; uitloggen wist hem (LST-0087)", async () => {
+    saveTasks(USER, [stored("L")]);
+    bind(USER);
+    expect(T.lastPull.value).toBeNull();
+    mocks.pullTasksFromServer.mockResolvedValue(server([stored("S")]));
+
+    await taskPull()();
+
+    const ids = (list?: readonly Task[]) => list?.map((t) => t.id);
+    expect(ids(T.lastPull.value?.before)).toEqual(["L"]);
+    expect(ids(T.lastPull.value?.after)).toEqual(["S"]);
+
+    bind(null);
+    expect(T.lastPull.value).toBeNull();
+  });
+
+  it("lastPull: een eigen wijziging staat al in 'vóór' (LST-0087)", async () => {
+    T.addTask({ todoListId: "L1", name: "van hier" });
+    saveTaskQueue(USER, []); // verstuurd
+    const own = T.tasks.value[0]!;
+    const back = { ...own, updatedAt: "2026-12-08T08:00:00.000Z" };
+    mocks.pullTasksFromServer.mockResolvedValue(server([back]));
+
+    await taskPull()();
+
+    expect(T.lastPull.value?.before.map((t) => t.id)).toEqual([own.id]);
+    expect(T.lastPull.value?.after.map((t) => t.id)).toEqual([own.id]);
+  });
+
   it("niet pullen zolang de taakwachtrij niet leeg is", async () => {
     T.addTask({ todoListId: "L1", name: "lokaal" });
 
@@ -568,6 +597,7 @@ describe("useTasks — pull (LST-0039, §7.4)", () => {
     await pending;
 
     expect(T.tasks.value.map((t) => t.name)).toEqual(["tijdens de pull"]);
+    expect(T.lastPull.value).toBeNull();
   });
 
   it("zonder tasks-tabel: stil overslaan, geen fout, lokale state blijft", async () => {
@@ -591,6 +621,7 @@ describe("useTasks — pull (LST-0039, §7.4)", () => {
     });
 
     await expect(taskPull()()).resolves.toBe(NETWORK_ERROR);
+    expect(T.lastPull.value).toBeNull();
   });
 
   it("alleen geparkeerd: de server komt binnen, de geparkeerde taak blijft lokaal (LST-0059)", async () => {

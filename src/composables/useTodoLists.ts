@@ -4,12 +4,14 @@ import {
   pruneQueueForTodoList,
 } from "../lib/outbox";
 import { mergeTodoLists } from "../lib/pullMerge";
+import { replayTodoLists } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
   loadTodoLists,
   saveTaskQueue,
   saveTodoLists,
+  storageWasFull,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 import { pullTodoListsFromServer } from "../lib/sync";
@@ -52,7 +54,10 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   const cached = userId ? loadTodoLists(userId, browserStorage) : null;
-  todoLists.value = cached ?? [];
+  // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089).
+  todoLists.value = userId
+    ? replayTodoLists(cached ?? [], loadTaskQueue(userId, browserStorage))
+    : [];
   todoListsKnown.value = cached !== null;
 }
 onSyncUserChange(bind);
@@ -82,8 +87,11 @@ function enqueue(
 }
 
 function persist(): void {
-  if (!boundUser) return;
-  saveTodoLists(boundUser, todoLists.value, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
+  // de lokale kopie loopt achter tot de volgende keer (LST-0071).
+  storageWasFull(() => saveTodoLists(user, todoLists.value, browserStorage));
   todoListsKnown.value = true;
 }
 
@@ -205,11 +213,23 @@ async function pullFromServer(): Promise<string | null> {
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
   const merged = mergeTodoLists(result.data, todoLists.value, pinned);
   todoLists.value = merged;
-  saveTodoLists(user, merged, browserStorage);
+  // Vóór het opslaan: dat gooit bij een volle opslag, en de lijsten zijn dan
+  // wel binnen (LST-0090).
   todoListsKnown.value = true;
+  saveTodoLists(user, merged, browserStorage);
   return null;
 }
-registerPuller(pullFromServer, "tasks");
+
+/** Weggegooide nieuwe takenlijsten, met hun taken (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  const gone = todoLists.value.filter((l) => keys.has(`todo:${l.id}`));
+  if (gone.length === 0) return;
+  mutationCount += 1;
+  todoLists.value = todoLists.value.filter((l) => !gone.includes(l));
+  for (const list of gone) tasks.dropTasksOfDiscardedList(list.id);
+  persist();
+}
+registerPuller(pullFromServer, "tasks", dropDiscarded);
 
 export function useTodoLists() {
   return {
