@@ -49,6 +49,23 @@ describe("UiIconButton", () => {
     expect(wrapper.classes()).toContain("aria-expanded:bg-accent");
   });
 
+  it("disabled: grijs en zonder hover, geen klik (LST-0085)", async () => {
+    const wrapper = mount(UiIconButton, {
+      props: { label: "Vijf weken eerder" },
+      attrs: { disabled: true },
+    });
+    expect(wrapper.attributes("disabled")).toBeDefined();
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining([
+        "disabled:text-disabled",
+        "disabled:border-line",
+        "disabled:cursor-default",
+      ]),
+    );
+    await wrapper.trigger("click");
+    expect(wrapper.emitted("click")).toBeUndefined();
+  });
+
   it("kan de focus krijgen via focus()", () => {
     const wrapper = mount(UiIconButton, {
       props: { label: "Account" },
@@ -57,6 +74,36 @@ describe("UiIconButton", () => {
     (wrapper.vm as unknown as { focus: () => void }).focus();
     expect(document.activeElement).toBe(wrapper.element);
     wrapper.unmount();
+  });
+
+  it("outline: het klikvlak eindigt op de onderrand en ligt boven (LST-0140)", () => {
+    const wrapper = mount(UiIconButton, { props: { label: "Account" } });
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining(["z-1", "after:size-touch", "after:-bottom-px"]),
+    );
+  });
+
+  it("outline, open: alleen het klikvlak ligt boven het menu (LST-0144)", () => {
+    const wrapper = mount(UiIconButton, {
+      props: { label: "Account" },
+      attrs: { "aria-expanded": true },
+    });
+    // `z-auto`: met een eigen laag bleef het klikvlak onder het menu (`z-5`).
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining([
+        "aria-expanded:z-auto",
+        "aria-expanded:after:z-10",
+      ]),
+    );
+  });
+
+  it("ghost-round: het klikvlak is nooit kleiner dan 44px (§9, LST-0137)", () => {
+    const classes = mount(UiIconButton, {
+      props: { label: "x", variant: "ghost-round" },
+    }).classes();
+    expect(classes).toEqual(
+      expect.arrayContaining(["after:absolute", "after:size-touch-grow"]),
+    );
   });
 
   it("reveal: verborgen tot hover of focus, maar altijd zichtbaar op smal en touch", () => {

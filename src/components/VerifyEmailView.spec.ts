@@ -58,7 +58,7 @@ describe("VerifyEmailView (AGENTS.md §7.6)", () => {
     const wrapper = mount(VerifyEmailView);
 
     expect(wrapper.text()).toContain(
-      "Er is een email verzonden naar nieuw@voorbeeld.nl. Klik op de link in de mail om uw account te accepteren.",
+      "Er is een e-mail verzonden naar nieuw@voorbeeld.nl. Klik op de link in de mail om je account te accepteren.",
     );
   });
 

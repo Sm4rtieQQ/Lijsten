@@ -6,7 +6,8 @@ import type { ListItem, Task, TodoList } from "./app";
  * De server wordt UITSLUITEND geschreven vanuit deze outbox, in FIFO-volgorde.
  * Deze types zijn ook de basis voor de sync-status: een entry met
  * `attempts > 0` of `lastError` is gefaald en wordt met backoff opnieuw
- * geprobeerd. Een entry met `parkedAt` is geparkeerd (#10): de server weigerde
+ * geprobeerd (`hasFailed`; een lege `lastError` is geen fout, zie `SENDING`).
+ * Een entry met `parkedAt` is geparkeerd (#10): de server weigerde
  * hem blijvend; hij blijft bewaard maar houdt de rest niet meer op. Zie
  * `src/lib/sync.ts`.
  */
@@ -50,6 +51,7 @@ interface OutboxEntryBase {
   opId: string;
   createdAt: string;
   attempts: number;
+  /** Ook het merkteken van een create of verhuizing die weggaat (`SENDING`). */
   lastError: string | null;
   /**
    * Postgres/PostgREST-foutcode van de laatste mislukte poging (bv. `23503`),
@@ -64,8 +66,9 @@ interface OutboxEntryBase {
   rejections?: number;
   /**
    * ISO-tijdstip waarop de operatie geparkeerd werd (#10): de server weigerde
-   * hem blijvend. Hij blijft bewaard, gaat niet meer automatisch opnieuw en
-   * houdt de rest van de wachtrij niet op. Ontbreekt = niet geparkeerd.
+   * hem blijvend. Hij blijft bewaard (tot de gebruiker verwijdert waar hij over
+   * gaat), gaat niet meer automatisch opnieuw en houdt de rest van de wachtrij
+   * niet op. Ontbreekt = niet geparkeerd.
    */
   parkedAt?: string;
 }
@@ -123,6 +126,13 @@ export interface CreateTaskOp extends OutboxEntryBase {
 interface UpdateTaskOp extends OutboxEntryBase {
   type: "task.update";
   task: Task;
+  /**
+   * De takenlijst waar de taak vóór deze wijziging in stond, ook als hij daar
+   * blijft. Zo is een verhuizing te onderscheiden van een andere wijziging
+   * (LST-0093), en gaat de wijziging weg (LST-0070), dan staat hij op de server
+   * nog daar (`keepTasksOnServer`). Ontbreekt in oudere wachtrijen = onbekend.
+   */
+  fromTodoListId?: string | undefined;
 }
 
 interface DeleteTaskOp extends OutboxEntryBase {
@@ -161,7 +171,8 @@ interface DeleteTodoListOp extends OutboxEntryBase {
    * Taken met een wachtende create/update op het moment van verwijderen (bv.
    * een verhuizing uit deze lijst). Is er daarvan een geparkeerd, dan wacht
    * de delete erachter: anders verwijdert de cascade een taak die op de
-   * server nog in deze lijst staat. Ontbreekt = nergens op wachten.
+   * server nog in deze lijst staat. Een taak met een wachtende `task.delete`
+   * staat er niet bij (LST-0093). Ontbreekt = nergens op wachten.
    */
   waitForTaskIds?: string[];
 }
@@ -198,9 +209,46 @@ export type TaskOpPayload =
   | Omit<DeleteTodoListOp, keyof OutboxEntryBase>
   | Omit<ReorderTodoListsOp, keyof OutboxEntryBase>;
 
+/**
+ * Een create, of een taak die van lijst wisselt (LST-0118), die verstuurd wordt
+ * (LST-0109). Het staat in de opgeslagen wachtrij vóórdat het request weggaat:
+ * gaat de app dan dicht, dan is niet bekend of de operatie is aangekomen. Een
+ * lege `lastError`, omdat die korter is dan `null`: het merkteken past dus ook
+ * als de opslag vol is. Geen fout; lees het alleen via `hasFailed` en
+ * `mayHaveArrived`.
+ */
+export const SENDING: Pick<OutboxEntry, "lastError"> = { lastError: "" };
+
+/** Haalt `SENDING` weer weg: de server heeft de operatie zeker niet. */
+export const NOT_SENT: Pick<OutboxEntry, "lastError"> = { lastError: null };
+
+/**
+ * Een pull waarvan het antwoord is weggegooid (of niet eens gevraagd), omdat
+ * er intussen lokaal iets wijzigde (LST-0080). Geen fout, maar er is ook niets
+ * binnengekomen: `useSync` haalt het later alsnog op.
+ */
+export const PULL_DROPPED = Symbol("pull dropped");
+
+/** Een NL-foutmelding, `null` (binnen, of niets te halen) of weggegooid. */
+export type PullResult = string | null | typeof PULL_DROPPED;
+
 /** Bepaalt of een entry gefaald is en dus in de UI als "fout" telt. */
 export function hasFailed(entry: OutboxEntry): boolean {
+  return mayHaveArrived(entry) && !isSending(entry);
+}
+
+/**
+ * Kan deze operatie al op de server staan: gefaald (bv. een timeout), of een
+ * create of verhuizing die verstuurd werd toen de app dichtging? Dan nooit
+ * samenvoegen, en alleen schrappen als het item of de taak daarna verwijderd is
+ * (`compactOutbox`, §7.3).
+ */
+export function mayHaveArrived(entry: OutboxEntry): boolean {
   return entry.attempts > 0 || entry.lastError !== null;
+}
+
+function isSending(entry: OutboxEntry): boolean {
+  return entry.attempts === 0 && entry.lastError === SENDING.lastError;
 }
 
 /** Is deze operatie geparkeerd (blijvend geweigerd, #10)? */

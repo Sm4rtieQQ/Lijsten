@@ -4,7 +4,6 @@ import { nextTick, onMounted, reactive, ref } from "vue";
 import AuthCard from "./AuthCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiField from "./ui/UiField.vue";
-import UiInput from "./ui/UiInput.vue";
 import PasswordInput from "./PasswordInput.vue";
 import { useAuth } from "../composables/useAuth";
 import { validateNewPassword } from "../lib/validation";
@@ -54,24 +53,27 @@ onMounted(async () => {
 
 <template>
   <AuthCard eyebrow="NIEUW WACHTWOORD">
-    <form class="grid gap-[15px]" novalidate @submit.prevent="onSubmit">
+    <form
+      class="@container grid gap-3.75"
+      novalidate
+      @submit.prevent="onSubmit"
+    >
       <UiField label="Nieuw wachtwoord">
         <PasswordInput
           ref="firstInput"
           v-model="form.password"
           toggle-name="wachtwoord"
           autocomplete="new-password"
-          placeholder="Minimaal 6 tekens"
+          hint
           aria-label="Nieuw wachtwoord"
           aria-describedby="reset-message"
         />
       </UiField>
       <UiField label="Wachtwoord herhalen">
-        <UiInput
+        <PasswordInput
           v-model="form.repeat"
-          type="password"
+          toggle-name="wachtwoord herhalen"
           autocomplete="new-password"
-          minlength="6"
           aria-label="Wachtwoord herhalen"
         />
       </UiField>
@@ -84,7 +86,15 @@ onMounted(async () => {
       >
         {{ form.message }}
       </p>
-      <UiButton type="submit" block class="mt-[25px]" :disabled="busy">
+      <!-- Past de pijl niet naast `Wachtwoord`, dan vervalt hij. Anders maakt de
+           knop het hele formulier breder dan de kaart (LST-0141). -->
+      <UiButton
+        type="submit"
+        block
+        class="mt-6.25"
+        trailing-class="@max-save-password:sr-only"
+        :disabled="busy"
+      >
         Wachtwoord opslaan
         <template #trailing>&#8594;</template>
       </UiButton>

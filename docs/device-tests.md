@@ -19,7 +19,7 @@
 >
 > **De handmatige pass met de telefoon gebeurt één keer per release:** op de ondertekende
 > release-APK, vóór de merge van `development` naar `main`, plus de iOS-PWA. Gebruik daarvoor
-> deze checklist. §1 (Supabase-dashboard) blijft bij Martin.
+> deze checklist. §1 (Supabase-dashboard) blijft bij de eigenaar.
 
 > Samenvoeging van de open device-tests van **LST-0028** (deep link en wachtwoord herstellen
 > op Android) en **LST-0029** (navigatie, notch en home-indicator in de PWA en de Android-app).
@@ -92,7 +92,7 @@ levert hetzelfde artifact; zoek dan gewoon de laatste run op.
 ## 1. Supabase-dashboard (LST-0028 1.4 / 1.5 / 1.6)
 
 Alleen jij doet dit in het dashboard; deze regels beschrijven de stappen. §1.4 en §1.6 zijn
-op 2026-12-07 door Martin gecontroleerd.
+op 2026-12-07 door de eigenaar gecontroleerd.
 
 ### 1.4 URL-configuratie (Authentication → URL Configuration)
 
@@ -201,6 +201,15 @@ Gebruik de Android-terugknop of het terug-gebaar.
 - [ ] Onder de drempel loslaten → de indicator veert terug, geen sync — _AGENTS.md §8.14_
 - [ ] **Pill ingeklapt aantikken** → gedrag zoals bedoeld in `tasks_05.md` (noteer wat je ziet) — _tasks_05
       "Op het toestel"_
+- [ ] **Pill bij een fout of wachtrij** op een smalle telefoon (360px): zet het vliegtuig aan en
+      wijzig iets → `Fout bij synchroniseren` of `In wachtrij` blijft binnen de rij op het
+      beginscherm, in een lijst en in een takenlijst; de knop ernaast blijft op één regel en het
+      aantal open taken is heel — _LST-0076_
+- [ ] **Pill met grote tekst**: zet de lettergrootte van Android op de grootste stand en open de app
+      → op het beginscherm, in een lijst en in een takenlijst valt de pill nooit over de knop
+      ernaast en is geen datum of tijd half te zien; bij te weinig ruimte staat er minder of alleen
+      de stip, en `Fout bij synchroniseren` eindigt op `…`. Draai de telefoon: er staat meteen weer
+      meer — _LST-0115, LST-0124_
 - [ ] **Slepen met de vinger** aan het handvat: een lijst in het overzicht en een item in het
       detail → zwevende kopie volgt de vinger, oranje lijn toont de plek, na loslaten klopt de
       volgorde en de lijst opent niet per ongeluk — _tasks_05 "Op het toestel"_
@@ -241,7 +250,7 @@ Niet geautomatiseerd (geen iOS in CI): alleen in de handmatige pass bij een rele
 - [ ] Safari-balk komt niet terug en de pagina herlaadt niet bij swipe omlaag
       (`overscroll-behavior`) — _AGENTS.md §8.14_
 
-## 5. Taken (LST-0041, LST-0043, LST-0050)
+## 5. Taken (LST-0041, LST-0043, LST-0050, LST-0088)
 
 **Automatisch (map `05-taken`, ingelogd):** een takenlijst maken, vier taken toevoegen aan
 vandaag (Een, Twee, Drie, Weg; nieuwe taken komen onderaan), de vierde afvinken en weer
@@ -249,8 +258,11 @@ ongedaan maken, hem verwijderen in twee stappen (eerst wapenen, dan bevestigen),
 (`Niets gepland.`) en `Terug naar vandaag`. Daarna sleept `run.sh` met `adb shell input swipe`
 het handvat van Drie naar Een (de handvatten zitten niet als eigen element in de kaart van
 Maestro; zie de opmerking bij `drag_item`); de flow `tasks-drag` controleert de nieuwe volgorde,
-ook na een koude start. De takenlijst heet `E2E <run> taken` en wordt na de run met de lijsten
-opgeruimd (tabel `todo_lists`, de taken verdwijnen mee). Flows: `tasks-basic`, `tasks-drag`.
+ook na een koude start. De flow `tasks-calendar` wisselt daarna naar `Overzicht`, kiest een lege
+dag, opent die met `Open deze dag`, loopt de terugknop op beide weergaven na en controleert dat de
+laatst gebruikte weergave blijft. De takenlijst heet `E2E <run> taken` en wordt na de run met de lijsten
+opgeruimd (tabel `todo_lists`, de taken verdwijnen mee). Flows: `tasks-basic`, `tasks-drag`,
+`tasks-calendar`.
 **Handmatig:** slepen naar de pijlen en naar Niet ingepland, het detailvenster van een taak,
 verleden dagen en het gedrag van de zwevende kopie onder een echte vinger.
 
@@ -260,7 +272,10 @@ verleden dagen en het gedrag van de zwevende kopie onder een echte vinger.
 - [ ] **Taak slepen met de vinger** binnen de dag, naar Niet ingepland en op een pijl (vorige/
       volgende dag): kopie volgt de vinger, de dagkop blijft staan, de taak komt op de juiste
       plek — _LST-0043, AGENTS.md §8.15_
-- [ ] **Tik op een taak** opent het detailvenster; de terugknop sluit eerst dat venster — _LST-0042_
+- [ ] **Tik op de naam** van een taak vinkt hem af, nog een tik maakt dat ongedaan; er opent geen venster — _LST-0079_
+- [ ] **Overzicht | Per dag:** de keuze onder `< Mijn taken` wisselt de weergave en blijft staan na
+      een herstart; de dagvakken zijn met de vinger goed te raken — _LST-0088, AGENTS.md §8.18_
+- [ ] **Potlood** op een taak opent in één tik het detailvenster; de terugknop sluit eerst dat venster — _LST-0042, LST-0079_
 
 ## 6. Weergave: donker (LST-0053)
 
