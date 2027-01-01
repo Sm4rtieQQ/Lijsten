@@ -20,8 +20,8 @@ refuses it for good.
 with the access rules and the cascades of the database)
 Run with: `npx vitest run src/composables/deletedListNewTask.spec.ts`
 
-On the base (`a4d8d61`) 27 of its 33 tests fail: in 26 the queue never becomes empty, and in one the app does not
-pull after parking. The 6 that pass guard what must not change.
+On the base (`a4d8d61`) 27 of its 33 tests fail: in 24 the queue never becomes empty, in 2 the list does not come
+back, and in one the app does not pull after parking. The 6 that pass guard what must not change.
 
 ## Root Cause
 
