@@ -49,7 +49,7 @@ LST-0141 has another cause. The button `Wachtwoord opslaan →` cannot get narro
 Chosen by the owner, per place:
 
 - **Add fields:** when the long hint does not fit, the field shows `Nieuw item` (list) or `Nieuwe taak` (task). The box stays the same. CSS cannot change a `placeholder`, so the long hint stays the real placeholder and turns transparent, and a text with `aria-hidden` shows the short one (`AddInput.vue`). The accessible name does not change.
-- **Theme choice:** `Licht`, `Donker` and `Systeem` go below each other when they do not fit next to each other (`UiSegmented.vue`). The menu keeps its width. Below each other, the tap area of a button is 38 px high instead of 44 px: a larger one would cover the next button.
+- **Theme choice:** `Licht`, `Donker` and `Systeem` go below each other when they do not fit next to each other (`UiSegmented.vue`). The menu keeps its width. Below each other they stand 8 px apart, so each keeps a tap area of 44 px that does not cover the next one.
 - **Password fields:** when `Minimaal 6 tekens` does not fit, the field shows `Min. 6 tekens`, in the same way (`PasswordInput.vue`).
 - **Save button (LST-0141):** when the arrow does not fit next to `Wachtwoord`, it is no longer shown and the text stands in the middle (`ResetPasswordView.vue`). Screen readers get the same name as before. The limit belongs to this label only: `Inloggen →` and `Account aanmaken →` still fit at 2.0 and keep their arrow.
 - **`+` in the circle and `✓` in the logo:** not changed here. LST-0112 replaces the logo with the name and draws the plus.

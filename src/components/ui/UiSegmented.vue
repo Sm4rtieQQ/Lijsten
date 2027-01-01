@@ -47,11 +47,11 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 const track =
-  "grid auto-cols-fr grid-flow-col gap-0.5 rounded-md border border-line bg-paper p-0.75 @max-segments:grid-flow-row";
+  "grid auto-cols-fr grid-flow-col gap-0.5 rounded-md border border-line bg-paper p-0.75 @max-segments:grid-flow-row @max-segments:gap-2";
 /* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). Onder elkaar
-   vult het alleen de ruimte ertussen, anders valt het over de buurknop. */
+   staan de knoppen daarom 8px uit elkaar: zo valt het niet over de buurknop. */
 const segment =
-  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:my-auto after:min-h-touch after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm @max-segments:after:-inset-y-px @max-segments:after:min-h-0";
+  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:my-auto after:min-h-touch after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm";
 </script>
 
 <template>

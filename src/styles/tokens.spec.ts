@@ -290,8 +290,8 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
 
   it("onder de grens staat de keuze onder elkaar", () => {
     expect(segmented).toContain("@max-segments:grid-flow-row");
-    // Het klikvlak van 44px zou daar over de buurknop vallen.
-    expect(segmented).toContain("@max-segments:after:min-h-0");
+    // Anders valt het klikvlak van 44px over de buurknop.
+    expect(segmented).toContain("@max-segments:gap-2");
   });
 
   it("onder de grens vervalt de pijl van `Wachtwoord opslaan` (LST-0141)", () => {
