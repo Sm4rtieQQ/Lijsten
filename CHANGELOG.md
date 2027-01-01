@@ -10,6 +10,14 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
   kaart in het overzicht.
 
+### Weergave
+
+- Heb je een grote letter ingesteld op je telefoon, dan is de tekst in het veld voor een nieuw item
+  of een nieuwe taak niet meer afgeknipt. Past de lange tekst niet, dan staat er `Nieuw item` of
+  `Nieuwe taak`.
+- Met een grote letter staan `Licht`, `Donker` en `Systeem` in het menu onder elkaar, in plaats van
+  over elkaar heen.
+
 ### Synchroniseren
 
 - Bij een fout of een wachtrij past de sync-pill op een smalle telefoon naast de knop in zijn rij.

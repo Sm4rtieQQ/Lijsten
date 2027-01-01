@@ -103,6 +103,7 @@ Lijsten/
 │   ├── components/
 │   │   ├── AuthCard.vue          # Gedeelde kaart van de auth-schermen
 │   │   ├── PasswordInput.vue     # Wachtwoordveld met oog-toggle
+│   │   ├── AddInput.vue          # Veld voor een nieuw item of een nieuwe taak, met een korte hint bij een grote letter (§9)
 │   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, prullenbak)
 │   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
@@ -524,7 +525,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 
 ### 8.20 Weergave: licht en donker (LST-0053)
 
-- **Keuze:** in het accountmenu (§8.8) een `UiSegmented` (`role="radiogroup"`, label `Weergave`) met `Licht`, `Donker` en `Systeem`; standaard `Systeem`. Een keuze geldt meteen en het menu blijft open. De gekozen knop heeft `aria-checked="true"`; pijltjes, Home en End kiezen (ARIA-radiopatroon).
+- **Keuze:** in het accountmenu (§8.8) een `UiSegmented` (`role="radiogroup"`, label `Weergave`) met `Licht`, `Donker` en `Systeem`; standaard `Systeem`. Een keuze geldt meteen en het menu blijft open. De gekozen knop heeft `aria-checked="true"`; pijltjes, Home en End kiezen (ARIA-radiopatroon). Passen de drie woorden niet naast elkaar (grote letter), dan staan ze onder elkaar; het menu houdt zijn breedte (LST-0138).
 - **Per toestel:** de voorkeur staat in `lijstjes:theme` (`light` / `dark` / `system`), zonder userId (§7.1). Een onbekende of ontbrekende waarde is `system`; zonder werkende opslag geldt de keuze alleen in deze sessie.
 - **Eén attribuut:** `<html data-theme="light|dark">` is altijd het **opgeloste** thema. `Systeem` volgt `prefers-color-scheme` live (`matchMedia`-`change`). De pure regels staan in `src/lib/theme.ts`; `useTheme` (gestart in `App.vue`, `onMounted`) past het toe.
 - **Geen flits:** een klein inline script in `index.html` leest de voorkeur en zet `data-theme` en de `theme-color`-meta vóór de eerste paint, ook op het inlogscherm en het laadscherm. Het herhaalt de key, de media query en de twee papierkleuren van `theme.ts`; `theme.spec.ts` houdt die gelijk en voert het script uit.
@@ -551,6 +552,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
 - **Zichtbaarheid:** `v-show`/`v-if` en `hidden`, geen `display`-klassen die per toestand wisselen. Een scherm dat verschijnt krijgt `animate-fade`.
 - **Inline `style`** alleen voor waarden die pas tijdens het draaien bekend zijn (positie van de sleepkopie, de pull-indicator).
 - **Touch targets:** 44×44px (`--spacing-touch`). Een kleinere knop krijgt een onzichtbaar groter klikvlak (doorzichtige padding of een pseudo-element), niet een grotere zichtbare knop (`UiIconButton`). `--spacing-touch-grow` is alleen voor de sync-pill (§7.4), niet voor gewone knoppen.
+- **Grote letter (Android, tot 2,0 keer):** de WebView vergroot elke tekst, ook in `px` en `rem`, maar een vak in `px`, `rem` of `em` groeit niet mee; alleen `ch` wel. Hangt de indeling af van of een tekst past, gebruik dan een container-query op een token in `ch` (`--container-…`, `@max-segments:`), zodat er met een gewone letter niets verandert. `tokens.spec.ts` koppelt elke grens aan de gemeten tekst. Een `placeholder` kan CSS niet wisselen: `AddInput` maakt de lange hint doorzichtig en toont een korte in een tekst met `aria-hidden` (LST-0138).
 - **Omslagpunt:** het enige omslagpunt is 520px. Desktop-first: `max-sm:` is ≤ 520px (`--breakpoint-sm: 521px`).
 - **Fonts:** DM Sans en Playfair Display staan zelf gehost in `src/assets/fonts/` (woff2 + OFL) met `@font-face` in `src/styles/fonts.css`; gebruik daar altijd relatieve `url()` (de app draait onder `./` en onder `/Lijsten/`). Geen Google Fonts-link.
 - **Prettier sorteert de klassen** (`prettier-plugin-tailwindcss`); `npm run format` regelt de volgorde.

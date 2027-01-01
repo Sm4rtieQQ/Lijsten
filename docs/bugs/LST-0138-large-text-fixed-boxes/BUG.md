@@ -1,8 +1,8 @@
 # LST-0138: With larger Android text, some texts do not fit their box
 
 **Date:** 2027-01-01
-**Issue:** LST-0138 (Kendo tinkerberg, Lijsten)
-**Status:** Waiting for a choice between the options
+**Issue:** LST-0138, with LST-0141 (Kendo tinkerberg, Lijsten)
+**Status:** Add fields and menu fixed; password hint and save button wait for a choice
 
 ## Problem
 
@@ -17,6 +17,11 @@ Android can enlarge all text up to 2.0 times. In five places the text then no lo
 | Login card (`AuthCard.vue`)                                               | `✓` in the logo              | 1.5        | The `✓` reaches the edge at 1.5; at 2.0 it hangs out and the logo touches the name                                                   |
 
 The other texts in these places wrap and stay readable.
+
+Found while measuring, both only at 2.0:
+
+- The hint `Minimaal 6 tekens` in the password fields (`LoginView.vue`, `RegisterView.vue`, `ResetPasswordView.vue`) needs 247.7 px and has 205 px, so it is cut off.
+- **LST-0141:** on the page for a new password the fields and the button stick out 17 px to the right.
 
 ## Reproduction Steps
 
@@ -36,3 +41,20 @@ Android's WebView multiplies every font size, also sizes in `px` and `rem`. Boxe
 - The circle (46 px) and the logo (48 px) are fixed squares around a character.
 
 A box that has to grow along needs a size in `ch`. Sizes in `em` and `rem` stay the same in the WebView; this was measured.
+
+LST-0141 has another cause. The button `Wachtwoord opslaan →` cannot get narrower than its longest word, the arrow and its padding: 279 px at 2.0, where the form has 262 px. The form is a grid, so its only column grows to 279 px and takes the fields along.
+
+## Fix
+
+Chosen by the owner, per place:
+
+- **Add fields:** when the long hint does not fit, the field shows `Nieuw item` (list) or `Nieuwe taak` (task). The box stays the same. CSS cannot change a `placeholder`, so the long hint stays the real placeholder and turns transparent, and a text with `aria-hidden` shows the short one (`AddInput.vue`). The accessible name does not change.
+- **Theme choice:** `Licht`, `Donker` and `Systeem` go below each other when they do not fit next to each other (`UiSegmented.vue`). The menu keeps its width.
+- **`+` in the circle and `✓` in the logo:** not changed here. LST-0112 replaces the logo with the name and draws the plus.
+
+The limits are container sizes in `ch` in `tokens.css` (`--container-hint-item`, `--container-hint-task`, `--container-segments`), so they grow along with the text.
+
+## Verification
+
+- **Emulator** (Android 16, 360 px wide), before and after at 1.0: a list, a task list and the open menu are the same to the pixel. At 1.3 the long hints still fit and stay. At 1.5 and 2.0 the short hints show in full, and a typed text hides them. From 1.3 the three words are below each other, 36 px high each, and the page is no longer wider than the screen.
+- **Specs:** `AddInput.spec.ts` checks both hints and the accessible name. `tokens.spec.ts` ties the limits to the measured texts, so a longer text or a smaller limit fails. Whether it looks right at large text only shows on a device or an emulator.
