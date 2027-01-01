@@ -11,8 +11,9 @@ import EditableTitle from "./EditableTitle.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import TaskCalendar from "./TaskCalendar.vue";
 import TasksSection from "./TasksSection.vue";
-import UiButton from "./ui/UiButton.vue";
+import UiBackRow from "./ui/UiBackRow.vue";
 import UiSegmented from "./ui/UiSegmented.vue";
+import UiTextLine from "./ui/UiTextLine.vue";
 
 /**
  * De pagina van één takenlijst (LST-0051), zoals de pagina van een lijst
@@ -106,22 +107,7 @@ onBeforeUnmount(() => {
         :save="saveTitle"
       />
 
-      <header
-        class="mb-6 flex items-center justify-between gap-4"
-        data-testid="back-row"
-      >
-        <UiButton
-          variant="text-muted"
-          class="whitespace-nowrap"
-          @click="goBack"
-        >
-          <template #icon>
-            <svg class="w-5 stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-          </template>
-          Mijn taken
-        </UiButton>
+      <UiBackRow label="Mijn taken" data-testid="back-row" @back="goBack">
         <!-- Het aantal ligt los boven de pill, zodat niets verschuift; het
              klikvlak van de pill eronder blijft heel. -->
         <div class="relative min-w-0 flex-1">
@@ -134,7 +120,7 @@ onBeforeUnmount(() => {
           </p>
           <SyncIndicator />
         </div>
-      </header>
+      </UiBackRow>
 
       <template v-if="todoList">
         <UiSegmented
@@ -166,13 +152,13 @@ onBeforeUnmount(() => {
           />
         </div>
       </template>
-      <p
+      <UiTextLine
         v-else-if="!todoListsKnown"
-        class="text-center text-sm text-muted"
+        tone="loading"
         data-testid="todo-list-loading"
       >
         Takenlijst ophalen…
-      </p>
+      </UiTextLine>
     </template>
   </section>
 </template>

@@ -15,12 +15,16 @@ import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
 import { TASKS_LOADING } from "../lib/openTasks";
 import { formatCalendarDay, formatUnassignedLabel } from "../lib/taskFormat";
+import IconChevronLeft from "./icons/IconChevronLeft.vue";
+import IconChevronRight from "./icons/IconChevronRight.vue";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
 import TaskRow from "./TaskRow.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDayCell from "./ui/UiDayCell.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
+import UiPeriodTitle from "./ui/UiPeriodTitle.vue";
+import UiTextLine from "./ui/UiTextLine.vue";
 import UiWeekGrid from "./ui/UiWeekGrid.vue";
 
 /** Zoveel taken staan er onder de kalender; de rest na `Toon alle N`. */
@@ -75,7 +79,7 @@ onMounted(() => {
 
 // --- Bladeren ---
 
-const rangeEl = ref<HTMLElement | null>(null);
+const rangeEl = ref<InstanceType<typeof UiPeriodTitle> | null>(null);
 const gridEl = ref<InstanceType<typeof UiWeekGrid> | null>(null);
 
 /**
@@ -192,29 +196,16 @@ defineExpose({ handleBack });
         :disabled="!canGoBack"
         @click="onBackArrow"
       >
-        <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m15 18-6-6 6-6" />
-        </svg>
+        <IconChevronLeft />
       </UiIconButton>
-      <h2
+      <UiPeriodTitle
         ref="rangeEl"
-        tabindex="-1"
-        class="flex min-w-0 flex-1 flex-col items-center text-center"
-        aria-live="polite"
+        :title="rangeTitle"
+        subtitle="5 weken"
         data-testid="calendar-range"
-      >
-        <span class="text-lg leading-tight font-bold tracking-normal">{{
-          rangeTitle
-        }}</span>
-        <span
-          class="font-sans text-xs leading-caption font-medium tracking-normal text-muted"
-          >5 weken</span
-        >
-      </h2>
+      />
       <UiIconButton label="Vijf weken later" @click="goAhead">
-        <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m9 18 6-6-6-6" />
-        </svg>
+        <IconChevronRight />
       </UiIconButton>
     </div>
 
@@ -270,20 +261,22 @@ defineExpose({ handleBack });
           @delete="arm(task.id)"
         />
       </ul>
-      <p
+      <UiTextLine
         v-else-if="!tasksKnown"
-        class="mx-1 my-3 text-center text-sm text-muted"
+        tone="loading"
+        class="mx-1 my-3"
         data-testid="calendar-fetching"
       >
         {{ TASKS_LOADING }}
-      </p>
-      <p
+      </UiTextLine>
+      <UiTextLine
         v-else
-        class="mx-1 my-3 text-sm text-empty"
+        tone="empty"
+        class="mx-1 my-3"
         data-testid="calendar-empty"
       >
         {{ selectedDay === null ? "Alles is ingepland." : "Niets gepland." }}
-      </p>
+      </UiTextLine>
       <!-- Knoppen van 44px hoog, zoals `+ Taak toevoegen`: hun klikvlakken
            overlappen elkaar niet. -->
       <div v-if="rows.length > MAX_ROWS" class="mt-1">

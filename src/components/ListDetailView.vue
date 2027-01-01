@@ -12,10 +12,12 @@ import AddInput from "./AddInput.vue";
 import EditableTitle from "./EditableTitle.vue";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
+import UiAddForm from "./ui/UiAddForm.vue";
+import UiBackRow from "./ui/UiBackRow.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
-import UiIconButton from "./ui/UiIconButton.vue";
+import UiTextLine from "./ui/UiTextLine.vue";
 import type { ListItem } from "../types/app";
 
 const {
@@ -225,42 +227,18 @@ function onClearCompleted(): void {
         :save="saveTitle"
       />
 
-      <header
-        class="mb-6 flex items-center justify-between gap-4"
-        data-testid="back-row"
-      >
-        <UiButton
-          variant="text-muted"
-          class="whitespace-nowrap"
-          @click="goBack"
-        >
-          <template #icon>
-            <svg class="w-5 stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-          </template>
-          Alle lijstjes
-        </UiButton>
+      <UiBackRow label="Alle lijstjes" data-testid="back-row" @back="goBack">
         <SyncIndicator />
-      </header>
+      </UiBackRow>
 
-      <form
-        class="flex h-add-field gap-1 rounded-lg border border-form-line bg-surface p-add-field-pad shadow-sm focus-within:border-focus focus-within:shadow-focus"
-        novalidate
-        @submit.prevent="onAddItem"
-      >
+      <UiAddForm @submit="onAddItem">
         <AddInput
           v-model="newItemText"
           kind="item"
           aria-label="Nieuw item toevoegen"
           :aria-invalid="addError ? 'true' : undefined"
         />
-        <UiIconButton variant="solid" type="submit" label="Toevoegen">
-          <svg class="stroke-bold" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </UiIconButton>
-      </form>
+      </UiAddForm>
       <UiFieldError v-if="addError" class="mx-1 mt-2">
         {{ addError }}
       </UiFieldError>
@@ -322,9 +300,9 @@ function onClearCompleted(): void {
         />
       </ul>
 
-      <div v-else class="mt-11 text-center text-sm text-empty">
+      <UiTextLine v-else tone="empty" class="mt-11 text-center">
         Je lijstje is leeg. Voeg hierboven iets toe.
-      </div>
+      </UiTextLine>
       <!-- Zwevende kopie van het gesleepte item (§8.15); geen klikdoel. -->
       <UiDragGhost v-if="ghost && draggedItem" tag="ul" :style="ghostStyle">
         <ItemRow :item="draggedItem" ghost />

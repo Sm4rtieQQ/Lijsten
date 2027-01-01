@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useLists } from "../composables/useLists";
 import AccountMenu from "./AccountMenu.vue";
+import IconChevronRight from "./icons/IconChevronRight.vue";
 import ListsOverview from "./ListsOverview.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import TodoListsOverview from "./TodoListsOverview.vue";
@@ -102,9 +103,7 @@ onBeforeUnmount(() => {
           >
             {{ onTasks ? "Mijn lijstjes" : "Mijn taken" }}
             <template #trailing>
-              <svg class="w-5 stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m9 18 6-6-6-6" />
-              </svg>
+              <IconChevronRight class="w-5" />
             </template>
           </UiButton>
         </div>

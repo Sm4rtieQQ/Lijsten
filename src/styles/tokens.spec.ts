@@ -394,30 +394,35 @@ describe("klikvlakken (§9, LST-0137)", () => {
   });
 
   it("de naam van een taak en `Uitloggen` zijn 44px hoog te raken (LST-0139)", () => {
-    const row = sources["components/TaskRow.vue"] ?? "";
+    const text = sources["components/ui/UiRowText.vue"] ?? "";
     const menu = sources["components/AccountMenu.vue"] ?? "";
-    expect(/nameClasses =\s*"([^"]*)"/.exec(row)?.[1]).toContain(
-      "after:h-touch",
+    const hitArea = /class="([^"]*)"/.exec(text)?.[1]?.split(" ");
+    expect(hitArea).toEqual(
+      expect.arrayContaining(["relative", "after:absolute", "after:h-touch"]),
     );
     expect(/action:\s*"([^"]*)"/.exec(menu)?.[1]).toContain("after:h-touch");
     // Het vinkje ligt boven het klikvlak van de naam, alleen binnen de rij.
-    expect(/rowBase =\s*"([^"]*)"/.exec(row)?.[1]).toContain("isolate");
-    expect(row).toMatch(/<UiCheck\s+class="z-1"/);
+    const frame = sources["components/ui/UiRow.vue"] ?? "";
+    expect(/base =\s*"([^"]*)"/.exec(frame)?.[1]).toContain(" isolate ");
+    for (const name of ["ItemRow", "TaskRow"]) {
+      const row = sources[`components/${name}.vue`] ?? "";
+      expect(row).toContain("<UiRow\n");
+      expect(row).toContain("<UiRowText");
+      expect(row).toMatch(/<UiCheck\s+class="z-1"/);
+    }
   });
 
-  it("tekst en bewerkveld van een item zijn 44px hoog te raken, onder het vinkje (LST-0140)", () => {
+  it("het bewerkveld van een item is 44px hoog te raken (LST-0140)", () => {
     const row = sources["components/ItemRow.vue"] ?? "";
-    expect(/rowBase =\s*"([^"]*)"/.exec(row)?.[1]).toContain("isolate ");
-    expect(row).toMatch(/<UiCheck\s+class="z-1"/);
-    const text = /textHitArea =\s*"([^"]*)"/.exec(row)?.[1];
-    expect(text).toContain("relative after:absolute ");
-    expect(text).toContain("after:h-touch ");
     // Rand en marge even groot: de rij verspringt niet bij bewerken.
-    expect(row).toContain(
-      'fieldHitArea = "-my-touch-edge border-y-touch-edge border-transparent"',
-    );
-    expect(row).toContain("[textClasses, textHitArea,");
-    expect(row).toContain("[textClasses, fieldHitArea,");
+    const field = /fieldClasses =\s*"([^"]*)"/.exec(row)?.[1];
+    expect(field).toContain("-my-touch-edge ");
+    expect(field).toContain(" border-y-touch-edge border-transparent ");
+    // Zelfde maat als de tekst die het veld vervangt.
+    const text = sources["components/ui/UiRowText.vue"] ?? "";
+    const size = " px-0.5 py-2 text-base leading-row ";
+    expect(field).toContain(size);
+    expect(text).toContain(size);
   });
 
   it("het handvat op een kaart is 44px breed te raken (LST-0140)", () => {
@@ -444,9 +449,9 @@ describe("klikvlakken (§9, LST-0137)", () => {
       const row = sources[`components/${name}.vue`] ?? "";
       expect(row).toContain("<UiDragHandle");
       expect(row).not.toContain("placement=");
-      // Op een telefoon telt de rand van de rij mee tot de schermrand.
-      expect(row).toContain("max-sm:pl-row-start");
     }
+    // Op een telefoon telt de rand van de rij mee tot de schermrand.
+    expect(sources["components/ui/UiRow.vue"]).toContain("max-sm:pl-row-start");
     expect(token(theme, "--spacing-row-start")).toBe("7px");
   });
 
@@ -580,8 +585,7 @@ describe("klikvlakken (§9, LST-0137)", () => {
     expect(
       px("--spacing-icon-button") + px("--spacing-row-gap"),
     ).toBeGreaterThanOrEqual(px("--spacing-touch"));
-    expect(sources["components/ItemRow.vue"]).toContain(" gap-x-row-gap ");
-    expect(sources["components/TaskRow.vue"]).toContain(" gap-row-gap ");
+    expect(sources["components/ui/UiRow.vue"]).toContain(" gap-x-row-gap ");
   });
 
   // De eerste rij ligt anders over de onderkant van het klikvlak.
@@ -696,15 +700,255 @@ describe("schaal van radii, lettergroottes en schaduwen", () => {
   );
 
   it.each([
-    ["een losse lettergrootte", /(?<![\w-])text-\[\d+(?:\.\d+)?px\]/],
-    ["een losse radius", /(?<![\w-])rounded(?:-[a-z]+)?-\[[^\]]+\]/],
-    ["een losse schaduw", /(?<![\w-])shadow-\[[^\]]+\]/],
     ["`rounded-full` i.p.v. `rounded-pill`", /(?<![\w-])rounded-full(?![\w-])/],
+    ["losse duur i.p.v. `duration-quick`", /(?<![\w-])(duration|delay)-\d/],
   ])("gebruikt geen %s", (_name, pattern) => {
     const hits = files
       .filter(([, text]) => pattern.test(text))
       .map(([file]) => file);
     expect(hits).toEqual([]);
+  });
+});
+
+/**
+ * Losse waarden (§9, LST-0091). Gemeten wordt elke klasse, elk `style`-attribuut
+ * met een vaste waarde, de maat en lijndikte van een `<svg>`, elke vaste kleur
+ * en elke declaratie in `main.css`. De punten en vormen binnen een tekening
+ * zijn de tekening zelf, geen stijl.
+ */
+describe("geen losse waarden (LST-0091)", () => {
+  /** Een klasse in delen: de varianten, met als laatste de utility. */
+  function parts(name: string): string[] {
+    const found = [""];
+    let depth = 0;
+    for (const char of name) {
+      if (char === "[" || char === "(") depth++;
+      if (char === "]" || char === ")") depth--;
+      if (char === ":" && depth === 0) found.push("");
+      else found[found.length - 1] += char;
+    }
+    return found;
+  }
+
+  /** `mb-[18px]`, `w-(--x)`, `bg-accent/[0.3]` of `[margin:3px]`. */
+  const looseUtility =
+    /^[!-]?[a-z@][\w./-]*[-/][[(]|^!?\[(?:--[\w-]+|[a-z][a-z-]*):[^\]]/;
+  /** Een maat als voorwaarde: `max-[600px]:`. Haken om een toestand mogen. */
+  const looseCondition = /\[[^\]]*\d(?:px|r?em|ch|%|d?v[hw])/;
+
+  function looseClasses(text: string): string[] {
+    return text.split(/[\s"'`]+/).filter((word) => {
+      const all = parts(word);
+      const utility = all.pop() ?? "";
+      return (
+        looseUtility.test(utility) ||
+        all.some((variant) => looseCondition.test(variant))
+      );
+    });
+  }
+
+  /** De kleuren die CSS bij naam kent; `transparent` en `currentColor` niet. */
+  const colorNames = `
+    aliceblue antiquewhite aqua aquamarine azure beige bisque black
+    blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse
+    chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan
+    darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta
+    darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen
+    darkslateblue darkslategray darkslategrey darkturquoise darkviolet
+    deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite
+    forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green
+    greenyellow grey honeydew hotpink indianred indigo ivory khaki
+    lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral
+    lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey
+    lightpink lightsalmon lightseagreen lightskyblue lightslategray
+    lightslategrey lightsteelblue lightyellow lime limegreen linen magenta
+    maroon mediumaquamarine mediumblue mediumorchid mediumpurple
+    mediumseagreen mediumslateblue mediumspringgreen mediumturquoise
+    mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite
+    navy oldlace olive olivedrab orange orangered orchid palegoldenrod
+    palegreen paleturquoise palevioletred papayawhip peachpuff peru pink
+    plum powderblue purple rebeccapurple red rosybrown royalblue
+    saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
+    slateblue slategray slategrey snow springgreen steelblue tan teal
+    thistle tomato turquoise violet wheat white whitesmoke yellow
+    yellowgreen`
+    .trim()
+    .split(/\s+/)
+    .join("|");
+  const colorName = `(?<![\\w-])(?:${colorNames})(?![\\w-])`;
+  const namedColor = new RegExp(colorName, "i");
+  /** `fill="red"`, `:style="{ color: 'red' }"`. */
+  const colorAttribute = new RegExp(
+    `\\s(?::|v-bind:)?(?:fill|stroke|style|(?:[a-z]+-)?color)=(?:"[^"]*?${colorName}[^"]*"|'[^']*?${colorName}[^']*')`,
+    "gi",
+  );
+  /** `{ color: "red" }` in het script. */
+  const colorProperty = new RegExp(
+    `(?:color|background|fill|stroke): ["\`]${colorName}["\`]`,
+    "gi",
+  );
+
+  function looseMarkup(text: string): string[] {
+    return [
+      // `style` is er alleen voor waarden die pas tijdens het draaien bekend zijn.
+      /\sstyle="[^"]*"/g,
+      /\s(?::|v-bind:)style="[^"]*\d[^"]*"/g,
+      /<svg\b[^>]*\s:?(?:width|height)=/g,
+      /\s:?stroke-width=/g,
+      /(?<![&\w])#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b/gi,
+      /(?<![\w.-])(?:(?:rgb|hsl)a?|hwb|(?:ok)?l(?:ab|ch)|color(?:-mix)?)\(/g,
+      colorAttribute,
+      colorProperty,
+    ].flatMap((pattern) => text.match(pattern) ?? []);
+  }
+
+  /** Declaraties met een vaste kleur, of een getal (geen nul) buiten een token. */
+  function looseDeclarations(css: string): string[] {
+    return [
+      ...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/[\w-]+:\s*([^;{}]+);/g),
+    ]
+      .filter((match) => {
+        const loose = (match[1] ?? "").replace(/var\(--[\w-]+\)/g, "");
+        return (
+          /(?<!\w|\w-)[\d.]*[1-9]|#[\da-f]{3}/i.test(loose) ||
+          namedColor.test(loose)
+        );
+      })
+      .map((match) => match[0]);
+  }
+
+  const vue = Object.entries(sources).filter(([file]) => file.endsWith(".vue"));
+
+  it("geen klasse heeft een losse waarde", () => {
+    expect(
+      Object.entries(sources).flatMap(([file, text]) =>
+        looseClasses(text).map((name) => `${file}: ${name}`),
+      ),
+    ).toEqual([]);
+  });
+
+  it("geen template heeft een losse maat, lijndikte of kleur", () => {
+    expect(vue.length).toBeGreaterThan(30);
+    expect(
+      vue.flatMap(([file, text]) =>
+        looseMarkup(text).map((hit) => `${file}: ${hit}`),
+      ),
+    ).toEqual([]);
+  });
+
+  it("main.css neemt elke maat uit een token", () => {
+    expect(looseDeclarations(mainCss)).toEqual([]);
+  });
+
+  // De controle zelf: een ingeplante losse waarde valt op.
+  it.each([
+    "mb-[18px]",
+    "-mt-[3px]",
+    "size-[46px]",
+    "text-[13px]",
+    "text-[#333]",
+    "bg-[rgb(0,0,0)]",
+    "rounded-t-[4px]",
+    "shadow-[0_1px_2px_#000]",
+    "leading-[1.3]",
+    "tracking-[0.02em]",
+    "stroke-[1.7]",
+    "ease-[cubic-bezier(0.2,0,0,1)]",
+    "grid-cols-[1fr_auto]",
+    "w-[calc(100%-4px)]",
+    "w-(--spacing-touch)",
+    "bg-accent/[0.28]",
+    "[margin:3px]",
+    "[--gap2:3px]",
+    "[--2x:3px]",
+    "max-sm:mb-[18px]",
+    "after:-right-[7px]",
+    "data-[state=open]:p-[3px]",
+    "[&_svg]:h-[18px]",
+    "max-[600px]:hidden",
+    "@max-[20ch]:hidden",
+    "!p-[3px]",
+  ])("ziet de losse klasse %s", (name) => {
+    expect(looseClasses(`<p class="flex ${name} mt-1">`)).toEqual([name]);
+    expect(looseClasses(`const base = "${name}";`)).toEqual([name]);
+  });
+
+  it.each([
+    "mb-4.5",
+    "-mt-2",
+    "w-touch",
+    "bg-accent/28",
+    "-translate-y-1/2",
+    "[&_svg]:h-5",
+    "data-[state=ready]:transition-none",
+    "group-data-[form=synced-time]:@max-pill-time:p-0",
+    "group-data-dragging/tasks:-mt-2",
+  ])("laat de stap of het token %s door", (name) => {
+    expect(looseClasses(`<p class="flex ${name}">`)).toEqual([]);
+  });
+
+  it.each([
+    '<p style="margin: 3px">',
+    "<p :style=\"{ width: '12px' }\">",
+    '<svg class="w-5" width="20" viewBox="0 0 24 24">',
+    '<svg viewBox="0 0 24 24" :height="size">',
+    '<path stroke-width="1.7" d="M1 1h2" />',
+    '<path fill="#e66d35" d="M1 1h2" />',
+    '<path fill="rgb(1 2 3)" d="M1 1h2" />',
+    '<path fill="red" d="M1 1h2" />',
+    "<path fill='red' d=\"M1 1h2\" />",
+    '<path :fill="on ? \'red\' : tint" d="M1 1h2" />',
+    '<feFlood flood-color="red" />',
+    "<p :style=\"{ color: 'red' }\">",
+    'const tint = { backgroundColor: "white" };',
+    '<p :style="tint" title="color-mix(in srgb, red, blue)">',
+  ])("ziet de losse waarde in %s", (markup) => {
+    expect(looseMarkup(markup)).toHaveLength(1);
+  });
+
+  it("meet de stijl en niet de vorm van een tekening", () => {
+    expect(
+      looseMarkup(
+        '<svg class="w-5 stroke-2" viewBox="0 0 24 24"><rect x="3" width="18" height="17" rx="2" /></svg><p :style="ghostStyle">&#8594;</p>',
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    '<path fill="none" stroke="currentColor" d="M1 1h2" />',
+    '<path :fill="tint" stroke="transparent" color="inherit" />',
+    "<p :style=\"{ color: 'var(--color-ink)' }\">red</p>",
+  ])("laat %s door", (markup) => {
+    expect(looseMarkup(markup)).toEqual([]);
+  });
+
+  it.each([
+    "margin: 3px;",
+    "margin: -3px;",
+    "top: -12px;",
+    "line-height: 1.2;",
+    "opacity: 0.5;",
+    "color: #fff;",
+    "color: red;",
+    "background-color: white;",
+    "border-top: var(--border-width-thin) solid red;",
+    "box-shadow: var(--shadow-card) black;",
+    "background: linear-gradient(var(--color-ink), blue);",
+  ])("ziet de losse declaratie %s", (declaration) => {
+    expect(looseDeclarations(`p {\n  ${declaration}\n}`)).toHaveLength(1);
+  });
+
+  it.each([
+    "margin: 0;",
+    "gap: var(--spacing-2x);",
+    "color: var(--color-ink) !important;",
+    "border-color: var(--color-ink) var(--color-paper);",
+    "background: transparent;",
+    "fill: currentColor;",
+    "stroke: none;",
+    "color: inherit;",
+  ])("laat de declaratie %s door", (declaration) => {
+    expect(looseDeclarations(`p {\n  ${declaration}\n}`)).toEqual([]);
   });
 });
 

@@ -18,6 +18,8 @@ import { TASKS_LOADING } from "../lib/openTasks";
 import { planTaskDrop, type TaskDropZone } from "../lib/taskDrop";
 import { formatDayHeader, formatDayLabel } from "../lib/taskFormat";
 import type { Task } from "../types/app";
+import IconChevronLeft from "./icons/IconChevronLeft.vue";
+import IconChevronRight from "./icons/IconChevronRight.vue";
 import TaskAddRow from "./TaskAddRow.vue";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
 import TaskRow from "./TaskRow.vue";
@@ -25,7 +27,9 @@ import UiButton from "./ui/UiButton.vue";
 import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
+import UiPeriodTitle from "./ui/UiPeriodTitle.vue";
 import UiSpinner from "./ui/UiSpinner.vue";
+import UiTextLine from "./ui/UiTextLine.vue";
 
 /** Zo lang licht een pijl op na een drop erop (ms). */
 const ARROW_FLASH_MS = 300;
@@ -91,7 +95,7 @@ onMounted(() => {
 
 const dayHeader = computed(() => formatDayHeader(shownDate.value, today.value));
 const dayLabel = computed(() => formatDayLabel(shownDate.value, today.value));
-const dayLabelEl = ref<HTMLElement | null>(null);
+const dayLabelEl = ref<InstanceType<typeof UiPeriodTitle> | null>(null);
 
 /**
  * `Terug naar vandaag` wordt onbereikbaar zodra vandaag getoond wordt: de focus gaat
@@ -409,39 +413,23 @@ const zones = computed(() => [
           v-bind="zoneAttrs('prev')"
           @click="goPrev"
         >
-          <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m15 18-6-6 6-6" />
-          </svg>
+          <IconChevronLeft />
         </UiIconButton>
-        <h2
+        <UiPeriodTitle
           id="task-day-label"
           ref="dayLabelEl"
-          tabindex="-1"
-          class="flex min-w-0 flex-1 flex-col items-center text-center"
+          :title="dayHeader.weekday"
+          :subtitle="dayHeader.day"
           data-testid="day-label"
           :aria-label="dayLabel"
-          aria-live="polite"
-        >
-          <span
-            class="text-lg leading-tight font-bold tracking-normal"
-            data-testid="day-weekday"
-            >{{ dayHeader.weekday }}</span
-          >
-          <span
-            class="font-sans text-xs leading-caption font-medium tracking-normal text-muted"
-            data-testid="day-date"
-            >{{ dayHeader.day }}</span
-          >
-        </h2>
+        />
         <UiIconButton
           label="Volgende dag"
           :class="arrowClasses"
           v-bind="zoneAttrs('next')"
           @click="goNext"
         >
-          <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m9 18 6-6-6-6" />
-          </svg>
+          <IconChevronRight />
         </UiIconButton>
       </div>
       <div class="flex justify-center">
@@ -500,51 +488,57 @@ const zones = computed(() => [
         />
       </ul>
       <template v-if="zone.name === 'day'">
-        <p
+        <UiTextLine
           v-if="dayLoading"
-          class="mx-1 my-3 flex items-center gap-2 text-sm text-muted"
+          tone="muted"
+          class="mx-1 my-3 flex items-center gap-2"
           role="status"
         >
           <UiSpinner />
           Laden…
-        </p>
-        <p
+        </UiTextLine>
+        <UiTextLine
           v-else-if="olderMessage"
-          class="mx-1 my-3 text-sm text-muted"
+          tone="muted"
+          class="mx-1 my-3"
           role="status"
           data-testid="day-message"
         >
           {{ olderMessage }}
-        </p>
-        <p
+        </UiTextLine>
+        <UiTextLine
           v-else-if="showDayEmpty && !tasksKnown"
-          class="mx-1 my-3 text-center text-sm text-muted"
+          tone="loading"
+          class="mx-1 my-3"
           data-testid="day-fetching"
         >
           {{ TASKS_LOADING }}
-        </p>
-        <p
+        </UiTextLine>
+        <UiTextLine
           v-else-if="showDayEmpty"
-          class="mx-1 my-3 text-sm text-empty"
+          tone="empty"
+          class="mx-1 my-3"
           data-testid="day-empty"
         >
           Niets gepland.
-        </p>
+        </UiTextLine>
       </template>
-      <p
+      <UiTextLine
         v-else-if="unassigned.length === 0 && !tasksKnown"
-        class="mx-1 my-3 text-center text-sm text-muted"
+        tone="loading"
+        class="mx-1 my-3"
         data-testid="unassigned-fetching"
       >
         {{ TASKS_LOADING }}
-      </p>
-      <p
+      </UiTextLine>
+      <UiTextLine
         v-else-if="unassigned.length === 0"
-        class="mx-1 my-3 text-sm text-empty"
+        tone="empty"
+        class="mx-1 my-3"
         data-testid="unassigned-empty"
       >
         Alles is ingepland.
-      </p>
+      </UiTextLine>
       <TaskAddRow
         v-if="zone.canAdd"
         :data-testid="zone.addTestid"

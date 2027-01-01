@@ -72,8 +72,8 @@ function mountSection(active = true) {
 }
 /** De dagkop als [weekdag, dag], bv. `["Maandag", "07-12"]`. */
 const day = (w: VueWrapper) => [
-  w.get("[data-testid=day-weekday]").text(),
-  w.get("[data-testid=day-date]").text(),
+  w.get("[data-testid=period-title]").text(),
+  w.get("[data-testid=period-subtitle]").text(),
 ];
 const dayIds = (w: VueWrapper) =>
   w
@@ -168,8 +168,8 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     expect(children).toHaveLength(3);
     // Eerst de weekdag, daaronder de dag.
     const label = w.get("[data-testid=day-label]").element.children;
-    expect(label[0]?.getAttribute("data-testid")).toBe("day-weekday");
-    expect(label[1]?.getAttribute("data-testid")).toBe("day-date");
+    expect(label[0]?.getAttribute("data-testid")).toBe("period-title");
+    expect(label[1]?.getAttribute("data-testid")).toBe("period-subtitle");
   });
 });
 
