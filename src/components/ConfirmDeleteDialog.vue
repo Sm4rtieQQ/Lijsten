@@ -10,13 +10,14 @@ import UiInput from "./ui/UiInput.vue";
 /**
  * Verwijderen na het intypen van de titel (§8.3). `kind="todoList"` is de
  * takenlijst-variant (LST-0051): eigen woorden, en `openTasks` zegt hoeveel
- * open taken meegaan (alleen als dat er meer dan nul zijn).
+ * open taken meegaan (alleen als dat er meer dan nul zijn). `null`: de taken
+ * zijn nog nooit opgehaald, dus het aantal is onbekend (LST-0110).
  */
 const props = withDefaults(
   defineProps<{
     list: { title: string };
     kind?: "list" | "todoList";
-    openTasks?: number;
+    openTasks?: number | null;
   }>(),
   { kind: "list", openTasks: 0 },
 );
@@ -39,7 +40,11 @@ const TEXTS = {
 const texts = computed(() => TEXTS[props.kind]);
 
 const openTasksText = computed(() => {
-  if (props.kind !== "todoList" || props.openTasks <= 0) return null;
+  if (props.kind !== "todoList") return null;
+  if (props.openTasks === null) {
+    return "Verwijdert ook alle taken in deze lijst.";
+  }
+  if (props.openTasks <= 0) return null;
   return props.openTasks === 1
     ? "Verwijdert ook 1 open taak."
     : `Verwijdert ook ${props.openTasks} open taken.`;
