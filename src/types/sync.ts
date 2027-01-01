@@ -220,8 +220,8 @@ export type TaskOpPayload =
  * (LST-0109). Het staat in de opgeslagen wachtrij vóórdat het request weggaat:
  * gaat de app dan dicht, dan is niet bekend of de operatie is aangekomen. Een
  * lege `lastError`, omdat die korter is dan `null`: het merkteken past dus ook
- * als de opslag vol is. Geen fout; lees het alleen via `hasFailed` en
- * `mayHaveArrived`.
+ * als de opslag vol is. Geen fout; lees het alleen via `hasFailed`,
+ * `mayHaveArrived` en `hasSendingMark`.
  */
 export const SENDING: Pick<OutboxEntry, "lastError"> = { lastError: "" };
 
@@ -254,8 +254,13 @@ export function mayHaveArrived(entry: OutboxEntry): boolean {
   return entry.attempts > 0 || entry.lastError !== null;
 }
 
+/** Draagt deze operatie `SENDING`, ook bij een herhaling (`attempts` > 0)? */
+export function hasSendingMark(entry: OutboxEntry): boolean {
+  return entry.lastError === SENDING.lastError;
+}
+
 function isSending(entry: OutboxEntry): boolean {
-  return entry.attempts === 0 && entry.lastError === SENDING.lastError;
+  return entry.attempts === 0 && hasSendingMark(entry);
 }
 
 /** Is deze operatie geparkeerd (blijvend geweigerd, #10)? */

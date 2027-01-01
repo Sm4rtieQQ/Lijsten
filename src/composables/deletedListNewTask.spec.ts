@@ -42,6 +42,8 @@ let active: Device;
 let offline = false;
 /** De server weigert elke taak, ook in een lijst die er wel is. */
 let noAccess = false;
+/** Wat er gebeurt terwijl het antwoord op de lijsten onderweg is. */
+let duringPull: (() => void) | null = null;
 let created = 0;
 let server: ReturnType<typeof fakeSupabase>;
 
@@ -127,6 +129,16 @@ async function tabletDeletes(todo: string[], shops: string[] = []) {
   await on("phone");
 }
 
+/** Een ander apparaat verwijdert de lijst, terwijl de app hier open blijft. */
+function deletedElsewhere(title: string, lists = "todo_lists"): void {
+  const [rows, column] =
+    lists === "lists" ? ["list_items", "list_id"] : ["tasks", "todo_list_id"];
+  const { id } = server.rows(lists).find((row) => row.title === title)!;
+  server.tables.get(lists)!.delete(id);
+  for (const row of server.rows(rows!))
+    if (row[column!] === id) server.tables.get(rows!)!.delete(row.id);
+}
+
 /** `Lijst: wat erin staat`, in de volgorde van de lijsten. */
 function show<L extends { id: string; title?: unknown }>(
   lists: readonly L[],
@@ -174,7 +186,17 @@ beforeEach(async () => {
   offline = false;
   noAccess = false;
   localStorage.clear();
-  server = fakeSupabase({ offline: () => offline, errorFor: postgres });
+  duringPull = null;
+  server = fakeSupabase({
+    offline: () => offline,
+    errorFor: postgres,
+    hold: ({ table, op }) => {
+      if (table !== "todo_lists" || op !== "select" || !duringPull) return null;
+      duringPull();
+      duringPull = null;
+      return Promise.resolve();
+    },
+  });
   mocks.client = server.client;
   bindSyncUser(USER);
   await LISTS.hydrate(USER);
@@ -259,6 +281,19 @@ describe("de verwijderde lijst komt terug met alleen het nieuwe", () => {
     expectShops(["S1:", "Winkel: melk", "S3:"]);
   });
 
+  it("terwijl de app al open en bijgewerkt was, ook vanzelf", async () => {
+    await on("phone");
+    await sync(2);
+    vi.useFakeTimers({ now: Date.now() });
+    deletedElsewhere("Klussen");
+    deletedElsewhere("Winkel", "lists");
+    add("Klussen", "N1");
+    LISTS.addItem(shop("Winkel"), "melk");
+    await vi.advanceTimersByTimeAsync(120_000);
+    expectTasks(["Top:", "Klussen: N1", "Huis: Deur, Verf"]);
+    expectShops(["S1:", "Winkel: melk", "S3:"]);
+  });
+
   it("volle opslag: wat de tablet maakte komt toch binnen (LST-0090)", async () => {
     add("Klussen", "N1");
     LISTS.addItem(shop("Winkel"), "melk");
@@ -308,10 +343,7 @@ describe("de verwijderde lijst komt terug met alleen het nieuwe", () => {
     add("Klussen", "N1");
     await on("tablet", false);
     add("Klussen", "M1");
-    const id = list("Klussen");
-    server.tables.get("todo_lists")!.delete(id);
-    for (const row of server.rows("tasks"))
-      if (row.todo_list_id === id) server.tables.get("tasks")!.delete(row.id);
+    deletedElsewhere("Klussen");
     for (const device of ["phone", "tablet", "phone"] as const) {
       await on(device);
       await sync(6);
@@ -364,6 +396,34 @@ describe("de lijst blijft weg", () => {
     noAccess = false;
     await sync(2);
     expectTasks(["Top:", "Klussen: N1, Oud", "Huis: Deur, Verf"]);
+  });
+
+  it("geweigerd om iets anders, met de app open: één keer ophalen", async () => {
+    await on("phone");
+    await sync(2);
+    vi.useFakeTimers({ now: Date.now() });
+    noAccess = true;
+    add("Klussen", "N1");
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(loadTaskQueue(USER)).toMatchObject([
+      { type: "task.create", parkedAt: expect.any(String) },
+    ]);
+    const before = server.requests.length;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(server.requests).toHaveLength(before);
+  });
+
+  it.each([
+    { name: "verwijderd", act: () => TASKS.deleteTask(task("N1")), huis: "" },
+    { name: "verhuisd", act: () => move("N1", "Huis"), huis: "N1, " },
+  ])("als de taak tijdens de pull $name wordt", async ({ act, huis }) => {
+    add("Klussen", "N1");
+    deletedElsewhere("Klussen");
+    duringPull = act; // de eerste pull komt pas na het parkeren
+    await on("phone");
+    await sync(6);
+    expect(duringPull).toBeNull();
+    expectTasks(["Top:", `Huis: Deur, ${huis}Verf`]);
   });
 
   it("als dit apparaat hem niet meer kent: de taak blijft wachten", async () => {

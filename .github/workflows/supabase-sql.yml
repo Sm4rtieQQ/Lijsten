@@ -222,6 +222,11 @@ jobs:
             exception when insufficient_privilege then
               raise notice 'taak naar een verwijderde lijst verplaatsen geweigerd';
             end;
+            -- In een eigen lijst mag het wel: de weigering hierna komt dus van RLS.
+            insert into public.lists (id, owner_id, title) values
+              ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-00000000000a', 'eigen lijst');
+            insert into public.list_items (list_id, text) values
+              ('00000000-0000-0000-0000-0000000000f2', 'mag wel');
             begin
               insert into public.list_items (list_id, text) values
                 ('00000000-0000-0000-0000-0000000000f1', 'lijst weg');

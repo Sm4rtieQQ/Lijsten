@@ -15,6 +15,7 @@ import {
 import {
   NOT_SENT,
   SENDING,
+  hasSendingMark,
   isParked,
   mayHaveArrived,
   type OutboxEntry,
@@ -153,7 +154,7 @@ type FailureState = Pick<
  */
 function neverArrived(entry: OutboxEntry): boolean {
   if (!mayHaveArrived(entry)) return true;
-  return entry.refusedOnly === true && entry.lastError !== SENDING.lastError;
+  return entry.refusedOnly === true && !hasSendingMark(entry);
 }
 
 /**
@@ -319,7 +320,7 @@ export async function flushOutbox(
     const marked = batch.filter(
       (entry) =>
         needsMarker(entry) &&
-        entry.lastError !== SENDING.lastError &&
+        !hasSendingMark(entry) &&
         (!mayHaveArrived(entry) || wasRefused(entry) || entry.refusedOnly),
     );
     for (const entry of marked) updated.set(entry.opId, SENDING);

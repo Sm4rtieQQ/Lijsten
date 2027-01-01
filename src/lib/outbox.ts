@@ -1,6 +1,6 @@
 import {
-  SENDING,
   hasFailed,
+  hasSendingMark,
   isParked,
   mayHaveArrived,
   type OutboxEntry,
@@ -553,7 +553,7 @@ export function wasRefused(entry: OutboxEntry): boolean {
  * de code is `42501`; `23503` alleen als hij net daarna verdween. Geen bewijs:
  * `42501` komt ook bij andere toegangsfouten (zie `reviveLists`).
  */
-function missingListOf(entry: OutboxEntry): string | null {
+export function missingListOf(entry: OutboxEntry): string | null {
   if (!wasRefused(entry)) return null;
   if (entry.lastCode !== "42501" && entry.lastCode !== "23503") return null;
   if (entry.type === "item.create") return entry.item.listId;
@@ -578,7 +578,7 @@ function missingListOf(entry: OutboxEntry): string | null {
 function isReplaceable(
   entry: OutboxEntry | null,
 ): entry is Extract<OutboxEntry, { type: "task.create" | "task.update" }> {
-  if (!entry?.rejections || entry.lastError === SENDING.lastError) return false;
+  if (!entry?.rejections || hasSendingMark(entry)) return false;
   if (entry.type === "task.update") return true;
   return (
     entry.type === "task.create" &&
@@ -601,7 +601,8 @@ export function reviveLists<T extends { id: string }>(
   local: readonly T[],
   create: (list: T) => OutboxOpPayload,
 ): { ids: Set<string>; queue: OutboxEntry[] } {
-  const missing = new Set(queue.map(missingListOf));
+  // Zonder wat een latere wijziging of verwijdering vervangt: dat gaat niet weg.
+  const missing = new Set(compactOutbox(queue).map(missingListOf));
   for (const { id } of server) missing.delete(id);
   const lists = local.filter(({ id }) => missing.has(id));
   const ids = new Set(lists.map(({ id }) => id));
