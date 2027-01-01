@@ -138,7 +138,10 @@ describe("TasksSection — slepen (LST-0043)", () => {
   });
 
   it("de ruimte boven en onder de dag hoort er tijdens een sleep bij (LST-0153)", async () => {
-    const strips = ["before:h-4", "before:bottom-full", "after:h-9"];
+    const strips =
+      "relative before:absolute before:inset-x-0 before:bottom-full before:h-4 after:absolute after:inset-x-0 after:top-full after:h-9".split(
+        " ",
+      );
     const all = expect.arrayContaining(strips);
     // Niet zonder sleep: dan pakken ze een tik op de knoppen ernaast af.
     expect(zone("day").classes()).not.toContain("before:h-4");
