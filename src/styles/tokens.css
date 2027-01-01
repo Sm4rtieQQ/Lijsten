@@ -193,6 +193,10 @@
      drie keer het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
   --container-segments: calc(2px + 2.125rem + 18.2ch);
 
+  /* Hetzelfde voor twee opties (`@max-segments-two:`), `Overzicht` en `Per dag`:
+     twee keer het breedste label (LST-0151). */
+  --container-segments-two: calc(2px + 1.5rem + 13.54ch);
+
   /* Ruimte die `Wachtwoord opslaan` met de pijl ernaast minstens nodig heeft
      (`@max-save-password:` in ResetPasswordView): 38px aan padding en afstand, en
      `Wachtwoord` en de pijl in `ch`. Is er minder, dan vervalt de pijl (LST-0141). */

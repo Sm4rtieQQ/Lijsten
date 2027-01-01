@@ -84,6 +84,29 @@ describe("UiSegmented (LST-0053)", () => {
     wrapper.unmount();
   });
 
+  // Met de grens van drie opties stonden er twee al onder elkaar terwijl ze nog
+  // naast elkaar pasten.
+  it.each([
+    [2, "segments-two", "segments"],
+    [3, "segments", "segments-two"],
+  ])(
+    "%i opties volgen alleen de grens `%s` (LST-0151)",
+    (count, own, other) => {
+      const wrapper = mount(UiSegmented, {
+        props: {
+          options: options.slice(0, count),
+          label: "Weergave",
+          modelValue: "light",
+        },
+      });
+      const track = wrapper.get('[role="radiogroup"] > div').classes();
+      expect(track).toContain(`@max-${own}:grid-flow-row`);
+      expect(track).toContain(`@max-${own}:gap-2`);
+      expect(track.join(" ")).not.toContain(`@max-${other}:`);
+      wrapper.unmount();
+    },
+  );
+
   it("andere toetsen doen niets", async () => {
     const { wrapper, radios } = setup();
     await radios()[2]?.trigger("keydown", { key: "a" });

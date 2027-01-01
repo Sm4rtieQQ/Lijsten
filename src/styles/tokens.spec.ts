@@ -231,11 +231,13 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   const password = sources["components/PasswordInput.vue"] ?? "";
   const segmented = sources["components/ui/UiSegmented.vue"] ?? "";
   const theme = sources["components/AccountMenu.vue"] ?? "";
+  const todo = sources["components/TodoListDetailView.vue"] ?? "";
   const reset = sources["components/ResetPasswordView.vue"] ?? "";
   const ITEM = 15.014; // Wat wil je onthouden?
   const TASK = 15.928; // Wat moet er gebeuren?
   const PASSWORD = 12.565; // Minimaal 6 tekens (700)
   const SYSTEM = 6.06; // Systeem
+  const OVERVIEW = 6.76; // Overzicht
   // Wachtwoord, en de pijl (20px; uit het systeemfont van Android, niet DM Sans)
   const SAVE = 9.184 + 1.828;
 
@@ -244,6 +246,7 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     ["--container-hint-task", "1.5rem", TASK],
     ["--container-hint-password", "45px + 0.75rem", PASSWORD],
     ["--container-segments", "2px + 2.125rem", 3 * SYSTEM],
+    ["--container-segments-two", "2px + 1.5rem", 2 * OVERVIEW],
     ["--container-save-password", "38px", SAVE],
   ])("%s is net genoeg voor zijn tekst", (name, around, ch) => {
     const value = /^calc\((.+) \+ ([\d.]+)ch\)$/.exec(
@@ -274,6 +277,10 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
       "Donker",
       "Systeem",
     ]);
+    expect([...todo.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "Overzicht",
+      "Per dag",
+    ]);
   });
 
   it.each(["item", "task"])(
@@ -298,11 +305,14 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     expect(password).toContain(" pr-field-eye ");
   });
 
-  it("onder de grens staat de keuze onder elkaar", () => {
-    expect(segmented).toContain("@max-segments:grid-flow-row");
-    // Anders valt het klikvlak van 44px over de buurknop.
-    expect(segmented).toContain("@max-segments:gap-2");
-  });
+  it.each(["segments", "segments-two"])(
+    "onder de grens `%s` staat de keuze onder elkaar",
+    (limit) => {
+      expect(segmented).toContain(`@max-${limit}:grid-flow-row`);
+      // Anders valt het klikvlak van 44px over de buurknop.
+      expect(segmented).toContain(`@max-${limit}:gap-2`);
+    },
+  );
 
   it("onder de grens vervalt de pijl van `Wachtwoord opslaan` (LST-0141)", () => {
     expect(reset).toMatch(
