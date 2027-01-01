@@ -551,13 +551,10 @@ describe("klikvlakken (§9, LST-0137)", () => {
     "--spacing-field-line",
     "--spacing-icon-button",
     "--spacing-icon-button-pad",
-    "--spacing-add-field",
     "--spacing-add-field-pad",
-    "--spacing-add-field-sm",
     "--spacing-handle",
     "--spacing-row-gap",
-    "--spacing-item-row",
-    "--spacing-task-row",
+    "--spacing-row",
     "--spacing-snug",
     "--spacing-form-message",
   ])(
@@ -575,6 +572,18 @@ describe("klikvlakken (§9, LST-0137)", () => {
       px("--spacing-icon-button") + px("--spacing-row-gap"),
     ).toBeGreaterThanOrEqual(px("--spacing-touch"));
     expect(sources["components/ui/UiRow.vue"]).toContain(" gap-x-row-gap ");
+  });
+
+  it("een toevoegveld is binnen zijn rand 44px hoog te raken (LST-0113)", () => {
+    const px = (name: string) =>
+      Number.parseFloat(token(tokensCss, name) ?? "");
+    const border = 1;
+    expect(
+      px("--spacing-row") - 2 * (px("--spacing-add-field-pad") + border),
+    ).toBeGreaterThanOrEqual(px("--spacing-touch"));
+    expect(sources["components/ui/UiAddForm.vue"]).toMatch(
+      / h-row .* border .* p-add-field-pad /,
+    );
   });
 
   // De eerste rij ligt anders over de onderkant van het klikvlak.

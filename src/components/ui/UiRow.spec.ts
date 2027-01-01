@@ -5,7 +5,7 @@ import UiRow from "./UiRow.vue";
 
 type Props = InstanceType<typeof UiRow>["$props"];
 const mountRow = (props: Partial<Props> = {}, attrs = {}) =>
-  mount(UiRow, { props: { size: "item", dragId: "a", ...props }, attrs });
+  mount(UiRow, { props: { dragId: "a", ...props }, attrs });
 
 describe("UiRow", () => {
   it("is een regel in een lijst, zonder toestand in de attributen", () => {
@@ -28,12 +28,15 @@ describe("UiRow", () => {
     expect(w.attributes("data-changed")).toBe("true");
   });
 
-  it.each([
-    ["item", ["min-h-item-row", "py-2", "mb-2.5"]],
-    ["task", ["min-h-task-row", "py-1.5", "mb-2"]],
-  ] as const)("maat %s", (size, classes) => {
-    expect(mountRow({ size }).classes()).toEqual(
-      expect.arrayContaining(["isolate", "border-row-line", ...classes]),
+  it("heeft één maat, voor een item en een taak (LST-0113)", () => {
+    expect(mountRow().classes()).toEqual(
+      expect.arrayContaining([
+        "isolate",
+        "border-row-line",
+        "min-h-row",
+        "py-1.5",
+        "mb-2",
+      ]),
     );
   });
 
@@ -41,7 +44,7 @@ describe("UiRow", () => {
     const w = mountRow({ ghost: true });
     expect(w.attributes("data-drag-id")).toBeUndefined();
     expect(w.classes()).toEqual(expect.arrayContaining(["m-0", "shadow-md"]));
-    expect(w.classes()).not.toContain("mb-2.5");
+    expect(w.classes()).not.toContain("mb-2");
     expect(w.classes()).not.toContain("border-row-line");
   });
 

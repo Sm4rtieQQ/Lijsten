@@ -8,8 +8,8 @@ import { computed, useSlots } from "vue";
  * - `text`: oranje tekst zonder rand (bv. "Wachtwoord vergeten?");
  * - `text-muted`: grijze tekst (bv. terug naar het overzicht);
  * - `outline`: donkere tekst met rand (bv. annuleren in een dialoog);
- * - `danger`: oranje, een destructieve bevestiging (even hoog als
- *   `outline`, kleinere tekst dan `primary`).
+ * - `solid`: oranje vlak, naast een `outline` in een dialoog: even hoog, met
+ *   even grote tekst (bv. opslaan of verwijderen).
  *
  * `armed` (alleen als de knop een twee-stapsbevestiging is, §8.6) zet
  * `aria-pressed`; de gewapende stijl hangt aan dat attribuut en is dus
@@ -19,7 +19,7 @@ import { computed, useSlots } from "vue";
  * `#icon` is een icoon vóór de tekst, `#trailing` een icoon erachter.
  */
 type Variant =
-  "primary" | "secondary" | "text" | "text-muted" | "outline" | "danger";
+  "primary" | "secondary" | "text" | "text-muted" | "outline" | "solid";
 type Size = "md" | "sm";
 
 const props = withDefaults(
@@ -54,7 +54,7 @@ const variants: Record<Variant, string> = {
     "relative flex items-center gap-1 py-1 text-sm font-semibold text-muted after:absolute after:inset-x-0 after:-inset-y-1.5 after:my-auto after:min-h-touch hover:text-ink",
   outline:
     "min-h-touch rounded-md border border-line px-4.5 py-2.5 text-sm font-bold text-ink hover:border-accent hover:bg-accent-soft",
-  danger:
+  solid:
     "min-h-touch rounded-md border border-transparent bg-accent px-4.5 py-2.5 text-sm font-bold text-on-accent hover:bg-accent-dark",
 };
 

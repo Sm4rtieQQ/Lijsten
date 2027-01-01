@@ -74,7 +74,7 @@ describe("UiButton", () => {
     "text",
     "text-muted",
     "outline",
-    "danger",
+    "solid",
   ] as const;
 
   it.each(VARIANTS)("variant %s heeft een eigen uiterlijk", (variant) => {
@@ -85,6 +85,22 @@ describe("UiButton", () => {
         .join(" "),
     );
     expect(others).not.toContain(own.join(" "));
+  });
+
+  it("outline en solid zijn even hoog, met even grote tekst (LST-0113)", () => {
+    const size = [
+      "min-h-touch",
+      "border",
+      "px-4.5",
+      "py-2.5",
+      "text-sm",
+      "font-bold",
+    ];
+    for (const variant of ["outline", "solid"] as const) {
+      expect(mount(UiButton, { props: { variant } }).classes()).toEqual(
+        expect.arrayContaining(size),
+      );
+    }
   });
 
   it("de tekstknop heeft een onzichtbaar klikvlak van 44 px (after:h-touch)", () => {

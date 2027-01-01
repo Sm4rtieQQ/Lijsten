@@ -87,7 +87,6 @@ const meta = computed(() => {
 <template>
   <UiRow
     ref="rowEl"
-    size="task"
     :drag-id="task.id"
     :done="done"
     :dragging="dragging"

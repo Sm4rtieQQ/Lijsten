@@ -5,26 +5,14 @@ import UiIconButton from "./UiIconButton.vue";
 /**
  * Het kader om een toevoegveld, met de plusknop `Toevoegen` erin.
  * De slot is het veld (`AddInput`). Enter en de knop melden allebei `submit`.
- * `item` is het hoge veld boven een lijstje, `task` het lagere onder een blok
- * taken.
+ * Het kader is zo hoog als een rij (`UiRow`, LST-0113).
  */
-type Size = "item" | "task";
-
-withDefaults(defineProps<{ size?: Size }>(), { size: "item" });
 const emit = defineEmits<{ submit: [] }>();
-
-const sizes: Record<Size, string> = {
-  item: "h-add-field p-add-field-pad",
-  task: "h-add-field-sm p-1",
-};
 </script>
 
 <template>
   <form
-    :class="[
-      'flex gap-1 rounded-lg border border-form-line bg-surface shadow-sm focus-within:border-focus focus-within:shadow-focus',
-      sizes[size],
-    ]"
+    class="flex h-row gap-1 rounded-lg border border-form-line bg-surface p-add-field-pad shadow-sm focus-within:border-focus focus-within:shadow-focus"
     novalidate
     @submit.prevent="emit('submit')"
   >

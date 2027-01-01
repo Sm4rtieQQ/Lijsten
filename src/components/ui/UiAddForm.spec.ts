@@ -24,13 +24,14 @@ describe("UiAddForm", () => {
     expect(w.emitted("submit")).toHaveLength(1);
   });
 
-  it.each([
-    ["item", ["h-add-field", "p-add-field-pad"]],
-    ["task", ["h-add-field-sm", "p-1"]],
-  ] as const)("maat %s", (size, classes) => {
-    const w = mount(UiAddForm, { props: { size } });
-    expect(w.classes()).toEqual(
-      expect.arrayContaining(["border-form-line", "rounded-lg", ...classes]),
+  it("is zo hoog als een rij (LST-0113)", () => {
+    expect(mount(UiAddForm).classes()).toEqual(
+      expect.arrayContaining([
+        "border-form-line",
+        "rounded-lg",
+        "h-row",
+        "p-add-field-pad",
+      ]),
     );
   });
 });

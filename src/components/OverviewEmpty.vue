@@ -25,7 +25,9 @@ const emit = defineEmits<{ create: [] }>();
       <IconPlus class="size-5 fill-none stroke-current stroke-round" />
     </div>
     <h2>{{ title }}</h2>
-    <p class="mx-auto mt-2.5 mb-4.5 max-w-empty leading-lead text-muted">
+    <p
+      class="mx-auto mt-2.5 mb-4.5 max-w-empty leading-lead text-balance text-muted"
+    >
       {{ text }}
     </p>
     <UiButton variant="text" @click="emit('create')">

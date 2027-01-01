@@ -119,7 +119,7 @@ function onSubmit(): void {
     </UiFieldError>
     <UiDialogActions>
       <UiButton variant="outline" @click="onCancel"> Annuleren </UiButton>
-      <UiButton variant="danger" type="submit">Verwijderen</UiButton>
+      <UiButton variant="solid" type="submit">Verwijderen</UiButton>
     </UiDialogActions>
   </UiDialog>
 </template>

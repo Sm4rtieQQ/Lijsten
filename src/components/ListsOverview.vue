@@ -119,7 +119,7 @@ const draggedList = computed(() =>
       <OverviewEmpty
         v-if="listsKnown"
         title="Nog geen lijstjes"
-        text="Maak je eerste lijstje en houd alles heerlijk overzichtelijk."
+        text="Maak je eerste lijstje en houd alles bij."
         action="Maak een lijstje"
         @create="openNewListDialog"
       />
