@@ -294,6 +294,54 @@ describe("de verwijderde lijst komt terug met alleen het nieuwe", () => {
     expectShops(["S1:", "Winkel: melk", "S3:"]);
   });
 
+  it.each([
+    {
+      name: "nieuw, hernoemd",
+      before: () => add("Klussen", "N1"),
+      act: () => TASKS.updateTask(task("N1"), { name: "N2" }),
+      expected: ["Top:", "Klussen: N2", "Huis: Deur, Verf"],
+    },
+    {
+      name: "nieuw, afgevinkt",
+      before: () => add("Klussen", "N1"),
+      act: () => TASKS.toggleTask(task("N1")),
+      expected: ["Top:", "Klussen: N1", "Huis: Deur, Verf"],
+    },
+    {
+      name: "verhuisd, hernoemd",
+      before: () => move("Verf", "Klussen"),
+      act: () => TASKS.updateTask(task("Verf"), { name: "Verf2" }),
+      expected: ["Top:", "Klussen: Verf2", "Huis: Deur"],
+    },
+    {
+      name: "verder naar een lijst die ook weg is",
+      before: () => add("Klussen", "N1"),
+      act: () => move("N1", "Top"),
+      expected: ["Top: N1", "Huis: Deur, Verf"],
+    },
+  ])("wijziging tijdens de pull: $name", async (row) => {
+    row.before();
+    deletedElsewhere("Klussen");
+    if (row.expected[0] !== "Top:") deletedElsewhere("Top");
+    duringPull = row.act; // de eerste pull komt pas na het parkeren
+    await on("phone");
+    await sync(6);
+    expect(duringPull).toBeNull();
+    expectTasks(row.expected);
+  });
+
+  it("onbekende afloop, en verder naar een lijst die ook weg is", async () => {
+    add("Klussen", "N1");
+    await on("phone", false);
+    await sync(); // zonder verbinding: misschien toch aangekomen
+    move("N1", "Top");
+    deletedElsewhere("Klussen");
+    deletedElsewhere("Top");
+    offline = false;
+    await sync(8);
+    expectTasks(["Top: N1", "Klussen:", "Huis: Deur, Verf"]);
+  });
+
   it("volle opslag: wat de tablet maakte komt toch binnen (LST-0090)", async () => {
     add("Klussen", "N1");
     LISTS.addItem(shop("Winkel"), "melk");
@@ -404,13 +452,23 @@ describe("de lijst blijft weg", () => {
     vi.useFakeTimers({ now: Date.now() });
     noAccess = true;
     add("Klussen", "N1");
-    await vi.advanceTimersByTimeAsync(120_000);
+    const pulls = () =>
+      server.requests.filter(
+        ({ table, op }) => table === "todo_lists" && op === "select",
+      ).length;
+    const before = pulls();
+    await vi.advanceTimersByTimeAsync(600_000);
     expect(loadTaskQueue(USER)).toMatchObject([
       { type: "task.create", parkedAt: expect.any(String) },
     ]);
-    const before = server.requests.length;
+    expect(pulls()).toBe(before + 1);
+    // Hij is nog geparkeerd, maar dat is geen reden om weer op te halen.
+    TODO.renameTodoList(list("Top"), "Top2");
     await vi.advanceTimersByTimeAsync(600_000);
-    expect(server.requests).toHaveLength(before);
+    expect(server.rows("todo_lists")).toContainEqual(
+      expect.objectContaining({ title: "Top2" }),
+    );
+    expect(pulls()).toBe(before + 1);
   });
 
   it.each([

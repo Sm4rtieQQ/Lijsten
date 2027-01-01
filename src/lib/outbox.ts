@@ -556,12 +556,19 @@ export function wasRefused(entry: OutboxEntry): boolean {
 export function missingListOf(entry: OutboxEntry): string | null {
   if (!wasRefused(entry)) return null;
   if (entry.lastCode !== "42501" && entry.lastCode !== "23503") return null;
-  if (entry.type === "item.create") return entry.item.listId;
-  if (entry.type === "task.create") return entry.task.todoListId;
+  return targetOf(entry)?.listId ?? null;
+}
+
+/** Het nieuwe of verhuisde ding (`blockKeys`) en de lijst waar het heen gaat. */
+function targetOf(entry: OutboxEntry): { key: string; listId: string } | null {
+  if (entry.type === "item.create")
+    return { key: `item:${entry.item.id}`, listId: entry.item.listId };
+  if (entry.type !== "task.create" && entry.type !== "task.update") return null;
+  const { id, todoListId } = entry.task;
   // Alleen een verhuizing: stond de taak al in die lijst, dan is hij mee weg.
-  if (entry.type !== "task.update") return null;
-  const { todoListId } = entry.task;
-  return entry.fromTodoListId === todoListId ? null : todoListId;
+  if (entry.type === "task.update" && entry.fromTodoListId === todoListId)
+    return null;
+  return { key: `task:${id}`, listId: todoListId };
 }
 
 /**
@@ -601,9 +608,23 @@ export function reviveLists<T extends { id: string }>(
   local: readonly T[],
   create: (list: T) => OutboxOpPayload,
 ): { ids: Set<string>; queue: OutboxEntry[] } {
-  // Zonder wat een latere wijziging of verwijdering vervangt: dat gaat niet weg.
-  const missing = new Set(compactOutbox(queue).map(missingListOf));
+  // Waar gaat wat geweigerd is nu heen? Na het samenvoegen: wat intussen
+  // verwijderd of verder verhuisd is, heeft zijn oude lijst niet meer nodig.
+  const refused = new Set(
+    queue.map((entry) => missingListOf(entry) && targetOf(entry)?.key),
+  );
+  const missing = new Set(
+    compactOutbox(queue).flatMap((entry) => {
+      const target = targetOf(entry);
+      return target && refused.has(target.key) ? [target.listId] : [];
+    }),
+  );
   for (const { id } of server) missing.delete(id);
+  // Nog niet op de server, maar zijn create wacht al.
+  for (const entry of queue) {
+    if (entry.type === "list.create") missing.delete(entry.listId);
+    if (entry.type === "todo_list.create") missing.delete(entry.todoList.id);
+  }
   const lists = local.filter(({ id }) => missing.has(id));
   const ids = new Set(lists.map(({ id }) => id));
   const waiting = queue.map((entry) => {

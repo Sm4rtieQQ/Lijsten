@@ -256,6 +256,14 @@ describe("reviveLists", () => {
     expect(revived.queue[2]).not.toHaveProperty("rejections");
   });
 
+  it("de taak is verder verhuisd naar een lijst waarvan de create al wacht", () => {
+    const waiting = { ...createOutboxEntry(createList(list(A))), parkedAt: T0 };
+    const queue = [parked, waiting, update(A, "T", B)];
+    const revived = reviveLists(queue, [], [list(A), list(B)], createList);
+    expect([...revived.ids]).toEqual([]);
+    expect(revived.queue).toEqual(queue);
+  });
+
   it.each([
     ["staat nog op de server", [list(B)], [list(B)]],
     ["is hier niet meer bekend", [], []],
