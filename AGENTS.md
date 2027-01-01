@@ -103,8 +103,8 @@ Lijsten/
 │   ├── components/
 │   │   ├── AuthCard.vue          # Gedeelde kaart van de auth-schermen
 │   │   ├── PasswordInput.vue     # Wachtwoordveld met oog-toggle
-│   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, potlood, prullenbak)
-│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented
+│   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, potlood, prullenbak, vinkje)
+│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented, UiDayCell, UiWeekGrid
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
 │   │   ├── LoginView.vue         # Inloggen + knop Registreren
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)
@@ -116,7 +116,7 @@ Lijsten/
 │   │   ├── TodoListsOverview.vue # Takenoverzicht: takenlijstkaarten, nieuw, slepen, verwijderen (LST-0051)
 │   │   ├── TodoListDetailView.vue # Pagina van een takenlijst: titel, `< Mijn taken`, TasksSection (LST-0051)
 │   │   ├── TasksSection.vue      # Dagweergave van één takenlijst: dagkop met `Terug naar vandaag`, dag, Niet ingepland (LST-0041/0051)
-│   │   ├── TaskRow.vue           # Taak-rij: vinkje en naam (melden `toggle`), meta, potlood (meldt `open`), twee-staps verwijderen
+│   │   ├── TaskRow.vue           # Taak-rij: vinkje en naam (melden `toggle`), meta, potlood (meldt `open`), twee-staps verwijderen; `handle` uit: zonder sleephandvat
 │   │   ├── TaskDetailDialog.vue  # Taakdetail: naam, beschrijving, datum, lijst + tijden (LST-0042)
 │   │   ├── TaskAddRow.vue        # `+ Taak toevoegen` met veld
 │   │   ├── ListDetailView.vue    # Lijstweergave, items, verwijderen
@@ -535,7 +535,7 @@ Naast de Android-app kan dezelfde `dist/` als **PWA** worden aangeboden. Daar is
   - **Lettergrootte:** `text-xs` 12px (bijschriften, eyebrows, synchronisatiestatus), `text-sm` 14px (knoppen, labels, meta), `text-base` 16px (itemtekst, invoer), `text-lg` 20px (pijl, kleine titel), `text-xl` 24px (kaart- en dialoogtitel), `text-2xl` 28px (h2, logoletter, middelgrote titel), `text-3xl` 36px (h1 en grote titel op mobiel), `text-4xl` 40px (h1 en titel op desktop). De tokens hebben geen regelhoogte; die erft van `html` of staat expliciet (`leading-…`).
   - **Schaduw:** `shadow-sm` (invoerformulier, synchronisatie-indicator), `shadow-md` (zwevend: kaart-hover, popover, auth-paneel, sleepkopie, banner), `shadow-lg` (dialoog) en `shadow-focus` (focusring van velden).
 - **Base-laag.** De base-laag van `main.css` bevat alleen globale regels: `body`, koppen, knoppen (tap-highlight, `touch-action`), `overscroll-behavior` (§8.14), de globale `:focus-visible`-ring in de accentkleur, en twee bewuste afwijkingen van preflight (`html { line-height: normal }`, `svg` inline). `@apply` alleen daar. Geen eigen klassen of componentlagen.
-- **Primitives.** Knoppen, velden, dialogen, vinkjes, spinners en kopjes zijn `Ui*`-componenten in `src/components/ui`. Pagina's bouwen daarop en geven alleen layout- en tekstklassen mee. De varianten zijn een gewone `Record<Variant, string>`-klassenmap (geen `cva`, geen `tailwind-merge`).
+- **Primitives.** Knoppen, velden, dialogen, vinkjes, spinners, kopjes en de kalender (`UiWeekGrid` met een `UiDayCell` per dag, LST-0085) zijn `Ui*`-componenten in `src/components/ui`. Het vinkje is één tekening, `IconCheck`, voor `UiCheck` en `UiDayCell`. Pagina's bouwen daarop en geven alleen layout- en tekstklassen mee. De varianten zijn een gewone `Record<Variant, string>`-klassenmap (geen `cva`, geen `tailwind-merge`).
 - **Toestand via attributen.** Toestand staat in ARIA- of data-attributen en de stijl hangt daaraan (`aria-pressed:`, `aria-expanded:`, `data-[state=…]:`, `data-done`, `data-dragging`, `data-drop`), nooit in een toestandsklasse. Specs van schermen en features controleren die attributen, **nooit klassen**. Alleen de specs van een `Ui*`-primitive mogen diens eigen klassenmap controleren (dat is zijn uiterlijk-contract).
 - **Zichtbaarheid:** `v-show`/`v-if` en `hidden`, geen `display`-klassen die per toestand wisselen. Een scherm dat verschijnt krijgt `animate-fade`.
 - **Inline `style`** alleen voor waarden die pas tijdens het draaien bekend zijn (positie van de sleepkopie, de pull-indicator).

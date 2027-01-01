@@ -174,6 +174,21 @@ describe("TaskRow — slepen (LST-0043)", () => {
     expect(row).toBe(wrapper.element);
   });
 
+  it("handle uit: geen sleephandvat, de andere knoppen blijven (LST-0085)", async () => {
+    const wrapper = mountRow(task());
+    expect(wrapper.find("[data-drag-handle]").exists()).toBe(true);
+
+    await wrapper.setProps({ handle: false });
+    expect(wrapper.find("[data-drag-handle]").exists()).toBe(false);
+    expect(
+      wrapper.findAll("button").map((b) => b.attributes("aria-label")),
+    ).toEqual([
+      "Taak afvinken",
+      "Taak bewerken: Tandarts bellen",
+      "Taak verwijderen: Tandarts bellen",
+    ]);
+  });
+
   it("toont slepen en de landingsplek in data-attributen", () => {
     const wrapper = mount(TaskRow, {
       props: { task: task(), today: TODAY, dragging: true, dropSide: "after" },
