@@ -25,7 +25,7 @@ export interface WhatsNewData {
 }
 
 /** De laatste release zonder blok; vanaf de volgende is het verplicht. */
-const LAST_VERSION_WITHOUT_BLOCK = "1.6.0";
+const LAST_VERSION_WITHOUT_BLOCK = "1.5.1";
 const MIN_LINES = 3;
 const MAX_LINES = 5;
 
@@ -129,7 +129,7 @@ export function buildWhatsNew(
 /**
  * De regel per release (AGENTS.md §10.2): drie tot vijf korte regels met vette
  * eerste woorden, of `Geen`. Geeft wat er mis is, of `null` als het klopt.
- * Geldt pas na 1.6.0; oudere releases hebben geen blok.
+ * Geldt vanaf 1.6.0; oudere releases hebben geen blok.
  */
 export function findWhatsNewProblem(
   changelog: string,
