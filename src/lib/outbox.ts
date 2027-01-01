@@ -16,8 +16,9 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
 
 /**
  * Lege plek in een wachtende `task.reorder` (LST-0131): daar stond een taak
- * waarvan een nieuwere plek al verstuurd is. De server slaat een onbekend id
- * over, en de andere taken houden hun index. Geen taak heeft dit id.
+ * waarvan een nieuwere plek al verstuurd is, of in een create erachter staat
+ * (LST-0143). De server slaat een onbekend id over, en de andere taken houden
+ * hun index. Geen taak heeft dit id.
  */
 export const SENT_PLACE = "00000000-0000-0000-0000-000000000000";
 
@@ -207,7 +208,16 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
             // nog onbekend id gewoon over; de create draagt de eindpositie.
             // Noemt zo'n reorder de taak, dan ook binnen dezelfde lijst: ná
             // de create zou hij de oudere plek terugzetten (LST-0099).
+            // Die reorders laten zijn plek los: komt de create aan maar het
+            // antwoord niet, dan verandert de herhaling niets meer (LST-0143).
             out[created!] = null;
+            out.forEach((earlier, index) => {
+              if (earlier?.type !== "task.reorder") return;
+              const taskIds = earlier.taskIds.map((id) =>
+                id === entry.task.id ? SENT_PLACE : id,
+              );
+              out[index] = { ...earlier, taskIds };
+            });
             remember(`task.create:${entry.task.id}`, merged);
           }
           break;

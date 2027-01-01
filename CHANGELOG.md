@@ -48,6 +48,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 - Wacht een nieuwe volgorde van je taken op een taak die de server weigert, en verplaats je intussen een
   andere taak, dan blijft die op de nieuwe plek staan. Eerder sprong hij terug zodra de geweigerde taak
   alsnog lukte of je hem verwijderde (LST-0131).
+- Dat geldt nu ook voor een nieuwe taak waarvan het versturen lukte terwijl je verbinding net wegviel:
+  hij blijft op de laatst gekozen plek staan. Eerder kon hij terugspringen (LST-0143).
 
 ## [1.6.0] — 2026-12-08
 

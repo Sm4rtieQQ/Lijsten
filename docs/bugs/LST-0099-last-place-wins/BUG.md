@@ -95,7 +95,8 @@ None.
 Known limits, found by reading in the branch review and not tested. Only the order is wrong, no task is lost.
 
 - A moved create arrives on the server, but its response is lost. If the older order is released before the retry, it
-  puts the old place back, and the server ignores the retried create. This already happened before the fix.
+  puts the old place back, and the server ignores the retried create. This already happened before the fix. Solved in
+  LST-0143.
 - An order is made while the storage is full, and the app restarts. If another device with a clock that runs ahead
   changed one of those tasks, the app shows that task in its old place. Changing the task then sends that place, and the
   waiting order no longer corrects it. Device and server show the same place.
