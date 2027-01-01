@@ -321,6 +321,13 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   });
 });
 
+// Met een grote letter stond er `Mijn l…`.
+it("de titel van het overzicht gaat naar een tweede regel en wordt niet afgeknipt (LST-0148)", () => {
+  const h1 = /<h1[^>]*>/.exec(sources["components/HomeView.vue"] ?? "")?.[0];
+  expect(h1).toBeDefined();
+  expect(h1).not.toMatch(/nowrap|ellipsis|truncate|line-clamp/);
+});
+
 describe("klikvlakken (§9, LST-0137)", () => {
   // Een stap van de spacing-schaal is rem en krimpt mee met een kleine
   // lettergrootte in de browser: dan hoort het minimum van 44px erbij.

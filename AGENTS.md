@@ -463,6 +463,7 @@ Het accountmenu (`AccountMenu.vue`) heeft deze **volgorde**, exact:
 ### 8.10 Overzichtspagina — titel
 
 - De titel `Mijn lijstjes` (op Taken: `Mijn taken`, LST-0041) mag niet worden afgeknapt: de **onderkant van de 'j' moet zichtbaar blijven**. Een regelhoogte van 1 snijt de descender weg, dus `h1` heeft in de base-laag van `main.css` `line-height: 1.12` en de titel in `HomeView.vue` een `pb-[9px]`.
+- Past de titel niet naast de accountknop, zoals met een grote letter op Android, dan gaat hij naar een tweede regel (`Mijn` / `lijstjes`), even groot en nooit met `…` (LST-0148).
 - Geldt ook op mobiele schermen (de breakpoint verkleint de `font-size`, maar de regel blijft).
 
 ### 8.11 Deep link en wachtwoord herstellen
