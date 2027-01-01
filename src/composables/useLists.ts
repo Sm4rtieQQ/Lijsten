@@ -15,6 +15,7 @@ import {
   saveQueue,
   saveTodoTab,
   saveView,
+  storageWasFull,
   clearUserData,
   browserStorage,
   type Section,
@@ -94,8 +95,11 @@ function enqueue(
 }
 
 function persistLists(): void {
-  if (!boundUser) return;
-  saveLists(boundUser, lists.value, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
+  // de lokale kopie loopt achter tot de volgende keer (LST-0071).
+  storageWasFull(() => saveLists(user, lists.value, browserStorage));
   listsKnown.value = true;
 }
 
@@ -328,7 +332,12 @@ function toggleItem(itemId: string): void {
 
 function renameItem(itemId: string, text: string): void {
   const clean = text.trim();
-  if (!clean) return;
+  // Ongewijzigd: niets te bewaren en dus ook niets te melden (zoals `renameList`).
+  if (
+    !clean ||
+    clean === findOwner(itemId)?.items.find((i) => i.id === itemId)?.text
+  )
+    return;
   updateItem(itemId, (item) => ({ ...item, text: clean }));
 }
 
@@ -418,20 +427,22 @@ function setActiveSection(section: Section): void {
 /** Kiest de weergave van een takenlijst en onthoudt die (LST-0088). */
 function setActiveTodoTab(tab: TodoTab): void {
   activeTodoTab.value = tab;
-  if (boundUser) saveTodoTab(boundUser, tab, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: alleen de weergave wordt niet onthouden (LST-0071).
+  storageWasFull(() => saveTodoTab(user, tab, browserStorage));
 }
 
 function saveCurrentView(): void {
-  if (!boundUser) return;
-  saveView(
-    boundUser,
-    {
-      section: activeSection.value,
-      listId: activeListId.value,
-      todoListId: activeTodoListId.value,
-    },
-    browserStorage,
-  );
+  const user = boundUser;
+  if (!user) return;
+  const view = {
+    section: activeSection.value,
+    listId: activeListId.value,
+    todoListId: activeTodoListId.value,
+  };
+  // Volle opslag: alleen de laatste pagina wordt niet onthouden (LST-0071).
+  storageWasFull(() => saveView(user, view, browserStorage));
 }
 
 export function useLists() {

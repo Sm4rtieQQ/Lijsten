@@ -58,6 +58,13 @@ export const LINK_EXPIRED =
 /** Vangnet voor onbekende auth-fouten (past beter dan de sync-tekst). */
 export const AUTH_GENERIC_ERROR = "Er ging iets mis. Probeer het opnieuw.";
 
+/**
+ * De opslag van het apparaat is vol, dus de wijziging is niet bewaard (§7.5).
+ * Onder het veld waarin de gebruiker typte, anders in de rode balk.
+ */
+export const STORAGE_FULL =
+  "Opslag op dit apparaat is vol. Je wijziging is niet bewaard.";
+
 /** Netwerk/transportfouten tijdens de sync. */
 const NETWORK_RULES: readonly Rule[] = [
   {

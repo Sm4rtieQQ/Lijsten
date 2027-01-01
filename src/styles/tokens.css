@@ -127,6 +127,14 @@
   --breakpoint-sm: 521px;
 
   --spacing-touch: 44px;
+  /* Waar de tekst van een itemrij begint (LST-0071), voor de rode regel
+     eronder: handvat 22px, twee tussenruimtes van 11px en 2px marge van de
+     tekst, plus het vinkje (`size-5`, dat met de browserletter meegroeit). */
+  --spacing-item-text: calc(46px + 1.25rem);
+
+  /* De melding boven in beeld (`UiBanner`, LST-0071): nooit breder dan het
+     scherm min 14px aan elke kant. */
+  --container-banner: calc(100% - 28px);
 }
 
 /*

@@ -5,6 +5,13 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 ## [Nog niet uitgebracht]
 
+### Opgelost
+
+- Is de opslag op je apparaat vol, dan zegt de app dat nu:
+  `Opslag op dit apparaat is vol. Je wijziging is niet bewaard.` Bij iets wat je typt staat de
+  melding onder het veld en blijft je tekst staan; bij afvinken, verwijderen of slepen staat ze
+  5 seconden boven in beeld. Eerder gebeurde er niets.
+
 ### Taken
 
 - De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de

@@ -164,6 +164,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
     L.toggleItem(itemId);
     L.renameItem(itemId, "havermelk");
     L.renameItem(itemId, "  ");
+    L.renameItem(itemId, "havermelk"); // ongewijzigd: geen operatie
     expect(L.lists.value[0]?.items[0]).toMatchObject({
       text: "havermelk",
       done: true,
@@ -756,6 +757,21 @@ describe("useLists — weergave van een takenlijst (LST-0088, §8.13)", () => {
     expect(loadTodoTab(USER)).toBe("overview");
 
     await L.hydrate(USER); // bv. app opnieuw geopend
+    expect(L.activeTodoTab.value).toBe("overview");
+  });
+
+  it("volle opslag: de weergave wisselt, zonder fout (LST-0071)", () => {
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("vol", "QuotaExceededError");
+      });
+    try {
+      L.setActiveTodoTab("overview");
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
     expect(L.activeTodoTab.value).toBe("overview");
   });
 

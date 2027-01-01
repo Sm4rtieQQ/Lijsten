@@ -98,6 +98,7 @@ onBeforeUnmount(() => {
     <template v-if="activeTodoListId">
       <EditableTitle
         v-if="todoList"
+        :key="todoList.id"
         :title="todoList.title"
         label="Naam van de takenlijst"
         :save="saveTitle"
