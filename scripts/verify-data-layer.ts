@@ -34,6 +34,7 @@ import {
   loadSyncMeta,
   loadTasks,
   saveTasks,
+  saveTasksPartial,
   loadTaskQueue,
   saveTaskQueue,
   loadTaskSyncMeta,
@@ -664,8 +665,8 @@ async function testCompactionBeforeFlush(): Promise<void> {
     "outbox leeg na samenvoegen + flush",
   );
 
-  // Een gefaalde create (kan na een timeout tóch op de server staan) wordt
-  // niet samengevoegd: de delete blijft en gaat mee.
+  // Een gefaalde create kan na een timeout tóch op de server staan: de delete
+  // vervangt hem en gaat zelf altijd weg (LST-0129).
   const mem2 = memoryStorage();
   const faux2 = makeFauxClient();
   saveQueue(
@@ -682,8 +683,8 @@ async function testCompactionBeforeFlush(): Promise<void> {
   );
   await flushOutbox("userA", client(faux2.backend), mem2);
   assert(
-    faux2.calls.map((c) => c.op).join(",") === "upsert,delete",
-    "gefaalde create blijft staan; de delete gaat mee",
+    faux2.calls.map((c) => c.op).join(",") === "delete",
+    "de delete vervangt de gefaalde create en gaat zelf weg",
   );
 }
 
@@ -1255,6 +1256,7 @@ function task(id: string, name: string): Task {
 async function testTaskIsolation(): Promise<void> {
   const mem = memoryStorage();
   saveTasks("userA", [task("TA", "A-taak")], mem);
+  saveTasksPartial("userA", true, mem);
   saveTasks("userB", [task("TB", "B-taak")], mem);
   saveTaskQueue(
     "userA",
@@ -1348,7 +1350,8 @@ async function testTaskIsolation(): Promise<void> {
     loadTasks("userA", mem) === null &&
       loadTaskQueue("userA", mem).length === 0 &&
       loadTaskSyncMeta("userA", mem).lastSyncedAt === null &&
-      mem.getItem("lijstjes:task-sync:userA") === null,
+      mem.getItem("lijstjes:task-sync:userA") === null &&
+      mem.getItem("lijstjes:tasks-partial:userA") === null,
     "clearUserData wist A's taken-cache, taakwachtrij en taak-sync-meta",
   );
   assert(

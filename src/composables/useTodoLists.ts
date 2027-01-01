@@ -1,15 +1,19 @@
 import {
   createOutboxEntry,
+  deletedTaskIds,
   pinnedKeys,
   pruneQueueForTodoList,
 } from "../lib/outbox";
 import { mergeTodoLists } from "../lib/pullMerge";
+import { replayTodoLists } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
+  loadTasks,
   loadTodoLists,
   saveTaskQueue,
   saveTodoLists,
+  storageWasFull,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 import { pullTodoListsFromServer } from "../lib/sync";
@@ -43,7 +47,9 @@ import {
  *   (`todo_list.reorder` zet `position`). Het apparaat zet `createdAt` en
  *   `updatedAt` (besluit 13).
  * - Verwijderen haalt ook de taken van de lijst lokaal weg en schrapt hun
- *   wachtende operaties; de server verwijdert ze mee (cascade).
+ *   wachtende operaties; de server verwijdert ze mee (cascade). Een taak die
+ *   er met een wachtende wijziging heen verhuisde krijgt een eigen
+ *   `task.delete` (LST-0093).
  */
 let boundUser: string | null = null;
 /** Verhoogd bij elk wisselen van gebruiker: een lopende pull van de vorige telt niet. */
@@ -57,7 +63,10 @@ function bind(userId: string | null): void {
   boundUser = userId;
   bindToken += 1;
   const cached = userId ? loadTodoLists(userId, browserStorage) : null;
-  todoLists.value = cached ?? [];
+  // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089).
+  todoLists.value = userId
+    ? replayTodoLists(cached ?? [], loadTaskQueue(userId, browserStorage))
+    : [];
   todoListsKnown.value = cached !== null;
 }
 onSyncUserChange(bind);
@@ -87,8 +96,11 @@ function enqueue(
 }
 
 function persist(): void {
-  if (!boundUser) return;
-  saveTodoLists(boundUser, todoLists.value, browserStorage);
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
+  // de lokale kopie loopt achter tot de volgende keer (LST-0071).
+  storageWasFull(() => saveTodoLists(user, todoLists.value, browserStorage));
   todoListsKnown.value = true;
 }
 
@@ -132,25 +144,35 @@ function renameTodoList(id: string, title: string): TaskResult {
 
 /**
  * Verwijdert een takenlijst met al zijn taken: lokaal weg, hun wachtende
- * operaties geschrapt (`pruneQueueForTodoList`), en één `todo_list.delete`
- * (de server verwijdert de taken mee).
+ * operaties geschrapt, een `task.delete` voor elke taak die er met een
+ * wachtende wijziging heen verhuisde (`pruneQueueForTodoList`), en één
+ * `todo_list.delete` (de server verwijdert de andere taken mee).
  */
 function deleteTodoList(id: string): void {
   const user = boundUser;
   if (!user || !todoLists.value.some((l) => l.id === id)) return;
   // Eerst de wachtrij (geschoond plus de delete, in één keer), dan de
   // caches (LST-0058).
+  const waiting = loadTaskQueue(user, browserStorage);
   const queue = pruneQueueForTodoList(
-    loadTaskQueue(user, browserStorage),
+    waiting,
     id,
-    tasks.taskIdsOfList(id),
+    // Ook geweigerde taken die alleen de wachtrij kent, van alle lijsten: de
+    // prune houdt degene over die in deze lijst uitkomen (LST-0111).
+    [...tasks.taskIdsOfList(id), ...tasks.refusedQueueOnlyTaskIds(waiting)],
+    (loadTasks(user, browserStorage) ?? []).flatMap((task) =>
+      task.todoListId === id ? [] : [task.id],
+    ),
   );
   // Een wachtende verhuizing uit deze lijst moet eerst aankomen; is hij
   // geparkeerd, dan wacht de delete (anders neemt de cascade de taak mee).
+  // Op een taak die toch weggaat, wacht hij niet.
+  const deleted = deletedTaskIds(queue);
   const waitForTaskIds = [
     ...new Set(
       queue.flatMap((entry) =>
-        entry.type === "task.create" || entry.type === "task.update"
+        (entry.type === "task.create" || entry.type === "task.update") &&
+        !deleted.has(entry.task.id)
           ? [entry.task.id]
           : [],
       ),
@@ -210,11 +232,23 @@ async function pullFromServer(): Promise<PullResult> {
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
   const merged = mergeTodoLists(result.data, todoLists.value, pinned);
   todoLists.value = merged;
-  saveTodoLists(user, merged, browserStorage);
+  // Vóór het opslaan: dat gooit bij een volle opslag, en de lijsten zijn dan
+  // wel binnen (LST-0090).
   todoListsKnown.value = true;
+  saveTodoLists(user, merged, browserStorage);
   return null;
 }
-registerPuller(pullFromServer, "tasks");
+
+/** Weggegooide nieuwe takenlijsten, met hun taken (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  const gone = todoLists.value.filter((l) => keys.has(`todo:${l.id}`));
+  if (gone.length === 0) return;
+  mutationCount += 1;
+  todoLists.value = todoLists.value.filter((l) => !gone.includes(l));
+  for (const list of gone) tasks.dropTasksOfDiscardedList(list.id);
+  persist();
+}
+registerPuller(pullFromServer, "tasks", dropDiscarded);
 
 export function useTodoLists() {
   return {

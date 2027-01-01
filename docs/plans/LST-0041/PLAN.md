@@ -6,7 +6,7 @@ Light plan (handoff flow "plan first"). Sources: `docs/research/05-todo-placemen
 
 A second home section, `Taken`, next to the lists overview: one day at a time (today by default) with the Unassigned block always below it. Add, tick/untick and delete tasks. The section is remembered per user and the Android back button knows about it. No detail dialog (LST-0042) and no dragging (LST-0043) yet.
 
-## Layout (after Martin's design check, see the end of this file)
+## Layout (after the user's design check, see the end of this file)
 
 ```text
 Mijn taken                           (account)      <- title follows the section
@@ -79,7 +79,7 @@ Going back past the 90-day window calls `loadTasksForDay(shownDate)`. While load
 
 ## Design points (decided: commander, 2026-12-07)
 
-All nine recommendations below were accepted. Points 1, 2, 5 and 6 are visual/product calls and stay **provisional** until Martin has seen the screenshots in the push review.
+All nine recommendations below were accepted. Points 1, 2, 5 and 6 are visual/product calls and stay **provisional** until the user has seen the screenshots in the push review.
 
 1. **The `OVERZICHT` eyebrow goes**: the switch takes its place in the pill row, per the sketch. Alternative: keep the eyebrow above the switch (costs a row). _Superseded by the design check: the orange line takes the place._
 2. **Day header when today is shown**: `Vandaag` stays visible but disabled (`aria-disabled`, muted), so the header doesn't jump. Alternative: hide it. _Superseded: `< Vandaag` is hidden on today, in a row that keeps its height._
@@ -95,7 +95,7 @@ All nine recommendations below were accepted. Points 1, 2, 5 and 6 are visual/pr
 
 Detail dialog and editing (LST-0042), drag and reorder (LST-0043), AGENTS/CHANGELOG release notes beyond the §8.13 and §4 lines this branch changes (LST-0045/release issue), `CACHE_VERSION`.
 
-## Design check (Martin, 2026-12-07)
+## Design check (the user, 2026-12-07)
 
 The first build (segmented switch, `Vandaag` button at the right of the day header) came back with changes:
 

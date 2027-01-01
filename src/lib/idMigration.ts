@@ -34,7 +34,14 @@ import { createId, isUuid } from "./utils";
 export const ID_MIGRATION_FAILED = "ID_MIGRATION_FAILED";
 
 /** Velden met één entiteit-id (`opId` hoort er bewust niet bij: alleen lokaal). */
-const ID_FIELDS = new Set(["id", "listId", "itemId", "taskId", "todoListId"]);
+const ID_FIELDS = new Set([
+  "id",
+  "listId",
+  "itemId",
+  "taskId",
+  "todoListId",
+  "fromTodoListId",
+]);
 /** Velden met een lijst van entiteit-ids. */
 const ID_LIST_FIELDS = new Set([
   "listIds",
