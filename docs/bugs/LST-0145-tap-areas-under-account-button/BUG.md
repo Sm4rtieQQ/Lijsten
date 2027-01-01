@@ -32,7 +32,7 @@ Only the invisible areas change, with steps of the spacing scale and an existing
 
 ## Fix
 
-- **LST-0145:** the second area is anchored to the right end of the pill (`after:-right-3.5`), and while the pill is unfolded it is as wide as the strip under the account button (`after:w-20`).
+- **LST-0145:** while the pill is unfolded, the second area lies against its visible right end (`after:right-0`) and is as wide as the tap area of the account button (`after:w-touch`, 44 px). Folded, nothing changes.
 - **LST-0144:** while `aria-expanded="true"`, the `outline` button in `UiIconButton.vue` has no layer of its own, and its invisible area lies above the menu (`z-10`). The button itself stays under the menu, so nothing looks different. The two day arrows use the same variant but never have `aria-expanded`.
 
 Measured on the built app, before and after the fix (the measurement reads up to 0.5 px high):
@@ -44,10 +44,12 @@ Measured on the built app, before and after the fix (the measurement reads up to
 | Account button                                            | 44.75 (same)   | 44.75 (same)  | 44.75 (same)  |
 | Menu after a tap 1 px above the bottom edge of its button | open -> closed | closed (same) | closed (same) |
 
-At 900 px wide and font size 16 the right end goes from 41.75 to 49.5. Screenshots before and after are identical in all cases, folded, unfolded, red and with the menu open, on both overviews. The page does not get wider or higher. At 360 px wide the pill takes only empty header space, and the lifted area takes only the edge of the menu, no menu item. An open dialog still lies above both areas.
+At 900 px wide and font size 16 the right end goes from 41.75 to 49.5. Screenshots before and after are identical in all cases, folded, unfolded, red and with the menu open, on both overviews. The page does not get wider or higher. At 360 px wide the pill takes only empty header space, and the lifted area takes only the edge of the menu, no menu item. At font size 9, 24 and 32 the page also stays 360 px wide on the overviews and the detail pages, and the pill takes no tap from another button. At 32 the unfolded pill used to make the overviews 379 px wide; that is gone too. An open dialog still lies above both areas.
 
 ## Verification
 
 ## Notes / Follow-ups
 
+- The first version used steps in rem (`-right-3.5` and `w-20`). The branch review found that the area then sticks out of the screen with a large font: the page became 3 px wider at 24 and 10 px at 32. `right-0` and `touch` do not depend on the font size.
 - Known limit: the outermost 2 to 3 px on the left of the unfolded pill stay 42.5 to 43.75 px high at font size 12 and 16, because of the round corner.
+- Known limit: at font size 9 ("very small" in Chrome) the pill under the account button is still lower than 44 px, folded and unfolded, 41 px at most at the right end. It was so before, because the distance below the button shrinks with the font.
