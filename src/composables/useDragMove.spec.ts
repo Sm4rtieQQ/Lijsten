@@ -8,6 +8,8 @@ import {
   useDragMove,
   type DropTarget,
 } from "./useDragMove";
+import { hideStorageFull, storageFullVisible } from "./useStorageNotice";
+import { StorageFullError } from "../lib/storage";
 
 /** jsdom kent geen `PointerEvent`; een MouseEvent met `pointerId` volstaat. */
 function pointer(type: string, x: number, y: number): PointerEvent {
@@ -125,6 +127,39 @@ describe("useDragMove (LST-0043, §8.15)", () => {
     expect(drag.target.value).toBeNull();
     window.dispatchEvent(pointer("pointerup", 0, 100));
     expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  describe("de drop mislukt (LST-0071)", () => {
+    /** Fouten uit een listener op `window` komen als `error`-event naar buiten. */
+    function dropFailing(error: unknown): unknown[] {
+      const outside: unknown[] = [];
+      const onError = (event: ErrorEvent): void => {
+        event.preventDefault();
+        outside.push(event.error);
+      };
+      window.addEventListener("error", onError);
+      const { drag, onDrop } = setup({ zone: "day", overId: "b" });
+      onDrop.mockImplementation(() => {
+        throw error;
+      });
+      drag.onHandlePointerDown("a", pointer("pointerdown", 0, 0), row);
+      window.dispatchEvent(pointer("pointermove", 0, 20));
+      window.dispatchEvent(pointer("pointerup", 0, 20));
+      window.removeEventListener("error", onError);
+      return outside;
+    }
+    afterEach(hideStorageFull);
+
+    it("volle opslag: de rode balk, geen fout naar buiten", () => {
+      expect(dropFailing(new StorageFullError(null))).toEqual([]);
+      expect(storageFullVisible.value).toBe(true);
+    });
+
+    it("een andere fout komt ongewijzigd naar buiten, zonder balk", () => {
+      const other = new Error("kapot");
+      expect(dropFailing(other)).toEqual([other]);
+      expect(storageFullVisible.value).toBe(false);
+    });
   });
 });
 

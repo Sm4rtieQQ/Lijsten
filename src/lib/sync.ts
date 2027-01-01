@@ -10,10 +10,19 @@ import {
   nextBatch,
   readyEntries,
 } from "./outbox";
-import { isParked, type OutboxEntry, type QueueKind } from "../types/sync";
+import {
+  NOT_SENT,
+  SENDING,
+  isParked,
+  mayHaveArrived,
+  type OutboxEntry,
+  type QueueKind,
+} from "../types/sync";
 import type { List, Task, TodoList } from "../types/app";
 import type { Database, TasksRow, TodoListsRow } from "./database.types";
 import { addDays } from "./localDate";
+import { isInCopy, keepInCopy } from "./sentCopy";
+import { TASK_WINDOW_DAYS } from "./taskWindow";
 import {
   loadQueue,
   saveQueue,
@@ -23,6 +32,7 @@ import {
   saveTaskQueue,
   loadTaskSyncMeta,
   saveTaskSyncMeta,
+  storageWasFull,
   queueKey,
   taskQueueKey,
   type StorageBackend,
@@ -104,8 +114,8 @@ export interface FlushResult {
 interface FlushOptions {
   /**
    * Ook de geparkeerde operaties opnieuw proberen (#10), elk één keer. Bij
-   * een volledige sync (de pill `Probeer opnieuw`, de swipe, terugkeren naar
-   * de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
+   * een volledige sync (`Probeer opnieuw` in het venster, de swipe, terugkeren
+   * naar de app) en vóór het uitloggen; niet bij de automatische flush/backoff.
    */
   retryParked?: boolean;
   /**
@@ -115,6 +125,12 @@ interface FlushOptions {
    */
   queue?: QueueKind;
 }
+
+/** Wat een mislukte poging aan een operatie verandert. */
+type FailureState = Pick<
+  OutboxEntry,
+  "attempts" | "rejections" | "lastError" | "lastCode" | "parkedAt"
+>;
 
 export async function flushOutbox(
   userId: string,
@@ -129,7 +145,20 @@ export async function flushOutbox(
   // samengevoegde wachtrij wordt meteen opgeslagen, zodat een afgebroken run
   // niet opnieuw met de oude, langere wachtrij begint.
   const queue = compactOutbox(stored);
-  if (queue.length !== stored.length) store.save(userId, queue, backend);
+  if (queue.length !== stored.length) {
+    store.save(userId, queue, backend);
+    // Gemaakt en weer verwijderd valt hier weg zonder versturen (LST-0096). Wat
+    // nog wacht, blijft uit de kopie: dat zou plek kosten die de wachtrij
+    // tijdens het versturen nodig heeft.
+    const kept = new Set(queue.map((entry) => entry.opId));
+    const leaving = stored.filter((entry) => !kept.has(entry.opId));
+    keepInCopy(
+      userId,
+      kind,
+      { before: leaving, leaving, after: queue },
+      backend,
+    );
+  }
   if (queue.length === 0) {
     return {
       ok: true,
@@ -157,25 +186,101 @@ export async function flushOutbox(
   }
 
   const done: OutboxEntry[] = [];
-  /** Gefaalde operaties met hun nieuwe stand (gemarkeerd of geparkeerd). */
-  const updated = new Map<string, OutboxEntry>();
+  /** De nieuwe stand van operaties: onderweg, gefaald of geparkeerd. */
+  const updated = new Map<string, Partial<FailureState>>();
+  /** Zoveel van `done` is al uit de opgeslagen wachtrij. */
+  let takenOut = 0;
   let syncedCount = 0;
 
   /**
-   * De wachtrij na deze run, opgebouwd vanuit de wachtrij zoals die **nu** is:
+   * De wachtrij tot nu toe, opgebouwd vanuit de wachtrij zoals die **nu** is:
    * verstuurde operaties eruit, de gefaalde bijgewerkt. Wat tijdens het
    * versturen is toegevoegd (of weggehaald, bv. door een verwijderde lijst)
-   * blijft zo staan. Verstuurde operaties komen nooit terug in de wachtrij,
-   * anders worden ze bij de retry dubbel verstuurd.
+   * blijft zo staan, ook binnen een operatie: van een gefaalde verandert alleen
+   * de stand, niet de inhoud (LST-0097). Verstuurde operaties komen nooit terug
+   * in de wachtrij, anders worden ze bij de retry dubbel verstuurd.
+   *
+   * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
+   * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
    */
-  const settle = (): OutboxEntry[] => {
+  const currentQueue = (): {
+    before: OutboxEntry[];
+    leaving: OutboxEntry[];
+    after: OutboxEntry[];
+  } => {
     const doneIds = new Set(done.map((entry) => entry.opId));
-    const next = store
+    const before = store
       .load(userId, backend)
-      .filter((entry) => !doneIds.has(entry.opId))
-      .map((entry) => updated.get(entry.opId) ?? entry);
-    store.save(userId, next, backend);
-    return next;
+      .map((entry) => ({ ...entry, ...updated.get(entry.opId) }));
+    const leaving = before.filter((entry) => doneIds.has(entry.opId));
+    const after = before.filter((entry) => !doneIds.has(entry.opId));
+    return { before, leaving, after };
+  };
+
+  /**
+   * Bewaart de wachtrij zonder het verstuurde. Wie dit aanroept, geeft het
+   * resultaat door aan `keepInCopy`: daarna staat het verstuurde nergens anders
+   * meer (LST-0096).
+   */
+  const takeOutSent = (): ReturnType<typeof currentQueue> => {
+    const queues = currentQueue();
+    store.save(userId, queues.after, backend);
+    return queues;
+  };
+
+  /**
+   * De run begon met een niet-lege wachtrij. Is zijn key nu weg, dan is de
+   * opslag van deze gebruiker tijdens het versturen gewist (uitloggen, een
+   * ander tabblad).
+   */
+  const isCleared = (): boolean => backend.getItem(store.key(userId)) === null;
+
+  /**
+   * Zet vlak vóór een request in de opslag wat de app moet weten als hij
+   * tijdens dat request dichtgaat (LST-0109): wat al verstuurd is, is weg uit
+   * de wachtrij, en de creates van dit request zijn `SENDING`. Alleen creates:
+   * de server negeert een herhaalde create, dus wat daarin gevouwen is, komt
+   * nooit aan. Eén keer schrijven, en alleen als er iets verandert.
+   *
+   * Loopt de kopie achter (volle opslag), dan blijft het verstuurde tot het
+   * eind staan (creates met hun merkteken): de kopie bijwerken zou de ruimte
+   * innemen die `finish` nodig heeft om te bewaren wat er mislukt is. Past ook deze
+   * wachtrij niet, dan blijft de vorige staan en gaat het versturen door.
+   *
+   * Geeft `false` als de opslag gewist is: dan gaat er niets meer weg.
+   */
+  const prepare = (batch: readonly OutboxEntry[]): boolean => {
+    if (isCleared()) return false;
+    const creates = batch.filter(
+      (entry) => primaryKeyOf(entry) !== null && !mayHaveArrived(entry),
+    );
+    for (const entry of creates) updated.set(entry.opId, SENDING);
+    if (creates.length === 0 && takenOut === done.length) return true;
+    const { before, leaving, after } = currentQueue();
+    const inCopy = isInCopy(
+      userId,
+      kind,
+      { before: leaving, leaving, after },
+      backend,
+    );
+    if (creates.length === 0 && !inCopy) return true;
+    storageWasFull(() => {
+      store.save(userId, inCopy ? after : before, backend);
+      if (inCopy) takenOut = done.length;
+    });
+    return true;
+  };
+
+  /**
+   * De server heeft dit hele request geweigerd: de creates die deze run als
+   * `SENDING` zette, zijn niet aangekomen. Stond het er al van een vorige run,
+   * dan blijft het staan: over dat request is niets bekend.
+   */
+  const notArrived = (batch: readonly OutboxEntry[]): void => {
+    for (const entry of batch) {
+      if (updated.get(entry.opId) === SENDING)
+        updated.set(entry.opId, NOT_SENT);
+    }
   };
 
   /**
@@ -206,8 +311,7 @@ export async function flushOutbox(
       const park =
         isParked(entry) || (single && rejections >= PARK_AFTER_ATTEMPTS);
       const keepReason = isParked(entry) && !permanent;
-      const next: OutboxEntry = {
-        ...entry,
+      const next: FailureState = {
         attempts: entry.attempts + 1,
         rejections,
         lastError: keepReason ? entry.lastError : lastError,
@@ -215,7 +319,7 @@ export async function flushOutbox(
       };
       if (park) next.parkedAt = entry.parkedAt ?? new Date().toISOString();
       updated.set(entry.opId, next);
-      if (park) block(next);
+      if (park) block(entry);
       else stop = true;
     }
     return stop;
@@ -233,11 +337,8 @@ export async function flushOutbox(
     failure: string | null,
     missingTable = false,
   ): FlushResult => {
-    // De run begon met een niet-lege wachtrij. Is zijn key nu weg, dan is de
-    // opslag van deze gebruiker tijdens het versturen gewist (uitloggen, een
-    // ander tabblad): niets opnieuw aanmaken, geen wachtrij en geen meta
-    // (LST-0058).
-    if (backend.getItem(store.key(userId)) === null) {
+    // Gewist: niets opnieuw aanmaken, geen wachtrij en geen meta (LST-0058).
+    if (isCleared()) {
       return {
         ok: failure === null,
         error: failure,
@@ -249,23 +350,26 @@ export async function flushOutbox(
         cleared: true,
       };
     }
-    const nextQueue = settle();
+    const settled = takeOutSent();
+    const nextQueue = settled.after;
     const parked = nextQueue.filter(isParked);
     const error =
       failure ??
       (parked.length > 0
         ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
         : null);
-    store.saveMeta(
-      userId,
+    const meta: SyncMeta =
       kind === "tasks" && error === null && !missingTable
         ? { lastSyncedAt: new Date().toISOString(), lastError: null }
         : {
             lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,
             lastError: error,
-          },
-      backend,
-    );
+          };
+    // Best effort, zoals `markSynced` (§7.5): past de meta niet, dan gaat het
+    // verstuurde toch de kopie in en gaat de run gewoon door.
+    storageWasFull(() => store.saveMeta(userId, meta, backend));
+    // Pas na de meta: de kopie neemt nooit de ruimte in die zij nodig heeft.
+    keepInCopy(userId, kind, settled, backend);
     return {
       ok: failure === null,
       error,
@@ -291,9 +395,31 @@ export async function flushOutbox(
   const succeeded = (entries: readonly OutboxEntry[]): void => {
     done.push(...entries);
     syncedCount += entries.length;
+    // Een geparkeerde operatie die alsnog lukt, gaat meteen uit de opslag:
+    // anders kan de gebruiker haar nog weggooien, met alles wat erachter wacht
+    // (LST-0070). Is de opslag gewist, dan blijft ze leeg. Wat er zo uit gaat,
+    // moet in de kopie staan, net als aan het eind (LST-0096).
+    if (entries.some(isParked) && backend.getItem(store.key(userId)) !== null) {
+      keepInCopy(userId, kind, takeOutSent(), backend);
+    }
+  };
+
+  /**
+   * Wat de gebruiker intussen weggooide (LST-0070) gaat de deur niet meer uit;
+   * wat daardoor veranderde, gaat in zijn nieuwe vorm. Is de opslag gewist
+   * (uitloggen), dan maakt de run af wat hij al had.
+   */
+  const dropDiscarded = (): void => {
+    if (backend.getItem(store.key(userId)) === null) return;
+    const stored = new Map(
+      store.load(userId, backend).map((entry) => [entry.opId, entry]),
+    );
+    const left = pending.flatMap((entry) => stored.get(entry.opId) ?? []);
+    pending.splice(0, pending.length, ...left);
   };
 
   for (;;) {
+    dropDiscarded();
     // Opeenvolgende creates/deletes gaan samen in één request (§7.3); wat
     // achter een geparkeerde operatie wacht, slaan we over (#10).
     const batch = nextBatch(readyEntries(pending, blocked));
@@ -303,23 +429,32 @@ export async function flushOutbox(
       if (sent.has(pending[i]!.opId)) pending.splice(i, 1);
     }
 
+    if (!prepare(batch)) return finish(null);
     const result = await applyBatch(batch, userId, client);
     if (result.ok || isAlreadyCreated(batch, result)) {
       succeeded(batch);
       continue;
     }
-    if (waitsForTable(result)) return finish(null, true);
+    if (waitsForTable(result)) {
+      notArrived(batch);
+      return finish(null, true);
+    }
 
     if (batch.length > 1 && result.code === UNIQUE_VIOLATION) {
       // Eén bestaande rij laat de hele insert mislukken. Los opnieuw versturen:
       // alleen de echte duplicaten vallen weg, de rest komt alsnog aan.
+      notArrived(batch);
       for (const entry of batch) {
+        if (!prepare([entry])) return finish(null);
         const single = await applyEntry(entry, userId, client);
         if (single.ok || isAlreadyCreated([entry], single)) {
           succeeded([entry]);
           continue;
         }
-        if (waitsForTable(single)) return finish(null, true);
+        if (waitsForTable(single)) {
+          notArrived([entry]);
+          return finish(null, true);
+        }
         // Alleen deze markeren; de nog niet geprobeerde blijven ongemoeid.
         if (markFailed([entry], single)) return finish(single.error);
       }
@@ -1101,8 +1236,7 @@ export async function pullListsFromServer(
   }
 }
 
-/** Zoveel dagen afgeronde taken houdt het apparaat bij (besluit 7, LST-0039). */
-export const TASK_WINDOW_DAYS = 90;
+export { TASK_WINDOW_DAYS };
 
 const TASK_COLUMNS =
   "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";

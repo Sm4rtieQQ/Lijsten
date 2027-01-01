@@ -50,7 +50,7 @@ name: "§3 Swipe en pill"
     duration: 600
 - takeScreenshot: sync-04-korte-swipe-geen-sync
 
-# Pill ingeklapt (na 1,5 s) aantikken; Martin beoordeelt het beeld.
+# Pill ingeklapt (na 1,5 s) aantikken; de eigenaar beoordeelt het beeld.
 - runFlow:
     file: common/wait.yaml
     env:

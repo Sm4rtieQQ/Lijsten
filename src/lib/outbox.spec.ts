@@ -16,6 +16,7 @@ import {
   nextBatch,
   nextRetryAttempt,
   pruneQueueForList,
+  wasRefused,
 } from "./outbox";
 
 const entry = (op: OutboxOpPayload): OutboxEntry => createOutboxEntry(op);
@@ -56,6 +57,50 @@ describe("pruneQueueForList", () => {
     const pruned = pruneQueueForList(queue, "gone");
     expect(pruned.map((e) => e.type)).toEqual(["list.create", "item.create"]);
     expect(queue).toHaveLength(9);
+  });
+
+  it("haalt alleen de lijst zelf uit een wachtende volgorde (LST-0097)", () => {
+    const order = {
+      ...entry({ type: "list.reorder", listIds: ["c", "gone", "a"] }),
+      attempts: 3,
+      rejections: 3,
+      parkedAt: "2026-12-31T09:00:00.000Z",
+    };
+    expect(pruneQueueForList([order], "gone")).toEqual([
+      { ...order, listIds: ["c", "a"] },
+    ]);
+    expect(order).toMatchObject({ listIds: ["c", "gone", "a"] });
+    expect(pruneQueueForList([order], "elders")).toEqual([order]);
+  });
+
+  it.each([[["gone"]], [["gone", "a"]]])(
+    "een volgorde van %j vervalt: er blijft niets te ordenen",
+    (listIds) => {
+      const order = entry({ type: "list.reorder", listIds });
+      expect(pruneQueueForList([order], "gone")).toEqual([]);
+    },
+  );
+});
+
+describe("wasRefused (LST-0111)", () => {
+  const entry = createOutboxEntry({ type: "list.delete", listId: "A" });
+
+  it.each<[string, Partial<OutboxEntry>, boolean]>([
+    ["nooit geprobeerd", {}, false],
+    ["wordt verstuurd", { attempts: 0, lastError: "" }, false],
+    [
+      "tijdelijke fout, ook na een eerdere weigering",
+      { attempts: 2, lastError: "x", rejections: 0 },
+      false,
+    ],
+    ["één keer geweigerd", { attempts: 1, rejections: 1 }, true],
+    [
+      "geparkeerd, daarna een tijdelijke fout",
+      { attempts: 4, rejections: 0, parkedAt: "2026-12-31T10:00:00.000Z" },
+      true,
+    ],
+  ])("%s", (_, state, expected) => {
+    expect(wasRefused({ ...entry, ...state } as OutboxEntry)).toBe(expected);
   });
 });
 
