@@ -215,8 +215,12 @@ export function formatCalendarDayLabel(
   return parts.join(", ");
 }
 
-/** De naam van de brede knop voor de schermlezer: `Niet ingepland, 4 taken`. */
-export function formatUnassignedLabel(count: number): string {
+/**
+ * De naam van de brede knop voor de schermlezer: `Niet ingepland, 4 taken`.
+ * `null`: het aantal is onbekend, dan alleen `Niet ingepland` (LST-0077).
+ */
+export function formatUnassignedLabel(count: number | null): string {
+  if (count === null) return "Niet ingepland";
   if (count === 0) return "Niet ingepland, geen taken";
   return `Niet ingepland, ${count === 1 ? "1 taak" : `${count} taken`}`;
 }

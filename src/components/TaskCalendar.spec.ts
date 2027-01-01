@@ -6,6 +6,7 @@ import type { Task } from "../types/app";
 
 const mocks = vi.hoisted(() => ({
   tasks: null as unknown as Ref<Task[]>,
+  tasksKnown: null as unknown as Ref<boolean>,
   lastPull: null as unknown as ShallowRef<{
     before: readonly Task[];
     after: readonly Task[];
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../composables/useTasks", () => ({
   useTasks: () => ({
     tasks: mocks.tasks,
+    tasksKnown: mocks.tasksKnown,
     lastPull: mocks.lastPull,
     toggleTask: mocks.toggleTask,
     deleteTask: mocks.deleteTask,
@@ -88,6 +90,7 @@ let restoreDialog: () => void;
 beforeEach(() => {
   restoreDialog = stubDialog();
   mocks.tasks = ref([]);
+  mocks.tasksKnown = ref(true);
   mocks.lastPull = shallowRef(null);
   mocks.today = ref(TODAY);
   mocks.toggleTask.mockReset().mockImplementation((id: string) => {
@@ -147,6 +150,45 @@ describe("TaskCalendar — kalender (LST-0086)", () => {
     await unassigned.trigger("click");
     expect(heading()).toBe("NIET INGEPLAND (0)");
     expect(testid("calendar-empty").text()).toBe("Alles is ingepland.");
+  });
+});
+
+describe("TaskCalendar — nog nooit opgehaald (LST-0077)", () => {
+  it("ophalen in plaats van leeg; nergens een aantal of 'geen taken'", async () => {
+    mocks.tasksKnown.value = false;
+    const { cell, heading, testid, unassigned, w } = setup();
+    expect(heading()).toBe("WOENSDAG 30 DECEMBER");
+    expect(testid("calendar-fetching").text()).toBe("Taken ophalen…");
+    expect(testid("calendar-empty").exists()).toBe(false);
+    expect(cell(TODAY).attributes("aria-label")).toBe("woensdag 30 december");
+    expect(unassigned.text()).toBe("Niet ingepland");
+    expect(unassigned.attributes("aria-label")).toBe("Niet ingepland");
+    expect(w.html()).not.toContain("geen taken");
+
+    await unassigned.trigger("click");
+    expect(heading()).toBe("NIET INGEPLAND");
+    expect(testid("calendar-fetching").text()).toBe("Taken ophalen…");
+  });
+
+  it("eigen taken staan er, zonder aantal; na het ophalen komen de aantallen", async () => {
+    mocks.tasksKnown.value = false;
+    const { cell, heading, rowIds, testid, unassigned } = setup([
+      ...many(9),
+      task({ plannedDate: null }),
+    ]);
+    expect(rowIds()).toHaveLength(8);
+    expect(testid("calendar-more").text()).toBe("Toon alle");
+    expect(cell(TODAY).text()).toBe("30");
+    expect(heading()).toBe("WOENSDAG 30 DECEMBER");
+    expect(unassigned.text()).toBe("Niet ingepland");
+
+    mocks.tasksKnown.value = true;
+    await nextTick();
+    expect(testid("calendar-more").text()).toBe("Toon alle 9");
+    expect(cell(TODAY).text()).toBe("309");
+    expect(heading()).toBe("WOENSDAG 30 DECEMBER (9)");
+    expect(unassigned.text()).toBe("Niet ingepland1");
+    expect(unassigned.attributes("aria-label")).toBe("Niet ingepland, 1 taak");
   });
 });
 

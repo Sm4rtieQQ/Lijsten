@@ -9,8 +9,10 @@ import {
   browserStorage,
   loadTaskQueue,
   loadTasks,
+  loadTasksPartial,
   saveTaskQueue,
   saveTasks,
+  saveTasksPartial,
   storageWasFull,
 } from "../lib/storage";
 import { supabase } from "../lib/supabase";
@@ -62,6 +64,12 @@ import {
  *   `removeTasksOfList` aanroept.
  */
 const tasks: Ref<Task[]> = ref([]);
+/**
+ * Zijn de taken van deze gebruiker ooit opgehaald (LST-0077)? Zo niet, dan zijn
+ * `tasks` alleen de taken die hier zijn toegevoegd, en weet de app niet of er
+ * op de server meer staan: geen tekst mag dan zeggen dat er niets is.
+ */
+const tasksKnown: Ref<boolean> = ref(false);
 /** Afgeronde taken van dagen buiten het venster, per `completedOn`. */
 const olderDays: Ref<Record<string, Task[]>> = ref({});
 /**
@@ -111,14 +119,19 @@ function bind(userId: string | null): void {
   olderDays.value = {};
   olderDaysStale = false;
   lastPull.value = null;
+  const cached = userId ? loadTasks(userId, browserStorage) : null;
   // De kopie kan achterlopen op de wachtrij (volle opslag, LST-0089).
   tasks.value = userId
     ? replayTasks(
-        loadTasks(userId, browserStorage) ?? [],
+        cached ?? [],
         loadTaskQueue(userId, browserStorage),
         inTaskWindow,
       )
     : [];
+  tasksKnown.value =
+    userId !== null &&
+    cached !== null &&
+    !loadTasksPartial(userId, browserStorage);
 }
 onSyncUserChange(bind);
 // Laadt deze module pas na het binden (lazy import), dan meteen meedoen.
@@ -146,12 +159,24 @@ function enqueue(
   markDirty();
 }
 
+/**
+ * De enige plek hier die de taken-cache schrijft. Zijn de taken nog nooit opgehaald,
+ * dan staat dat er al bij vóór de cache er staat, en gaat het pas weg als de
+ * opgehaalde taken zijn opgeslagen. Mislukt een schrijfactie, dan telt een
+ * onvolledige cache dus nooit als opgehaald (LST-0077).
+ */
+function saveCache(user: string): void {
+  if (!tasksKnown.value) saveTasksPartial(user, true, browserStorage);
+  saveTasks(user, tasks.value, browserStorage);
+  if (tasksKnown.value) saveTasksPartial(user, false, browserStorage);
+}
+
 function persist(): void {
   const user = boundUser;
   if (!user) return;
   // Volle opslag: de wijziging staat al in de wachtrij en gaat dus mee; alleen
   // de lokale kopie loopt achter tot de volgende keer (LST-0071).
-  storageWasFull(() => saveTasks(user, tasks.value, browserStorage));
+  storageWasFull(() => saveCache(user));
 }
 
 function findTask(id: string): Task | undefined {
@@ -576,7 +601,10 @@ async function pullFromServer(afterDiscard = false): Promise<PullResult> {
 
   const result = await pullTasksFromServer(user, supabase, localDateString());
   if (token !== bindToken) return PULL_DROPPED; // gebruiker gewisseld
-  if (result.missingTable) return null;
+  if (result.missingTable) {
+    tasksKnown.value = true; // zonder tabel zijn er nog geen taken
+    return null;
+  }
   if (result.error) return result.error;
   const pinnedAfter = pinnedKeys(loadTaskQueue(user, browserStorage));
   if (mutationCount !== mutationsBefore || pinnedAfter === null) {
@@ -591,7 +619,8 @@ async function pullFromServer(afterDiscard = false): Promise<PullResult> {
   );
   lastPull.value = { before: tasks.value, after: merged };
   tasks.value = merged;
-  saveTasks(user, merged, browserStorage);
+  tasksKnown.value = true;
+  saveCache(user);
   if (olderDaysStale) {
     const days = await Promise.all(
       Object.keys(olderDays.value).map(loadTasksForDay),
@@ -616,6 +645,7 @@ registerPuller(pullFromServer, "tasks", dropDiscarded);
 export function useTasks() {
   return {
     tasks,
+    tasksKnown,
     olderDays,
     lastPull,
     addTask,

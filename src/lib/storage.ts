@@ -83,6 +83,12 @@ const flushLeaseKey = (userId: string): string =>
  * weggooien; de taak-sync-meta zou hij bij elke flush overschrijven.
  */
 const tasksKey = (userId: string): string => `lijstjes:tasks:${userId}`;
+/**
+ * Staat er alleen als de taken-cache is geschreven vóór de taken ooit zijn
+ * opgehaald (LST-0077): de cache is dan niet volledig.
+ */
+const tasksPartialKey = (userId: string): string =>
+  `lijstjes:tasks-partial:${userId}`;
 const taskQueueKey = (userId: string): string =>
   `lijstjes:task-queue:${userId}`;
 const taskSyncMetaKey = (userId: string): string =>
@@ -165,6 +171,23 @@ export function saveTasks(
   backend: StorageBackend = browserStorage,
 ): void {
   write(backend, tasksKey(userId), JSON.stringify(tasks));
+}
+
+/** Is de taken-cache geschreven vóór de taken ooit zijn opgehaald? */
+export function loadTasksPartial(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): boolean {
+  return backend.getItem(tasksPartialKey(userId)) !== null;
+}
+
+export function saveTasksPartial(
+  userId: string,
+  partial: boolean,
+  backend: StorageBackend = browserStorage,
+): void {
+  if (partial) write(backend, tasksPartialKey(userId), "true");
+  else backend.removeItem(tasksPartialKey(userId));
 }
 
 /** Leest de takenlijsten-cache van één gebruiker. `null` = nog nooit opgeslagen. */
@@ -405,6 +428,7 @@ export function clearUserData(
   backend.removeItem(todoTabKey(userId));
   backend.removeItem(flushLeaseKey(userId));
   backend.removeItem(tasksKey(userId));
+  backend.removeItem(tasksPartialKey(userId));
   backend.removeItem(taskQueueKey(userId));
   backend.removeItem(taskSyncMetaKey(userId));
   backend.removeItem(todoListsKey(userId));
@@ -419,6 +443,7 @@ export {
   todoTabKey,
   flushLeaseKey,
   tasksKey,
+  tasksPartialKey,
   taskQueueKey,
   taskSyncMetaKey,
   todoListsKey,

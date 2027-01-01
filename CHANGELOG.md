@@ -43,6 +43,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   kalender van vijf weken met per dag hoeveel taken er open staan. Tik op een dag voor de
   taken van die dag, en op `Open deze dag` om hem in `Per dag` te openen. De app onthoudt welke
   weergave je het laatst gebruikte.
+- Zolang je taken nog niet zijn opgehaald, staat er `Taken ophalen…` in plaats van
+  `Geen open taken`, `Niets gepland.` of `Alles is ingepland.`, en staan er geen aantallen op
+  de kaarten, in de koppen en in de kalender.
 
 ### Synchroniseren
 

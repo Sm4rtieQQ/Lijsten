@@ -7,7 +7,8 @@ import IconCheck from "../icons/IconCheck.vue";
  * Dagvak van de kalender (LST-0085): een knop met een tekst en een markering.
  * - `day`: het dagnummer met daaronder het aantal open taken, of het vinkje
  *   als er niets open staat en er wel iets is afgerond;
- * - `wide`: over de volle breedte (`Niet ingepland`), altijd met het aantal.
+ * - `wide`: over de volle breedte (`Niet ingepland`), altijd met het aantal,
+ *   tenzij dat onbekend is (`open` is `null`, LST-0077).
  *
  * `label` wordt de verplichte `aria-label`. De toestand staat in attributen:
  * gekozen `aria-pressed`, vandaag `aria-current="date"`, voorbij `data-past`,
@@ -20,7 +21,7 @@ const props = withDefaults(
     variant?: Variant;
     text: string;
     label: string;
-    open?: number;
+    open?: number | null;
     done?: number;
     selected: boolean;
     today?: boolean;
@@ -40,7 +41,9 @@ const variants: Record<Variant, string> = {
   wide: "w-full justify-between border-row-line px-3 py-0 aria-pressed:border-accent-line",
 };
 
-const showCount = computed(() => props.variant === "wide" || props.open > 0);
+const showCount = computed(
+  () => props.open !== null && (props.variant === "wide" || props.open > 0),
+);
 
 const el = ref<HTMLButtonElement | null>(null);
 
