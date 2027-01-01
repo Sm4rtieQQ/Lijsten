@@ -9,6 +9,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 
 - De pagina van een takenlijst toont rechtsboven hoeveel taken er nog open staan, net als de
   kaart in het overzicht.
+- Elke taak heeft een potlood waarmee je hem wijzigt. Tikken op de naam vinkt de taak nu af,
+  en nog eens tikken maakt dat ongedaan, net als bij een lijstje.
 
 ### Synchroniseren
 

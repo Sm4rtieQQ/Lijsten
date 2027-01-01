@@ -36,8 +36,8 @@ const ARROW_FLASH_MS = 300;
  * twee-staps knop (§8.6).
  *
  * `TodoListDetailView` geeft de terugknop door via `handleBack` (§8.13): eerst een open
- * veld, dan een gewapende knop, dan terug naar vandaag. Tikken op een taak
- * opent het detailvenster (`TaskDetailDialog`, LST-0042); dat sluit zelf
+ * veld, dan een gewapende knop, dan terug naar vandaag. Het potlood op een
+ * taak opent het detailvenster (`TaskDetailDialog`, LST-0042); dat sluit zelf
  * via `UiDialog`, dus de terugknop gaat eerst naar hem.
  *
  * Slepen (LST-0043, §8.15): het handvat van een rij start `useDragMove` met

@@ -260,7 +260,8 @@ verleden dagen en het gedrag van de zwevende kopie onder een echte vinger.
 - [ ] **Taak slepen met de vinger** binnen de dag, naar Niet ingepland en op een pijl (vorige/
       volgende dag): kopie volgt de vinger, de dagkop blijft staan, de taak komt op de juiste
       plek — _LST-0043, AGENTS.md §8.15_
-- [ ] **Tik op een taak** opent het detailvenster; de terugknop sluit eerst dat venster — _LST-0042_
+- [ ] **Tik op de naam** van een taak vinkt hem af, nog een tik maakt dat ongedaan; er opent geen venster — _LST-0079_
+- [ ] **Potlood** op een taak opent in één tik het detailvenster; de terugknop sluit eerst dat venster — _LST-0042, LST-0079_
 
 ## 6. Weergave: donker (LST-0053)
 

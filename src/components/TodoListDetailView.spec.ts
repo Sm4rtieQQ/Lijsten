@@ -154,7 +154,7 @@ describe("TodoListDetailView — de pagina van een takenlijst (LST-0051)", () =>
     try {
       wrapper = mount(TodoListDetailView, { attachTo: document.body });
       await wrapper
-        .get("[data-task-id=t1] [data-testid=task-name]")
+        .get("[data-task-id=t1] [data-testid=task-edit]")
         .trigger("click");
       expect(wrapper.get("dialog").attributes("open")).toBeDefined();
       expect(
