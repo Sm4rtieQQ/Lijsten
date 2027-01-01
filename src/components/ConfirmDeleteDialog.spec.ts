@@ -23,7 +23,7 @@ describe("ConfirmDeleteDialog — takenlijst (LST-0051)", () => {
     restore();
   });
 
-  async function open(openTasks: number): Promise<VueWrapper> {
+  async function open(openTasks: number | null): Promise<VueWrapper> {
     wrapper = mount(ConfirmDeleteDialog, {
       props: { list: { title: "Werk" }, kind: "todoList", openTasks },
       attachTo: document.body,
@@ -62,6 +62,51 @@ describe("ConfirmDeleteDialog — takenlijst (LST-0051)", () => {
     expect(w.get("input").attributes("aria-describedby")).toBe(
       note.attributes("id"),
     );
+  });
+
+  it("aantal onbekend: 'alle taken' zonder getal, op dezelfde plek (LST-0110)", async () => {
+    const w = await open(null);
+    const note = w.get('[data-testid="delete-open-tasks"]');
+    expect(note.text()).toBe("Verwijdert ook alle taken in deze lijst.");
+    expect(w.get("input").attributes("aria-describedby")).toBe(
+      note.attributes("id"),
+    );
+
+    // Verwijderen blijft mogelijk.
+    await w.get("input").setValue("Werk");
+    await w.get("form").trigger("submit");
+    expect(w.emitted("confirm")).toHaveLength(1);
+  });
+
+  it("de taken komen binnen terwijl de dialoog open is: dezelfde regel krijgt het aantal, of verdwijnt bij nul (LST-0110)", async () => {
+    const w = await open(null);
+    const line = w.get('[data-testid="delete-open-tasks"]').element;
+    await w.get("input").setValue("We");
+
+    await w.setProps({ openTasks: 2 });
+    const note = w.get('[data-testid="delete-open-tasks"]');
+    expect(note.element).toBe(line);
+    expect(note.text()).toBe("Verwijdert ook 2 open taken.");
+    expect(w.get("input").element.value).toBe("We");
+
+    await w.setProps({ openTasks: 0 });
+    expect(w.find('[data-testid="delete-open-tasks"]').exists()).toBe(false);
+    expect(w.get("input").attributes("aria-describedby")).toBeUndefined();
+    expect(w.get("input").element.value).toBe("We");
+  });
+
+  it("de dialoog van een lijstje heeft de regel nooit (LST-0110)", async () => {
+    for (const props of [{}, { openTasks: null }, { openTasks: 3 }]) {
+      const w = mount(ConfirmDeleteDialog, {
+        props: { list: { title: "Boodschappen" }, ...props },
+        attachTo: document.body,
+      });
+      await nextTick();
+      expect(w.text()).toContain("LIJST VERWIJDEREN");
+      expect(w.text()).not.toContain("Verwijdert ook");
+      expect(w.get("input").attributes("aria-describedby")).toBeUndefined();
+      w.unmount();
+    }
   });
 
   it("alleen de exacte naam bevestigt; anders een inline fout", async () => {

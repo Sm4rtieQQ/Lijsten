@@ -102,16 +102,14 @@ beforeEach(async () => {
     owner_id: USER,
     title: "Boodschappen",
     created_at: AT,
-    list_items: [
-      {
-        id: ITEM,
-        list_id: LIST,
-        text: "Melk",
-        done: false,
-        position: 0,
-        created_at: AT,
-      },
-    ],
+  });
+  server.seed("list_items", {
+    id: ITEM,
+    list_id: LIST,
+    text: "Melk",
+    done: false,
+    position: 0,
+    created_at: AT,
   });
   server.seed("todo_lists", {
     id: TODO,
@@ -474,7 +472,9 @@ describe("discardParked — verloop (LST-0070)", () => {
       "Bouwmarkt",
     ]);
     // De nep-server voegt items niet in hun lijst: kijk in de tabel zelf.
-    const saved = [...server.tables.get("list_items")!.values()];
+    const saved = [...server.tables.get("list_items")!.values()].filter(
+      (row) => row.id !== ITEM,
+    );
     expect(saved).toMatchObject([{ list_id: id, text: "Schroeven" }]);
     expect(parked.value).toEqual([]);
     expect(loadQueue(USER)).toEqual([]);
