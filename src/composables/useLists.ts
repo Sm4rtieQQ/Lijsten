@@ -4,6 +4,7 @@ import {
   createOutboxEntry,
   pinnedKeys,
   pruneQueueForList,
+  reviveLists,
 } from "../lib/outbox";
 import { mergeLists } from "../lib/pullMerge";
 import { replayLists } from "../lib/replayQueue";
@@ -206,7 +207,19 @@ async function pullFromServer(): Promise<PullResult> {
   // Vóór én na: een ander tabblad kan een geparkeerde operatie intussen
   // verstuurd hebben, terwijl het antwoord nog van daarvoor is.
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]);
+  const revived = reviveLists(
+    loadQueue(user, browserStorage),
+    data,
+    lists.value,
+    (list) => ({ type: "list.create", listId: list.id, title: list.title }),
+  );
+  for (const id of revived.ids) pinned.add(`list:${id}`);
   const merged = mergeLists(data, lists.value, pinned);
+  if (revived.ids.size > 0) {
+    // De volgorde zet hem terug op zijn plek.
+    const listIds = merged.map((list) => list.id);
+    enqueue({ type: "list.reorder", listIds }, revived.queue);
+  }
   lists.value = merged;
   listsKnown.value = true;
   saveLists(user, merged, browserStorage);

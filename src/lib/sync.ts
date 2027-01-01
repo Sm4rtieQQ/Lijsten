@@ -9,6 +9,7 @@ import {
   isPermanentError,
   nextBatch,
   readyEntries,
+  wasRefused,
   withoutSent,
 } from "./outbox";
 import {
@@ -302,7 +303,8 @@ export async function flushOutbox(
   const prepare = (batch: readonly OutboxEntry[]): boolean => {
     if (isCleared()) return false;
     const marked = batch.filter(
-      (entry) => needsMarker(entry) && !mayHaveArrived(entry),
+      (entry) =>
+        needsMarker(entry) && (!mayHaveArrived(entry) || wasRefused(entry)),
     );
     for (const entry of marked) updated.set(entry.opId, SENDING);
     if (marked.length === 0 && takenOut === done.length) return true;
@@ -654,6 +656,9 @@ function primaryKeyOf(entry: OutboxEntry): string | null {
  * - Een taak die van lijst wisselt, of misschien (oudere wachtrij): na
  *   samenvoegen met de weg terug lijkt hij nooit weg geweest. Gaat die lijst
  *   dan weg, dan blijft de taak op de server in de andere staan (LST-0118).
+ *
+ * Ook bij een herhaling na een weigering: `compactOutbox` mag een geweigerde
+ * wijziging vervangen, een misschien aangekomen niet (LST-0114).
  *
  * Al het andere doet bij een tweede keer versturen gewoon zijn werk.
  */

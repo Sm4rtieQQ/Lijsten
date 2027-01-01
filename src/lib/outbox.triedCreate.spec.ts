@@ -45,7 +45,7 @@ const KINDS = {
 const as = (entry: OutboxEntry, state: object) =>
   ({ ...entry, ...state }) as OutboxEntry;
 
-describe.each(Object.entries(KINDS))("%s", (_kind, ops) => {
+describe.each(Object.entries(KINDS))("%s", (kind, ops) => {
   const { create, update, remove } = ops;
 
   describe.each(Object.entries(TRIED))("create %s", (_name, tried) => {
@@ -70,9 +70,13 @@ describe.each(Object.entries(KINDS))("%s", (_kind, ops) => {
     expect(compactOutbox([create, update, remove])).toEqual([]);
   });
 
-  it("zonder create blijft een geparkeerde update staan (LST-0114)", () => {
+  it("zonder create: alleen een geweigerde update van een taak vervalt (LST-0114)", () => {
     const parked = as(update, PARKED);
-    expect(compactOutbox([parked, remove])).toEqual([parked, remove]);
+    expect(compactOutbox([parked, remove])).toEqual(
+      kind === "task" ? [remove] : [parked, remove],
+    );
+    const failed = as(update, FAILED);
+    expect(compactOutbox([failed, remove])).toEqual([failed, remove]);
   });
 });
 
