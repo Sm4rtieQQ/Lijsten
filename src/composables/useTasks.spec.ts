@@ -832,11 +832,13 @@ describe("useTasks — zijn de taken ooit opgehaald? (LST-0077)", () => {
 
   it("volle opslag bij 'onvolledig': dan ook geen cache die als opgehaald telt", () => {
     failWritesTo(tasksPartialKey(USER));
-    expect(() => T.addTask({ todoListId: "L1", name: "x" })).toThrow();
+    // De taak staat al in de wachtrij; alleen de kopie ontbreekt (LST-0071).
+    expect(() => T.addTask({ todoListId: "L1", name: "x" })).not.toThrow();
     vi.restoreAllMocks();
 
     expect(loadTasks(USER)).toBeNull();
     restart();
+    expect(names()).toEqual(["x"]);
     expect(T.tasksKnown.value).toBe(false);
   });
 
