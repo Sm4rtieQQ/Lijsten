@@ -137,6 +137,35 @@ describe("TasksSection — slepen (LST-0043)", () => {
     expect(mocks.moveTask).not.toHaveBeenCalled();
   });
 
+  it("de ruimte boven en onder de dag hoort er tijdens een sleep bij (LST-0153)", async () => {
+    const strips = ["before:h-4", "before:bottom-full", "after:h-9"];
+    const all = expect.arrayContaining(strips);
+    // Niet zonder sleep: dan pakken ze een tik op de knoppen ernaast af.
+    expect(zone("day").classes()).not.toContain("before:h-4");
+    expect(zone("day").classes()).not.toContain("after:h-9");
+    await dragOver("d1", row("d2").element);
+    expect(zone("day").classes()).toEqual(all);
+    expect(zone("unassigned").classes()).not.toContain("after:h-9");
+    // Even hoog als de marges die ze vullen.
+    expect(w().get("[data-testid=day-header]").classes()).toContain("mb-4");
+    expect(zone("unassigned").classes()).toContain("mt-9");
+  });
+
+  it("dag → de kop `Niet ingepland`: vooraan, met de lijn boven de eerste taak (LST-0153, d46)", async () => {
+    // De rijen staan onder de vinger (die hangt op y = 100).
+    const rect = { left: 0, right: 300, top: 200, bottom: 250 } as DOMRect;
+    row("u1").element.getBoundingClientRect = () => rect;
+    await dragOver("d1", w().get("[data-testid=unassigned-heading]").element);
+    expect(row("u1").attributes("data-drop")).toBe("before");
+    expect(zone("unassigned").attributes("data-drop-active")).toBeUndefined();
+    await drop();
+    expect(mocks.moveTask).toHaveBeenCalledWith("d1", null, [
+      "d1",
+      "u1",
+      "rolled",
+    ]);
+  });
+
   it("de klik aan het eind van een sleep vinkt de taak eronder niet af (LST-0079)", async () => {
     const name = row("d2").get("[data-testid=task-name]");
     await dragOver("d1", name.element);
@@ -149,7 +178,7 @@ describe("TasksSection — slepen (LST-0043)", () => {
   });
 
   it("dag → Niet ingepland (achteraan): moveTask met datum null; het blok licht gestippeld op", async () => {
-    await dragOver("d1", w().get("[data-testid=unassigned-heading]").element);
+    await dragOver("d1", w().get("[data-testid=unassigned-add]").element);
     expect(zone("unassigned").attributes("data-drop-active")).toBe("true");
     await drop();
     expect(mocks.moveTask).toHaveBeenCalledWith("d1", null, [

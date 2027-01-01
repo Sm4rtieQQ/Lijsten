@@ -96,7 +96,7 @@ const rowReducedMotion = "motion-reduce:transition-none";
 
 /** Sleephandvat, zelfde als bij een item; alleen hier neemt een vinger het gebaar over (§8.15). */
 const handleClasses =
-  "relative block w-[22px] flex-none touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:my-auto after:min-h-touch after:-left-[5px] after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
+  "relative block w-[22px] flex-none touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:my-auto after:min-h-touch after:-left-handle-edge after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
 
 /**
  * Afgevinkt grijs en doorgestreept, net als een item (§8.5). Gewone tekst, geen

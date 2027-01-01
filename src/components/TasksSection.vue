@@ -328,6 +328,15 @@ const arrowClasses =
 const zoneClasses =
   "rounded-md outline-offset-4 data-drop-active:outline-2 data-drop-active:outline-accent data-drop-active:outline-dashed";
 
+/**
+ * De ruimte onder de dagkop (`mb-4`) en die tussen de twee blokken (`mt-9`)
+ * horen tijdens een sleep bij de dag: vooraan en achteraan (LST-0153).
+ * Onzichtbaar en buiten de omlijning. Alleen tijdens een sleep: anders pakken
+ * ze een tik af van de knoppen ernaast.
+ */
+const dayGapClasses =
+  "relative before:absolute before:inset-x-0 before:bottom-full before:h-4 before:content-[''] after:absolute after:inset-x-0 after:top-full after:h-9 after:content-['']";
+
 const dayLoading = computed(() => olderState.value === "loading");
 /** Zonder aantal tot de taken een keer zijn opgehaald (LST-0077). */
 const unassignedHeading = computed(() =>
@@ -452,7 +461,10 @@ const zones = computed(() => [
     <div
       v-for="zone in zones"
       :key="zone.name"
-      :class="[{ 'mt-9': zone.name === 'unassigned' }, zoneClasses]"
+      :class="[
+        zone.name === 'unassigned' ? 'mt-9' : draggingId && dayGapClasses,
+        zoneClasses,
+      ]"
       v-bind="zoneAttrs(zone.name)"
       :data-testid="zone.testid"
     >

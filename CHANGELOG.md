@@ -154,6 +154,11 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Ook de tekst van een item, het sleephandvat op een kaart en de sync-pill onder de accountknop
   zijn makkelijker te raken.
 - Met een kleine letter in de browser sluit een tik op de onderrand van de accountknop het menu weer.
+- Slepen heeft geen dode plekken meer: laat je een item, taak of kaart tussen twee andere los, dan
+  landt hij waar de oranje lijn staat. Eerder gebeurde er dan niets, of kwam een taak achteraan.
+- Laat je een taak los boven de eerste taak, bijvoorbeeld op de kop `Niet ingepland`, dan komt hij
+  vooraan.
+- Het sleephandvat van een item of taak pak je op je telefoon nu vanaf de rand van het scherm.
 
 ### Inloggen
 

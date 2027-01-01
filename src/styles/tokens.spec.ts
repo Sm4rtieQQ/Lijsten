@@ -360,6 +360,17 @@ describe("klikvlakken (§9, LST-0137)", () => {
     );
   });
 
+  it("het handvat van een item en een taak is tot de schermrand te raken (LST-0152)", () => {
+    const theme = /^@theme \{[\s\S]*?^\}/m.exec(tokensCss)?.[0] ?? "";
+    expect(token(theme, "--spacing-handle-edge")).toBe("26px");
+    for (const name of ["ItemRow", "TaskRow"]) {
+      const row = sources[`components/${name}.vue`] ?? "";
+      expect(/handleClasses =\s*"([^"]*)"/.exec(row)?.[1]).toContain(
+        "after:min-h-touch after:-left-handle-edge after:right-0 ",
+      );
+    }
+  });
+
   // De accountknop ligt over de bovenkant van de pill: onder de knop houdt de
   // pill een eigen klikvlak van 44px. Dat hangt aan de wortel, want de pill
   // zelf knipt af (`overflow-hidden`).
