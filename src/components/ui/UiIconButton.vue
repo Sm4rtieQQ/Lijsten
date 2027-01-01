@@ -48,8 +48,10 @@ const hitArea = "after:absolute after:content-['']";
 
 const variants: Record<Variant, string> = {
   /* Het klikvlak eindigt op de onderrand en ligt boven (`z-1`): de sync-pill
-     eronder houdt zo zijn eigen 44px (LST-0140). */
-  outline: `relative z-1 grid size-[38px] place-items-center rounded-md border border-line p-2 text-muted hover:border-accent-line hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent aria-expanded:text-on-accent [&_svg]:block [&_svg]:size-full ${hitArea} after:-bottom-px after:left-1/2 after:size-touch after:-translate-x-1/2`,
+     eronder houdt zo zijn eigen 44px (LST-0140). Is het menu open, dan ligt
+     alleen het klikvlak daarboven: met een kleine letter valt het menu over de
+     onderrand van de knop (LST-0144). */
+  outline: `relative z-1 grid size-[38px] place-items-center rounded-md border border-line p-2 text-muted hover:border-accent-line hover:text-accent aria-expanded:z-auto aria-expanded:border-accent aria-expanded:bg-accent aria-expanded:text-on-accent [&_svg]:block [&_svg]:size-full ${hitArea} after:-bottom-px after:left-1/2 after:size-touch after:-translate-x-1/2 aria-expanded:after:z-10`,
   ghost: `relative size-[30px] flex-none rounded-sm p-[7px] text-icon hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${hitArea} after:inset-[-7px]`,
   /* De knop is in rem, het klikvlak nooit kleiner dan 44px (LST-0137). */
   "ghost-round": `size-11 rounded-pill p-3 text-subtle transition-all duration-180 ease-[ease] hover:bg-accent-soft hover:text-accent-dark focus-visible:bg-accent-soft focus-visible:text-accent-dark [&_svg]:size-full ${hitArea} after:top-1/2 after:left-1/2 after:size-touch-grow after:-translate-1/2 after:rounded-pill`,

@@ -183,12 +183,13 @@ const tooltip = computed(
  * rand. Maten = zichtbare maat + 2 × de rand.
  *
  * In het overzicht ligt de accountknop over de bovenkant van die rand. Een
- * tweede klikvlak, iets lager, houdt de ingeklapte pill ook daar 44px hoog
- * (LST-0140). Het hangt aan de wortel (`relative`): binnen de knop zou
+ * tweede klikvlak, iets lager, houdt de pill ook daar 44px hoog (LST-0140).
+ * Het ligt rechts, uitgeklapt zo breed als de strook onder de accountknop
+ * (LST-0145). Het hangt aan de wortel (`relative`): binnen de knop zou
  * `overflow-hidden` het afknippen.
  */
 const pill = [
-  "after:absolute after:top-1/2 after:mt-1.5 after:h-touch after:w-touch-grow after:-translate-y-1/2 after:content-['']",
+  "after:absolute after:-right-3.5 after:top-1/2 after:mt-1.5 after:h-touch after:w-touch-grow group-data-[collapsed=false]:after:w-20 after:-translate-y-1/2 after:content-['']",
   "-mx-[14px] -my-touch-edge inline-flex min-h-touch-grow max-w-sync-pill min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-touch-edge border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
   "[transition:min-width_0.3s_ease,min-height_0.3s_ease,max-width_0.3s_ease,padding_0.3s_ease,background-color_0.18s_ease,color_0.18s_ease]",
   "disabled:cursor-default disabled:px-1 focus-visible:outline-offset-[-13px]",
