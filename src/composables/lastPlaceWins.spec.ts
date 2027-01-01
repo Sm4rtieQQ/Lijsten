@@ -24,7 +24,7 @@ import { useTodoLists } from "./useTodoLists";
 
 /**
  * De laatst gekozen plek van een taak wint, op de server en op het apparaat
- * (LST-0099, LST-0131). Echte sync en opslag, tegen een nep-Supabase.
+ * (LST-0099, LST-0131, LST-0143). Echte sync en opslag, tegen een nep-Supabase.
  */
 const USER = "00000000-0000-4000-8000-0000000000a9";
 const DAY = "2027-01-04";
@@ -37,6 +37,8 @@ const TODO = useTodoLists();
 let server: ReturnType<typeof fakeSupabase>;
 /** De server weigert de nieuwe taak `a`. */
 let refused = false;
+/** Verzoeken komen aan, maar hun antwoord niet. */
+let answerLost = false;
 let listId = "";
 
 function ok(result: { ok: boolean; id?: string }): string {
@@ -75,8 +77,10 @@ async function expectPlaces(chosen: Place[]): Promise<void> {
 
 beforeEach(async () => {
   refused = false;
+  answerLost = false;
   localStorage.clear();
   server = fakeSupabase({
+    answerLost: () => answerLost,
     errorFor: ({ table, op, rows }) =>
       refused && table === "tasks" && op === "upsert" && rows[0]?.name === "a"
         ? { code: "42501", message: "geweigerd" }
@@ -180,6 +184,78 @@ describe("een volgorde die moest wachten (LST-0131)", () => {
     TASKS.moveTaskToDate(d, OTHER_DAY);
     await flushNow();
     expect(waitingOrders()).toEqual([[SENT_PLACE, a, b, c]]);
+    refused = false;
+    const chosen = onDevice();
+    await syncWithServer();
+    await expectPlaces(chosen);
+  });
+
+  it.each(["geaccepteerd", "verwijderd"])(
+    "het antwoord op de nieuwe taak raakt kwijt en de geweigerde wordt %s (LST-0143)",
+    async (end) => {
+      const d = add("d");
+      TASKS.reorderTasks([d, a, b, c]);
+      TASKS.moveTaskToDate(d, OTHER_DAY);
+      answerLost = true;
+      await flushNow();
+      answerLost = false;
+      // Aangekomen, maar het apparaat weet dat niet: de create wacht nog.
+      const sent = onDevice().find(([name]) => name === "d");
+      expect(onServer()).toContainEqual(sent);
+      expect(loadTaskQueue(USER).map((entry) => entry.type)).toEqual([
+        "task.create",
+        "task.reorder",
+        "task.create",
+      ]);
+
+      if (end === "geaccepteerd") refused = false;
+      else TASKS.deleteTask(a);
+      const chosen = onDevice();
+      await syncWithServer();
+      await expectPlaces(chosen);
+    },
+  );
+
+  it("kwijtgeraakt antwoord na een verhuizing naar een andere lijst (LST-0143)", async () => {
+    const other = ok(TODO.createTodoList("B"));
+    ok(TASKS.addTask({ todoListId: other, name: "e", plannedDate: DAY }));
+    await syncWithServer();
+    const d = add("d");
+    TASKS.reorderTasks([d, a, b, c]);
+    TASKS.updateTask(d, { todoListId: other });
+    answerLost = true;
+    await flushNow();
+    answerLost = false;
+    expect(waitingOrders()).toEqual([[SENT_PLACE, a, b, c]]);
+
+    refused = false;
+    const chosen = onDevice();
+    expect(chosen).toContainEqual(["d", DAY, 1]); // achter `e`
+    await syncWithServer();
+    await expectPlaces(chosen);
+    const row = server.rows("tasks").find(({ id }) => id === d);
+    expect(row?.todo_list_id).toBe(other);
+  });
+
+  it("een nieuwere volgorde blijft de nieuwe taak noemen, ook na nog een poging (LST-0143)", async () => {
+    const x = add("x", OTHER_DAY);
+    await syncWithServer();
+    const d = add("d");
+    TASKS.reorderTasks([d, a, b, c]);
+    TASKS.moveTask(d, OTHER_DAY, [x, d]);
+    answerLost = true;
+    for (const attempts of [1, 2]) {
+      await flushNow(); // voegt de wachtrij elke keer opnieuw samen
+      const created = loadTaskQueue(USER).find(
+        (entry) => entry.type === "task.create" && entry.task.id === d,
+      );
+      expect(created?.attempts).toBe(attempts);
+      expect(waitingOrders()).toEqual([
+        [SENT_PLACE, a, b, c],
+        [x, d],
+      ]);
+    }
+    answerLost = false;
     refused = false;
     const chosen = onDevice();
     await syncWithServer();

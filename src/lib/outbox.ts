@@ -16,8 +16,9 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
 
 /**
  * Lege plek in een wachtende `task.reorder` (LST-0131): daar stond een taak
- * waarvan een nieuwere plek al verstuurd is. De server slaat een onbekend id
- * over, en de andere taken houden hun index. Geen taak heeft dit id.
+ * waarvan een nieuwere plek al verstuurd is, of in een create erachter staat
+ * (LST-0143). De server slaat een onbekend id over, en de andere taken houden
+ * hun index. Geen taak heeft dit id.
  */
 export const SENT_PLACE = "00000000-0000-0000-0000-000000000000";
 
@@ -65,7 +66,8 @@ export function withoutSent(
  * - taken (LST-0039) net als items, behalve een update naar een andere
  *   takenlijst: die schuift de create naar de plek van de update (LST-0056),
  *   zodat hij ná de create van zijn nieuwe lijst komt. Dat gebeurt ook als een
- *   `task.reorder` ertussen de taak noemt: de laatste plek wint (LST-0099). Een
+ *   `task.reorder` ertussen de taak noemt: de laatste plek wint (LST-0099). In
+ *   elke reorder ervoor komt op die plek `SENT_PLACE` (LST-0143). Een
  *   `task.reorder` vervangt alleen een eerdere `task.reorder` van dezelfde
  *   takenlijst waarvan hij alle ids noemt (een reorder zet een deel van de
  *   taken, bv. één dag);
@@ -81,7 +83,8 @@ export function withoutSent(
  * dichtging ook (LST-0109, LST-0118); die blijft daarom ongemoeid en niets
  * wordt erin opgevouwen.
  * Alleen zijn plek kan veranderen: een `todo_list.delete` schuift ook dan mee
- * naar achteren (LST-0092). Twee uitzonderingen, allebei als het item of de
+ * naar achteren (LST-0092), en een `task.reorder` kan ook dan `SENT_PLACE`
+ * krijgen (LST-0143). Twee uitzonderingen, allebei als het item of de
  * taak daarna verwijderd is; de delete zelf gaat dan altijd nog weg:
  *
  * - een verhuizing die alleen het merkteken heeft, vervalt (LST-0118);
@@ -207,7 +210,16 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
             // nog onbekend id gewoon over; de create draagt de eindpositie.
             // Noemt zo'n reorder de taak, dan ook binnen dezelfde lijst: ná
             // de create zou hij de oudere plek terugzetten (LST-0099).
+            // Die reorders laten zijn plek los: komt de create aan maar het
+            // antwoord niet, dan verandert de herhaling niets meer (LST-0143).
             out[created!] = null;
+            out.forEach((earlier, index) => {
+              if (earlier?.type !== "task.reorder") return;
+              const taskIds = earlier.taskIds.map((id) =>
+                id === entry.task.id ? SENT_PLACE : id,
+              );
+              out[index] = { ...earlier, taskIds };
+            });
             remember(`task.create:${entry.task.id}`, merged);
           }
           break;

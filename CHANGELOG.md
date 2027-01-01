@@ -61,6 +61,8 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Wacht een nieuwe volgorde van je taken op een taak die de server weigert, en verplaats je intussen een
   andere taak, dan blijft die op de nieuwe plek staan. Eerder sprong hij terug zodra de geweigerde taak
   alsnog lukte of je hem verwijderde (LST-0131).
+- Dat geldt nu ook voor een nieuwe taak waarvan het versturen lukte terwijl je verbinding net wegviel:
+  hij blijft op de laatst gekozen plek staan. Eerder kon hij terugspringen (LST-0143).
 - Verwijder je een takenlijst met een taak die je meer dan 90 dagen geleden hebt afgerond, dan
   verdwijnt de lijst ook op je andere apparaten als de server een wijziging van die taak had
   geweigerd. Eerder kon de lijst daar blijven staan.
