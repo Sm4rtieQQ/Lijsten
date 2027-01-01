@@ -8,6 +8,9 @@
 
 import { createId } from "../lib/utils";
 
+/** De weergaven van een takenlijst: Overzicht en Per dag (LST-0088). */
+export type TodoTab = "overview" | "day";
+
 export interface List {
   id: string;
   title: string;
