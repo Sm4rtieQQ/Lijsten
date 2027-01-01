@@ -373,6 +373,21 @@ describe("klikvlakken (§9, LST-0137)", () => {
     expect(classes).not.toMatch(/["\s]relative["\s]/);
   });
 
+  // Uitgeklapt ligt de accountknop over het rechter eind: daar hoort het
+  // tweede klikvlak, over de hele strook onder de knop.
+  it("de uitgeklapte pill is ook rechts 44px hoog te raken (LST-0145)", () => {
+    const pill = sources["components/SyncIndicator.vue"] ?? "";
+    const classes = /const pill = (\[[\s\S]*?\n\]);/.exec(pill)?.[1] ?? "";
+    // `right-0` en `touch`, geen `rem`: anders steekt het vlak bij een grote
+    // letter buiten het scherm en is het bij een kleine te smal.
+    expect(classes).toContain(
+      " group-data-[collapsed=false]:after:right-0 group-data-[collapsed=false]:after:w-touch ",
+    );
+    expect(pill).toContain(
+      ":data-collapsed=\"isCollapsed ? 'true' : 'false'\"",
+    );
+  });
+
   it("de doorzichtige rand en zijn marge zijn één maat (LST-0140)", () => {
     // Alleen een token in `@theme` levert een utility op.
     const theme = /^@theme \{[\s\S]*?^\}/m.exec(tokensCss)?.[0] ?? "";

@@ -151,8 +151,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Ook andere kleine knoppen blijven met een kleine letter in de browser goed te raken: het vinkje,
   verwijderen op een kaart, de knoppen onder de titel, de weergave in het menu en het sleephandvat.
 - De naam van een taak en `Uitloggen` zijn makkelijker te raken. Je ziet geen verschil.
-- Ook de tekst van een item, het sleephandvat op een kaart en de ingeklapte sync-pill onder de
-  accountknop zijn makkelijker te raken.
+- Ook de tekst van een item, het sleephandvat op een kaart en de sync-pill onder de accountknop
+  zijn makkelijker te raken.
+- Met een kleine letter in de browser sluit een tik op de onderrand van de accountknop het menu weer.
 
 ### Inloggen
 
