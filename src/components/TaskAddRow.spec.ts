@@ -20,10 +20,10 @@ function mountRow(onAdd = vi.fn((): Result => ({ ok: true, id: "x" }))) {
 }
 
 describe("TaskAddRow (LST-0041)", () => {
-  it("dicht: alleen de knop '+ Taak toevoegen'", () => {
+  it("dicht: alleen de knop 'Taak toevoegen'", () => {
     const { wrapper } = mountRow();
     const button = wrapper.get("[data-testid=task-add-open]");
-    expect(button.text()).toBe("+ Taak toevoegen");
+    expect(button.text()).toBe("Taak toevoegen");
     expect(button.attributes("aria-expanded")).toBe("false");
     expect(wrapper.find("input").exists()).toBe(false);
     wrapper.unmount();

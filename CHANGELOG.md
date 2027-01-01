@@ -101,8 +101,7 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Met een grote letter staan `Licht`, `Donker` en `Systeem` in het menu onder elkaar, in plaats van
   over elkaar heen.
 - Op de pagina voor een nieuw wachtwoord steken de velden en de knop met een grote letter niet meer
-  naar rechts uit. Past de pijl in de knop niet, dan vervalt hij. Op een heel smal scherm met de
-  grootste letter steken ze nog een klein stukje uit.
+  naar rechts uit. Op een heel smal scherm met de grootste letter steken ze nog een klein stukje uit.
 - Past de titel `Mijn lijstjes` of `Mijn taken` met een grote letter niet naast de menuknop, dan gaat
   hij naar een tweede regel. Eerder werd hij afgeknipt.
 - Het voorbeeld in het veld voor de naam van een nieuw lijstje of een nieuwe takenlijst is met een
@@ -115,6 +114,11 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   rijen en kaarten staan een fractie anders, zodat de maten overal gelijk zijn.
 - Een kaart van een lijstje of takenlijst schuift niet meer omhoog als je er met de muis overheen
   gaat. De rand en de schaduw veranderen nog wel.
+- De pijl op een kaart, het kruis in een venster en de plus voor `Nieuw lijstje`, `Nieuwe takenlijst`
+  en `Taak toevoegen` zijn nu getekend, net als de andere iconen. In de grote knoppen staat geen
+  pijl meer (LST-0112).
+- De kop boven de taken in de kalender en `Niet ingepland` staan in gewone letters:
+  `Woensdag 30 december (2)` in plaats van `WOENSDAG 30 DECEMBER (2)` (LST-0112).
 
 ### Synchroniseren
 
@@ -185,6 +189,9 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   wachtwoord te tonen, net als bij het aanmaken van een account.
 - Het scherm na het registreren zegt nu `je account` en `e-mail` in plaats van `uw account` en
   `email`, net als de rest van de app.
+- De schermen voor inloggen en registreren zijn rustiger: onder `Lijstjes` staat de oranje streep
+  van het opstartscherm in plaats van het oranje vlak met het vinkje, en de ruimte tussen de velden
+  en de knoppen is gelijk (LST-0112).
 
 ## [1.6.0] — 2026-12-08
 

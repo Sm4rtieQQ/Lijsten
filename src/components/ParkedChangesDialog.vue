@@ -62,7 +62,7 @@ function discardLabel(change: ParkedChange): string {
 </script>
 
 <template>
-  <!-- ESC, klik buiten, × en de Android-terugknop sluiten zonder actie (§8.13). -->
+  <!-- ESC, klik buiten, het kruis en de Android-terugknop sluiten zonder actie (§8.13). -->
   <UiDialog v-model:open="open" size="sm" closable @cancel="emit('close')">
     <template #eyebrow>Synchronisatie</template>
     <template #title>Niet verstuurd</template>

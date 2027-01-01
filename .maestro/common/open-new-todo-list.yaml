@@ -11,8 +11,8 @@ appId: com.lijstjes.app.debug
       notVisible: "Maak een takenlijst"
     commands:
       - scrollUntilVisible:
-          element: "\\+ Nieuwe takenlijst"
-      - tapOn: "\\+ Nieuwe takenlijst"
+          element: "Nieuwe takenlijst"
+      - tapOn: "Nieuwe takenlijst"
 - runFlow:
     when:
       visible: "Maak een takenlijst"

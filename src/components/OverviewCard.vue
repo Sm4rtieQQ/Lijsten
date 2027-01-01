@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 
 import type { DropSide } from "../composables/useDragReorder";
 import { titleSize } from "../lib/titleSize";
+import IconChevronRight from "./icons/IconChevronRight.vue";
 import IconTrash from "./icons/IconTrash.vue";
 import UiDragHandle from "./ui/UiDragHandle.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
@@ -92,7 +93,9 @@ const ghostClass = "border-line bg-surface shadow-md";
     </div>
     <span class="flex items-center justify-between text-sm text-muted">
       <span>{{ meta }}</span>
-      <span class="text-lg text-accent">&#8594;</span>
+      <IconChevronRight
+        class="w-5 flex-none fill-none stroke-current text-accent stroke-round"
+      />
     </span>
     <UiIconButton
       variant="ghost-round"

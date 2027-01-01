@@ -329,7 +329,7 @@ describe("useLists — laatst bezochte pagina (AGENTS.md §8.13)", () => {
     expect(L.activeSection.value).toBe("lists");
   });
 
-  it("een lijst openen (bv. via '+ Nieuw lijstje' op Taken) zet de sectie op Lijstjes", async () => {
+  it("een lijst openen (bv. via 'Nieuw lijstje' op Taken) zet de sectie op Lijstjes", async () => {
     L.setActiveSection("tasks");
     const id = mk("Nieuw");
     L.setActiveList(id);

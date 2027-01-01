@@ -143,12 +143,12 @@ describe("TaskCalendar — kalender (LST-0086)", () => {
 
   it("een lege takenlijst: lege dagen, niets gepland en alles ingepland", async () => {
     const { heading, testid, unassigned, w } = setup();
-    expect(heading()).toBe("WOENSDAG 30 DECEMBER (0)");
+    expect(heading()).toBe("Woensdag 30 december (0)");
     expect(testid("calendar-empty").text()).toBe("Niets gepland.");
     expect(w.find("ul").exists()).toBe(false);
     expect(testid("calendar-open-day").exists()).toBe(true);
     await unassigned.trigger("click");
-    expect(heading()).toBe("NIET INGEPLAND (0)");
+    expect(heading()).toBe("Niet ingepland (0)");
     expect(testid("calendar-empty").text()).toBe("Alles is ingepland.");
   });
 });
@@ -157,7 +157,7 @@ describe("TaskCalendar — nog nooit opgehaald (LST-0077)", () => {
   it("ophalen in plaats van leeg; nergens een aantal of 'geen taken'", async () => {
     mocks.tasksKnown.value = false;
     const { cell, heading, testid, unassigned, w } = setup();
-    expect(heading()).toBe("WOENSDAG 30 DECEMBER");
+    expect(heading()).toBe("Woensdag 30 december");
     expect(testid("calendar-fetching").text()).toBe("Taken ophalen…");
     expect(testid("calendar-empty").exists()).toBe(false);
     expect(cell(TODAY).attributes("aria-label")).toBe("woensdag 30 december");
@@ -166,7 +166,7 @@ describe("TaskCalendar — nog nooit opgehaald (LST-0077)", () => {
     expect(w.html()).not.toContain("geen taken");
 
     await unassigned.trigger("click");
-    expect(heading()).toBe("NIET INGEPLAND");
+    expect(heading()).toBe("Niet ingepland");
     expect(testid("calendar-fetching").text()).toBe("Taken ophalen…");
   });
 
@@ -179,14 +179,14 @@ describe("TaskCalendar — nog nooit opgehaald (LST-0077)", () => {
     expect(rowIds()).toHaveLength(8);
     expect(testid("calendar-more").text()).toBe("Toon alle");
     expect(cell(TODAY).text()).toBe("30");
-    expect(heading()).toBe("WOENSDAG 30 DECEMBER");
+    expect(heading()).toBe("Woensdag 30 december");
     expect(unassigned.text()).toBe("Niet ingepland");
 
     mocks.tasksKnown.value = true;
     await nextTick();
     expect(testid("calendar-more").text()).toBe("Toon alle 9");
     expect(cell(TODAY).text()).toBe("309");
-    expect(heading()).toBe("WOENSDAG 30 DECEMBER (9)");
+    expect(heading()).toBe("Woensdag 30 december (9)");
     expect(unassigned.text()).toBe("Niet ingepland1");
     expect(unassigned.attributes("aria-label")).toBe("Niet ingepland, 1 taak");
   });
@@ -200,7 +200,7 @@ describe("TaskCalendar — bladeren", () => {
     await ahead.trigger("click");
     expect(range()).toBe("1 feb – 7 mrt 2027");
     expect(w.findAll('[data-date][aria-pressed="true"]')).toHaveLength(0);
-    expect(heading()).toBe("WOENSDAG 30 DECEMBER (1)");
+    expect(heading()).toBe("Woensdag 30 december (1)");
     expect(rowIds()).toEqual(["a"]);
     await back.trigger("click");
     expect(cell(TODAY).attributes("aria-pressed")).toBe("true");
@@ -252,7 +252,7 @@ describe("TaskCalendar — taken van de keuze", () => {
     ]);
     expect(rowIds()).toEqual(["nu"]);
     await cell("2027-01-01").trigger("click");
-    expect(heading()).toBe("VRIJDAG 1 JANUARI 2027 (1)");
+    expect(heading()).toBe("Vrijdag 1 januari 2027 (1)");
     expect(rowIds()).toEqual(["later"]);
     expect(w.find("[data-drag-handle]").exists()).toBe(false);
     await testid("calendar-open-day").trigger("click");
@@ -269,7 +269,7 @@ describe("TaskCalendar — taken van de keuze", () => {
     await unassigned.trigger("click");
     expect(unassigned.attributes("aria-pressed")).toBe("true");
     expect(w.findAll('[data-date][aria-pressed="true"]')).toHaveLength(0);
-    expect(heading()).toBe("NIET INGEPLAND (2)");
+    expect(heading()).toBe("Niet ingepland (2)");
     expect(rowIds().sort()).toEqual(["los", "oud"]);
     expect(testid("calendar-open-day").exists()).toBe(false);
   });
@@ -308,7 +308,7 @@ describe("TaskCalendar — rijen", () => {
     expect(mocks.toggleTask).toHaveBeenCalledWith("a");
     expect(cell(TODAY).text()).toBe("30");
     expect(cell(TODAY).find("svg").exists()).toBe(true);
-    expect(heading()).toBe("WOENSDAG 30 DECEMBER (0)");
+    expect(heading()).toBe("Woensdag 30 december (0)");
     expect(w.get("[data-task-id=a]").attributes("data-done")).toBeDefined();
   });
 
@@ -385,7 +385,7 @@ describe("TaskCalendar — middernacht", () => {
     expect(cell("2026-12-31").attributes("aria-current")).toBe("date");
     expect(cell("2026-12-31").attributes("aria-pressed")).toBe("true");
     expect(cell(TODAY).attributes("data-past")).toBeDefined();
-    expect(heading()).toBe("DONDERDAG 31 DECEMBER (0)");
+    expect(heading()).toBe("Donderdag 31 december (0)");
     expect(unassigned.attributes("aria-label")).toBe("Niet ingepland, 1 taak");
     expect(document.querySelector("dialog[open]")).not.toBeNull();
   });

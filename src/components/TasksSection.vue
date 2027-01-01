@@ -346,8 +346,8 @@ const dayLoading = computed(() => olderState.value === "loading");
 /** Zonder aantal tot de taken een keer zijn opgehaald (LST-0077). */
 const unassignedHeading = computed(() =>
   tasksKnown.value
-    ? `NIET INGEPLAND (${unassigned.value.length})`
-    : "NIET INGEPLAND",
+    ? `Niet ingepland (${unassigned.value.length})`
+    : "Niet ingepland",
 );
 const showDayEmpty = computed(
   () =>

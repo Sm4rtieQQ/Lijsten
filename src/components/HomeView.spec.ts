@@ -373,12 +373,12 @@ describe("HomeView — de koppeling onder het overzicht (LST-0052, §8.8)", () =
     ).toBe(false);
   });
 
-  it("op Taken: '+ Nieuwe takenlijst' staat onder de kaarten en opent de dialoog", async () => {
+  it("op Taken: 'Nieuwe takenlijst' staat onder de kaarten en opent de dialoog", async () => {
     L.setActiveSection("tasks");
     TODO.todoLists.value = [todoList("L1")];
     wrapper = mount(HomeView, { attachTo: document.body });
     const item = wrapper.get('#section-panel-tasks [data-testid="new-list"]');
-    expect(item.text()).toBe("+ Nieuwe takenlijst");
+    expect(item.text()).toBe("Nieuwe takenlijst");
     expect(item.attributes("type")).toBe("button");
     await item.trigger("click");
     await nextTick();
@@ -387,11 +387,11 @@ describe("HomeView — de koppeling onder het overzicht (LST-0052, §8.8)", () =
     expect(dialogs[0]!.text()).toContain("Hoe heet de takenlijst?");
   });
 
-  it("op Lijstjes: '+ Nieuw lijstje' staat onder de kaarten en opent de dialoog", async () => {
+  it("op Lijstjes: 'Nieuw lijstje' staat onder de kaarten en opent de dialoog", async () => {
     L.lists.value = [createList("Boodschappen")];
     wrapper = mount(HomeView, { attachTo: document.body });
     const item = wrapper.get('#section-panel-lists [data-testid="new-list"]');
-    expect(item.text()).toBe("+ Nieuw lijstje");
+    expect(item.text()).toBe("Nieuw lijstje");
     await item.trigger("click");
     await nextTick();
     expect(openDialogs()[0]!.text()).toContain("Hoe heet het lijstje?");

@@ -184,7 +184,7 @@ describe("TasksSection — dag en Niet ingepland", () => {
     expect(dayIds(w)).toEqual(["a"]);
     expect(unassignedIds(w)).toEqual(["late", "undated"]);
     expect(w.get("[data-testid=unassigned-heading]").text()).toBe(
-      "NIET INGEPLAND (2)",
+      "Niet ingepland (2)",
     );
     expect(
       w.get("[data-task-id=late]").attributes("data-rolled-over"),
@@ -198,7 +198,7 @@ describe("TasksSection — dag en Niet ingepland", () => {
       "Alles is ingepland.",
     );
     expect(w.get("[data-testid=unassigned-heading]").text()).toBe(
-      "NIET INGEPLAND (0)",
+      "Niet ingepland (0)",
     );
   });
 
@@ -210,19 +210,19 @@ describe("TasksSection — dag en Niet ingepland", () => {
     expect(text("day-fetching")).toBe("Taken ophalen…");
     expect(text("unassigned-fetching")).toBe("Taken ophalen…");
     expect(has("day-empty") || has("unassigned-empty")).toBe(false);
-    expect(text("unassigned-heading")).toBe("NIET INGEPLAND");
+    expect(text("unassigned-heading")).toBe("Niet ingepland");
 
     // Hier toegevoegd: de taak staat er, nog steeds zonder aantal.
     mocks.tasks.value = [task({ id: "los" })];
     await nextTick();
     expect(unassignedIds(w)).toEqual(["los"]);
     expect(has("unassigned-fetching")).toBe(false);
-    expect(text("unassigned-heading")).toBe("NIET INGEPLAND");
+    expect(text("unassigned-heading")).toBe("Niet ingepland");
 
     mocks.tasksKnown.value = true;
     await nextTick();
     expect(text("day-empty")).toBe("Niets gepland.");
-    expect(text("unassigned-heading")).toBe("NIET INGEPLAND (1)");
+    expect(text("unassigned-heading")).toBe("Niet ingepland (1)");
   });
 
   it("afvinken via het vinkje en via de naam; de naam opent niets (LST-0079)", async () => {

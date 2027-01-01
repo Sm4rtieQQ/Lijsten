@@ -4,12 +4,13 @@ import { nextTick, ref, watch } from "vue";
 import { fieldResult } from "../composables/useStorageNotice";
 import type { TaskResult } from "../composables/useTasks";
 import AddInput from "./AddInput.vue";
+import IconPlus from "./icons/IconPlus.vue";
 import UiAddForm from "./ui/UiAddForm.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 
 /**
- * `+ Taak toevoegen` onder een blok van de Taken-sectie (LST-0041). De knop
+ * `Taak toevoegen` onder een blok van de Taken-sectie (LST-0041). De knop
  * opent een veld; Enter voegt toe en laat het veld open voor de volgende
  * taak, Esc sluit. Verlaten met een leeg veld sluit ook. Of het veld open is,
  * houdt de ouder bij (`v-model:open`), zodat de terugknop het kan sluiten.
@@ -95,7 +96,8 @@ function onBlur(): void {
       aria-expanded="false"
       @click="open = true"
     >
-      + Taak toevoegen
+      <template #icon><IconPlus class="size-4 flex-none" /></template>
+      Taak toevoegen
     </UiButton>
   </div>
 </template>

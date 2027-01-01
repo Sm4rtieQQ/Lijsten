@@ -136,7 +136,7 @@ const draggedList = computed(() =>
       data-testid="new-list"
       @click="openCreate"
     >
-      + Nieuwe takenlijst
+      Nieuwe takenlijst
     </OverviewCreateLink>
 
     <!-- Een leeg apparaat vóór de eerste sync weet nog niet of er lijsten
@@ -168,10 +168,7 @@ const draggedList = computed(() =>
       <UiFieldError v-if="newError" class="mt-2">
         {{ newError }}
       </UiFieldError>
-      <UiButton type="submit" block class="mt-6">
-        Maak takenlijst
-        <template #trailing>&#8594;</template>
-      </UiButton>
+      <UiButton type="submit" block class="mt-6"> Maak takenlijst </UiButton>
     </UiDialog>
 
     <ConfirmDeleteDialog

@@ -54,7 +54,7 @@ onMounted(async () => {
 
 <template>
   <AuthCard eyebrow="Nieuw wachtwoord">
-    <form class="@container grid gap-4" novalidate @submit.prevent="onSubmit">
+    <form class="grid gap-4" novalidate @submit.prevent="onSubmit">
       <UiField label="Nieuw wachtwoord">
         <PasswordInput
           ref="firstInput"
@@ -75,24 +75,15 @@ onMounted(async () => {
         />
       </UiField>
       <UiFormMessage id="reset-message">{{ form.message }}</UiFormMessage>
-      <!-- Past de pijl niet naast `Wachtwoord`, dan vervalt hij. Anders maakt de
-           knop het hele formulier breder dan de kaart (LST-0141). -->
-      <UiButton
-        type="submit"
-        block
-        class="mt-6"
-        trailing-class="@max-save-password:sr-only"
-        :disabled="busy"
-      >
+      <UiButton type="submit" block :disabled="busy">
         Wachtwoord opslaan
-        <template #trailing>&#8594;</template>
       </UiButton>
     </form>
 
     <UiButton
       variant="text"
       size="sm"
-      class="-mt-1 justify-self-start"
+      class="mt-3 justify-self-start"
       @click="emit('cancel')"
     >
       Terug naar inloggen

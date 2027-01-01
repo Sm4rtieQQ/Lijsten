@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconPlus from "../icons/IconPlus.vue";
 import UiIconButton from "./UiIconButton.vue";
 
 /**
@@ -29,9 +30,7 @@ const sizes: Record<Size, string> = {
   >
     <slot />
     <UiIconButton variant="solid" type="submit" label="Toevoegen">
-      <svg class="stroke-bold" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 5v14M5 12h14" />
-      </svg>
+      <IconPlus />
     </UiIconButton>
   </form>
 </template>

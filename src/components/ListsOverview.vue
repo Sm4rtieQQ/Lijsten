@@ -132,7 +132,7 @@ const draggedList = computed(() =>
       data-testid="new-list"
       @click="openNewListDialog"
     >
-      + Nieuw lijstje
+      Nieuw lijstje
     </OverviewCreateLink>
 
     <UiDialog v-model:open="newListOpen" closable @submit="onCreateList">
@@ -149,10 +149,7 @@ const draggedList = computed(() =>
       <UiFieldError v-if="newListError" class="mt-2">
         {{ newListError }}
       </UiFieldError>
-      <UiButton type="submit" block class="mt-6">
-        Maak lijstje
-        <template #trailing>&#8594;</template>
-      </UiButton>
+      <UiButton type="submit" block class="mt-6"> Maak lijstje </UiButton>
     </UiDialog>
 
     <ConfirmDeleteDialog
