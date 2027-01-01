@@ -14,7 +14,11 @@ import { useTaskCalendar } from "../composables/useTaskCalendar";
 import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
 import { TASKS_LOADING } from "../lib/openTasks";
-import { formatCalendarDay, formatUnassignedLabel } from "../lib/taskFormat";
+import {
+  capitalize,
+  formatCalendarDay,
+  formatUnassignedLabel,
+} from "../lib/taskFormat";
 import IconChevronLeft from "./icons/IconChevronLeft.vue";
 import IconChevronRight from "./icons/IconChevronRight.vue";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
@@ -125,8 +129,8 @@ const heading = computed(() => {
   const day = selectedDay.value;
   const name =
     day === null
-      ? "NIET INGEPLAND"
-      : formatCalendarDay(day, today.value).toUpperCase();
+      ? "Niet ingepland"
+      : capitalize(formatCalendarDay(day, today.value));
   if (!tasksKnown.value) return name;
   const open = rows.value.filter((t) => t.completedAt === null).length;
   return `${name} (${open})`;
@@ -277,7 +281,7 @@ defineExpose({ handleBack });
       >
         {{ selectedDay === null ? "Alles is ingepland." : "Niets gepland." }}
       </UiTextLine>
-      <!-- Knoppen van 44px hoog, zoals `+ Taak toevoegen`: hun klikvlakken
+      <!-- Knoppen van 44px hoog, zoals `Taak toevoegen`: hun klikvlakken
            overlappen elkaar niet. -->
       <div v-if="rows.length > MAX_ROWS" class="mt-1">
         <UiButton

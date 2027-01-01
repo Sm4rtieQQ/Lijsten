@@ -3,7 +3,7 @@ import { computed, useSlots } from "vue";
 
 /**
  * Knop met tekst (GitHub-issue #15):
- * - `primary`: oranje vlak, de hoofdactie (pijl via `#trailing`);
+ * - `primary`: oranje vlak, de hoofdactie;
  * - `secondary`: oranje tekst met rand (bv. registreren);
  * - `text`: oranje tekst zonder rand (bv. "Wachtwoord vergeten?");
  * - `text-muted`: grijze tekst (bv. terug naar het overzicht);
@@ -16,8 +16,7 @@ import { computed, useSlots } from "vue";
  * zonder hover zichtbaar. Zonder `armed` krijgt de knop geen `aria-pressed`.
  * Een gebruiker geeft alleen layoutklassen mee (marge, breedte, uitlijning).
  *
- * `trailingClass` zegt wanneer `#trailing` vervalt, bv. `@max-…:sr-only` als de
- * pijl niet naast de tekst past (LST-0141).
+ * `#icon` is een icoon vóór de tekst, `#trailing` een icoon erachter.
  */
 type Variant =
   "primary" | "secondary" | "text" | "text-muted" | "outline" | "danger";
@@ -30,7 +29,6 @@ const props = withDefaults(
     type?: "button" | "submit" | "reset";
     block?: boolean;
     armed?: boolean | undefined;
-    trailingClass?: string;
   }>(),
   {
     variant: "primary",
@@ -39,7 +37,6 @@ const props = withDefaults(
     block: false,
     // Geen `false`: zonder `armed` hoort er geen `aria-pressed` op de knop.
     armed: undefined,
-    trailingClass: "",
   },
 );
 
@@ -66,7 +63,7 @@ const sizes: Record<Size, string> = {
   sm: "text-sm",
 };
 
-/** Een tekstknop met een icoon ervoor (bv. afgevinkte items verwijderen). */
+/** Een tekstknop met een icoon ervoor (bv. `Nieuw lijstje`). */
 const textWithIcon = "inline-flex items-center gap-1.5 py-1";
 
 /** Gewapend (§8.6): oranje met witte tekst, ook bij hover. */
@@ -87,11 +84,7 @@ const classes = computed(() => [
   <button :type="type" :class="classes" :aria-pressed="armed">
     <slot name="icon" />
     <slot />
-    <span
-      v-if="$slots.trailing"
-      class="text-lg leading-4"
-      :class="trailingClass"
-    >
+    <span v-if="$slots.trailing" class="text-lg leading-4">
       <slot name="trailing" />
     </span>
   </button>

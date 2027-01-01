@@ -10,7 +10,7 @@ import { computed, ref } from "vue";
  * - `ghost`: 32px, aanpassen en verwijderen op een item;
  * - `ghost-round`: 44px rond, verwijderen op een lijstkaart
  *   (de gebruiker positioneert hem, bv. `absolute`);
- * - `close`: 32px rond met een `&times;`, sluiten van een dialoog
+ * - `close`: 32px rond met een kruis, sluiten van een dialoog
  *   (de gebruiker positioneert hem, bv. `absolute`);
  * - `solid`: oranje, item toevoegen (rekt mee in hoogte);
  * - `field`: 32px, in een tekstveld, bv. het oog van een wachtwoordveld
@@ -58,7 +58,7 @@ const variants: Record<Variant, string> = {
      steekt met een kleine letter alleen onder de knop uit: erboven ligt het
      klikvlak van de sync-pill (LST-0149). */
   "ghost-round": `size-11 rounded-pill p-3 text-subtle transition-colors duration-quick ease-standard hover:bg-accent-soft hover:text-accent-dark focus-visible:bg-accent-soft focus-visible:text-accent-dark [&_svg]:size-full ${hitArea} after:top-px after:left-1/2 after:size-touch-grow after:-translate-x-1/2 after:rounded-pill`,
-  close: `size-icon-button rounded-pill text-2xl leading-none text-muted hover:bg-paper hover:text-ink ${centeredHitArea}`,
+  close: `size-icon-button rounded-pill p-icon-button-pad text-muted hover:bg-paper hover:text-ink [&_svg]:size-full ${centeredHitArea}`,
   solid:
     "grid w-touch place-items-center rounded-md bg-accent text-on-accent hover:bg-accent-dark [&_svg]:w-6",
   field: `size-icon-button rounded-sm p-icon-button-pad text-muted hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${centeredHitArea}`,

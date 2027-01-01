@@ -96,6 +96,11 @@ function shortDay(
   return year ? `${label}-${year}` : label;
 }
 
+/** Met een hoofdletter vooraan: `woensdag 30 december` wordt `Woensdag 30 december`. */
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /**
  * De dagkop in twee regels: `{ weekday: "Maandag", day: "07-12" }`. Gerekend
  * op de kalenderdag (UTC), dus zomertijd of de tijdzone verschuift de weekdag
@@ -109,7 +114,7 @@ export function formatDayHeader(
   if (!parsed) return { weekday: "", day: date };
   const name = WEEKDAYS[parsed.weekday] ?? "";
   return {
-    weekday: name.charAt(0).toUpperCase() + name.slice(1),
+    weekday: capitalize(name),
     day: shortDay(parsed, today),
   };
 }

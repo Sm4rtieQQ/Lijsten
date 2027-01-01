@@ -101,16 +101,13 @@ async function onForgot() {
         />
       </UiField>
       <UiFormMessage>{{ form.message }}</UiFormMessage>
-      <UiButton type="submit" block class="mt-6">
-        Inloggen
-        <template #trailing>&#8594;</template>
-      </UiButton>
+      <UiButton type="submit" block> Inloggen </UiButton>
     </form>
 
     <UiButton
       variant="text"
       size="sm"
-      class="-mt-1 justify-self-start"
+      class="mt-3 justify-self-start"
       @click="onForgot"
     >
       Wachtwoord vergeten?

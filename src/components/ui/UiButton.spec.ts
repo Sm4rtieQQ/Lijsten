@@ -50,27 +50,17 @@ describe("UiButton", () => {
       slots: {
         icon: '<svg data-icon=""></svg>',
         default: "Verder",
-        trailing: "&#8594;",
+        trailing: "<i>erachter</i>",
       },
     });
     const html = wrapper.element.innerHTML;
     const icon = html.indexOf("data-icon");
     const label = html.indexOf("Verder");
-    const arrow = html.indexOf("→");
+    const trailing = html.indexOf("erachter");
     expect(icon).toBeGreaterThanOrEqual(0);
     expect(icon).toBeLessThan(label);
-    expect(label).toBeLessThan(arrow);
-    expect(wrapper.get("span").text()).toBe("→");
-  });
-
-  it("geeft trailingClass aan de #trailing-inhoud, niet aan de knop (LST-0141)", () => {
-    const wrapper = mount(UiButton, {
-      props: { trailingClass: "sr-only" },
-      slots: { default: "Verder", trailing: "&#8594;" },
-    });
-    expect(wrapper.get("span").classes()).toContain("sr-only");
-    expect(wrapper.classes()).not.toContain("sr-only");
-    expect(wrapper.text()).toContain("→");
+    expect(label).toBeLessThan(trailing);
+    expect(wrapper.get("span").text()).toBe("erachter");
   });
 
   it("rendert geen lege span zonder #trailing", () => {

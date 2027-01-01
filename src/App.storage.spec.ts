@@ -435,7 +435,7 @@ describe("App: volle opslag (LST-0071)", () => {
       const panel = wrapper.get(`#section-panel-${section}`);
       const open = panel
         .findAll("button")
-        .find((b) => b.text().startsWith("+ Nieuw"));
+        .find((b) => b.text().startsWith("Nieuw"));
       await open!.trigger("click");
       fullFor = QUEUES;
       const input = panel.get(`dialog input[aria-label="${label}"]`);

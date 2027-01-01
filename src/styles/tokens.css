@@ -77,9 +77,9 @@
   --text-xs: 12px; /* bijschriften, eyebrows, synchronisatiestatus */
   --text-sm: 14px; /* knoppen, labels, meta */
   --text-base: 16px; /* itemtekst, invoer */
-  --text-lg: 20px; /* pijl, kleine titel */
+  --text-lg: 20px; /* kleine titel */
   --text-xl: 24px; /* kaarttitel, dialoogtitel */
-  --text-2xl: 28px; /* h2, logoletter, middelgrote titel */
+  --text-2xl: 28px; /* h2, middelgrote titel */
   --text-3xl: 36px; /* h1 op mobiel, grote titel op mobiel */
   --text-4xl: 40px; /* h1 en titel op desktop */
 
@@ -380,11 +380,6 @@
      UiDayCell), gemeten met de breedste maand, `1 dec`. Is er minder, dan staat er
      alleen `1` (LST-0150). */
   --container-day-month: 3.56ch;
-
-  /* Ruimte die `Wachtwoord opslaan` met de pijl ernaast minstens nodig heeft
-     (`@max-save-password:` in ResetPasswordView): 38px aan padding en afstand, en
-     `Wachtwoord` en de pijl in `ch`. Is er minder, dan vervalt de pijl (LST-0141). */
-  --container-save-password: calc(38px + 11.03ch);
 }
 
 /*

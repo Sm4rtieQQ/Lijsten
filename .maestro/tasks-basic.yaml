@@ -20,10 +20,10 @@ name: "§5 Taken"
 - takeScreenshot: taken-02-lege-lijst
 
 # Het veld blijft open na Enter: vier taken achter elkaar. Nieuwe taken komen
-# onderaan (Een, Twee, Drie, Weg). "+ Taak toevoegen" staat er twee keer (vandaag
+# onderaan (Een, Twee, Drie, Weg). "Taak toevoegen" staat er twee keer (vandaag
 # en Niet ingepland); de eerste is die van vandaag.
 - tapOn:
-    text: "\\+ Taak toevoegen"
+    text: "Taak toevoegen"
     index: 0
 - inputText: Een
 - pressKey: Enter

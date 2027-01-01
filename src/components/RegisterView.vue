@@ -89,16 +89,15 @@ onMounted(async () => {
         />
       </UiField>
       <UiFormMessage id="register-message">{{ form.message }}</UiFormMessage>
-      <UiButton type="submit" block class="mt-6" :disabled="busy">
+      <UiButton type="submit" block :disabled="busy">
         Account aanmaken
-        <template #trailing>&#8594;</template>
       </UiButton>
     </form>
 
     <UiButton
       variant="text"
       size="sm"
-      class="-mt-1 justify-self-start"
+      class="mt-3 justify-self-start"
       @click="emit('cancel')"
     >
       Terug naar inloggen

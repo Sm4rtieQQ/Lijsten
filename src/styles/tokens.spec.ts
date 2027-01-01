@@ -228,14 +228,13 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
  * Licht, Donker, Systeem niet naast elkaar. Gemeten zoals bij de sync-pill,
  * met DM Sans 400 (de hints) en 700 (de keuze), zonder afronding van letters.
  */
-describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141)", () => {
+describe("ruimte voor hints en de keuze in het menu (LST-0138)", () => {
   const add = sources["components/AddInput.vue"] ?? "";
   const password = sources["components/PasswordInput.vue"] ?? "";
   const name = sources["components/NameInput.vue"] ?? "";
   const segmented = sources["components/ui/UiSegmented.vue"] ?? "";
   const theme = sources["components/AccountMenu.vue"] ?? "";
   const todo = sources["components/TodoListDetailView.vue"] ?? "";
-  const reset = sources["components/ResetPasswordView.vue"] ?? "";
   const ITEM = 15.014; // Wat wil je onthouden?
   const TASK = 15.928; // Wat moet er gebeuren?
   const PASSWORD = 12.565; // Minimaal 6 tekens (700)
@@ -243,8 +242,6 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   const TODO_LIST = 12.548; // Bijvoorbeeld: Werk
   const SYSTEM = 6.06; // Systeem
   const OVERVIEW = 6.76; // Overzicht
-  // Wachtwoord, en de pijl (20px; uit het systeemfont van Android, niet DM Sans)
-  const SAVE = 9.184 + 1.828;
 
   it.each([
     ["--container-hint-item", "1.5rem", ITEM],
@@ -252,7 +249,6 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     ["--container-hint-password", "45px + 0.75rem", PASSWORD],
     ["--container-segments", "2px + 2.125rem", 3 * SYSTEM],
     ["--container-segments-two", "2px + 1.5rem", 2 * OVERVIEW],
-    ["--container-save-password", "38px", SAVE],
   ])("%s is net genoeg voor zijn tekst", (name, around, ch) => {
     const value = /^calc\((.+) \+ ([\d.]+)ch\)$/.exec(
       token(tokensCss, name) ?? "",
@@ -278,7 +274,6 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     ["PasswordInput", password, '<span class="@container relative '],
     ["NameInput", name, '<div class="@container relative text-base"'],
     ["UiSegmented", segmented, 'class="@container text-xs font-bold"'],
-    ["ResetPasswordView", reset, 'class="@container grid '],
   ])("%s is de container waar zijn grens naar kijkt", (_, source, root) => {
     expect(source).toContain(root);
   });
@@ -342,12 +337,6 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
       expect(segmented).toContain(`@max-${limit}:gap-2`);
     },
   );
-
-  it("onder de grens vervalt de pijl van `Wachtwoord opslaan` (LST-0141)", () => {
-    expect(reset).toMatch(
-      /trailing-class="@max-save-password:sr-only"[^>]*>\s*Wachtwoord opslaan\s*<template #trailing>&#8594;</,
-    );
-  });
 });
 
 // Gemeten zoals hierboven, met DM Sans 600 (`1 dec`, de breedste maand) en 700

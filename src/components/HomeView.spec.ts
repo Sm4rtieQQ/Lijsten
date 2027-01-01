@@ -6,6 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import type { TodoList } from "../types/app";
 
 import HomeView from "./HomeView.vue";
+import IconPlus from "./icons/IconPlus.vue";
 import { stubDialog } from "../lib/testing/dialogStub";
 import { useAuth } from "../composables/useAuth";
 import { handleBack } from "../composables/useBackNavigation";
@@ -373,12 +374,13 @@ describe("HomeView — de koppeling onder het overzicht (LST-0052, §8.8)", () =
     ).toBe(false);
   });
 
-  it("op Taken: '+ Nieuwe takenlijst' staat onder de kaarten en opent de dialoog", async () => {
+  it("op Taken: 'Nieuwe takenlijst' staat onder de kaarten en opent de dialoog", async () => {
     L.setActiveSection("tasks");
     TODO.todoLists.value = [todoList("L1")];
     wrapper = mount(HomeView, { attachTo: document.body });
     const item = wrapper.get('#section-panel-tasks [data-testid="new-list"]');
-    expect(item.text()).toBe("+ Nieuwe takenlijst");
+    expect(item.text()).toBe("Nieuwe takenlijst");
+    expect(item.find("svg[aria-hidden=true]").exists()).toBe(true);
     expect(item.attributes("type")).toBe("button");
     await item.trigger("click");
     await nextTick();
@@ -387,11 +389,12 @@ describe("HomeView — de koppeling onder het overzicht (LST-0052, §8.8)", () =
     expect(dialogs[0]!.text()).toContain("Hoe heet de takenlijst?");
   });
 
-  it("op Lijstjes: '+ Nieuw lijstje' staat onder de kaarten en opent de dialoog", async () => {
+  it("op Lijstjes: 'Nieuw lijstje' staat onder de kaarten en opent de dialoog", async () => {
     L.lists.value = [createList("Boodschappen")];
     wrapper = mount(HomeView, { attachTo: document.body });
     const item = wrapper.get('#section-panel-lists [data-testid="new-list"]');
-    expect(item.text()).toBe("+ Nieuw lijstje");
+    expect(item.text()).toBe("Nieuw lijstje");
+    expect(item.find("svg[aria-hidden=true]").exists()).toBe(true);
     await item.trigger("click");
     await nextTick();
     expect(openDialogs()[0]!.text()).toContain("Hoe heet het lijstje?");
@@ -403,6 +406,8 @@ describe("HomeView — de koppeling onder het overzicht (LST-0052, §8.8)", () =
     expect(wrapper.findAll('[data-testid="new-list"]')).toHaveLength(0);
     expect(wrapper.text()).toContain("Maak een lijstje");
     expect(wrapper.text()).toContain("Maak een takenlijst");
+    // De plus in het rondje van beide lege staten (LST-0112).
+    expect(wrapper.findAllComponents(IconPlus)).toHaveLength(2);
   });
 });
 

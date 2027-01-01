@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 
 import { registerBackHandler } from "../../composables/useBackNavigation";
+import IconCross from "../icons/IconCross.vue";
 import UiEyebrow from "./UiEyebrow.vue";
 import UiIconButton from "./UiIconButton.vue";
 
@@ -124,7 +125,7 @@ function onClick(event: MouseEvent): void {
         label="Sluiten"
         @click="cancel"
       >
-        &times;
+        <IconCross />
       </UiIconButton>
       <UiEyebrow v-if="$slots.eyebrow" class="mb-2">
         <slot name="eyebrow" />

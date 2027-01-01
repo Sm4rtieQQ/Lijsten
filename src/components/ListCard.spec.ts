@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 
 import ListCard from "./ListCard.vue";
+import IconChevronRight from "./icons/IconChevronRight.vue";
 import type { List } from "../types/app";
 
 const list: List = {
@@ -34,6 +35,13 @@ describe("ListCard (AGENTS.md §8.15)", () => {
   it("de zwevende kopie telt nooit als sleepdoel", () => {
     const wrapper = mount(ListCard, { props: { list, ghost: true } });
     expect(wrapper.attributes("data-drag-id")).toBeUndefined();
+  });
+
+  it("eindigt op de getekende pijl, die een schermlezer overslaat (LST-0112)", () => {
+    const icon = mount(ListCard, { props: { list } }).findComponent(
+      IconChevronRight,
+    );
+    expect(icon.attributes("aria-hidden")).toBe("true");
   });
 
   it("geeft lange titels een kleinere stap, zelfde drempels als de detailpagina (#47)", async () => {

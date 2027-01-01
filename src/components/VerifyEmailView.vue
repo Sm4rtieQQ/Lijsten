@@ -94,7 +94,7 @@ onBeforeUnmount(stopCooldown);
     <UiButton
       variant="text"
       size="sm"
-      class="-mt-1 justify-self-start"
+      class="mt-3 justify-self-start"
       @click="emit('back')"
     >
       Terug naar inloggen

@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 
 import { formatDate } from "../../lib/taskFormat";
+import IconCross from "../icons/IconCross.vue";
 import UiIconButton from "./UiIconButton.vue";
 
 /**
@@ -120,9 +121,7 @@ function clear(): void {
       :label="`${label} wissen`"
       @click="clear"
     >
-      <svg class="stroke-2" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M6 6l12 12M18 6 6 18" />
-      </svg>
+      <IconCross />
     </UiIconButton>
   </div>
 </template>
