@@ -17,6 +17,7 @@ import OverviewEmpty from "./OverviewEmpty.vue";
 import TodoListCard from "./TodoListCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 
 /**
@@ -102,7 +103,7 @@ const draggedList = computed(() =>
 
 <template>
   <div>
-    <div class="grid grid-cols-2 gap-[14px] max-sm:grid-cols-1">
+    <div class="grid grid-cols-2 gap-3.5 max-sm:grid-cols-1">
       <TodoListCard
         v-for="list in todoLists"
         :key="list.id"
@@ -119,22 +120,13 @@ const draggedList = computed(() =>
     </div>
 
     <!-- Zwevende kopie van de gesleepte kaart (§8.15); geen klikdoel. -->
-    <Teleport to="body">
-      <div
-        v-if="ghost && draggedList"
-        class="pointer-events-none fixed z-60 origin-[24px_50%] scale-[1.03] rotate-[1.5deg] motion-reduce:scale-none motion-reduce:rotate-none"
-        :style="ghostStyle"
-        data-drag-ghost
-        aria-hidden="true"
-        inert
-      >
-        <TodoListCard
-          :todo-list="draggedList"
-          :open-tasks="openTasksOf(draggedList.id)"
-          ghost
-        />
-      </div>
-    </Teleport>
+    <UiDragGhost v-if="ghost && draggedList" :style="ghostStyle">
+      <TodoListCard
+        :todo-list="draggedList"
+        :open-tasks="openTasksOf(draggedList.id)"
+        ghost
+      />
+    </UiDragGhost>
 
     <!-- Onder de kaarten (LST-0052); zonder kaarten is de knop van de lege
          staat de koppeling, dus geen tweede. -->
@@ -179,7 +171,7 @@ const draggedList = computed(() =>
       <UiFieldError v-if="newError" class="mt-2">
         {{ newError }}
       </UiFieldError>
-      <UiButton type="submit" block class="mt-[25px]">
+      <UiButton type="submit" block class="mt-6">
         Maak takenlijst
         <template #trailing>&#8594;</template>
       </UiButton>

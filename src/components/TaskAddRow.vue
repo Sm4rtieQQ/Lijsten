@@ -73,7 +73,7 @@ function onBlur(): void {
   <div class="mt-1">
     <form
       v-if="open"
-      class="flex h-[52px] gap-[5px] rounded-lg border border-form-line bg-surface p-[5px] shadow-sm focus-within:border-focus focus-within:shadow-focus"
+      class="flex h-add-field-sm gap-1 rounded-lg border border-form-line bg-surface p-1 shadow-sm focus-within:border-focus focus-within:shadow-focus"
       novalidate
       @submit.prevent="submit"
     >
@@ -87,7 +87,7 @@ function onBlur(): void {
         @blur="onBlur"
       />
       <UiIconButton variant="solid" type="submit" label="Toevoegen">
-        <svg class="stroke-[2.3]" viewBox="0 0 24 24" aria-hidden="true">
+        <svg class="stroke-bold" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
       </UiIconButton>
@@ -100,7 +100,7 @@ function onBlur(): void {
       ref="openButton"
       variant="text"
       size="sm"
-      class="min-h-touch px-[2px]"
+      class="min-h-touch px-0.5"
       data-testid="task-add-open"
       aria-expanded="false"
       @click="open = true"

@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { isExactTitleMatch } from "../lib/utils";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiDialogActions from "./ui/UiDialogActions.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 import UiInput from "./ui/UiInput.vue";
 
@@ -88,13 +89,13 @@ function onSubmit(): void {
     <p
       v-if="openTasksText"
       id="confirm-delete-open-tasks"
-      class="mb-[14px] text-sm font-medium text-accent-dark"
+      class="mb-3.5 text-sm font-medium text-accent-dark"
       data-testid="delete-open-tasks"
     >
       {{ openTasksText }}
     </p>
     <label
-      class="mb-[6px] block text-sm font-semibold text-muted"
+      class="mb-1.5 block text-sm font-semibold text-muted"
       for="confirm-list-input"
     >
       {{ texts.label }}
@@ -116,9 +117,9 @@ function onSubmit(): void {
     <UiFieldError v-if="error" weight="medium" class="mt-2.5">
       {{ error }}
     </UiFieldError>
-    <div class="mt-[26px] flex justify-end gap-[10px]">
+    <UiDialogActions>
       <UiButton variant="outline" @click="onCancel"> Annuleren </UiButton>
       <UiButton variant="danger" type="submit">Verwijderen</UiButton>
-    </div>
+    </UiDialogActions>
   </UiDialog>
 </template>

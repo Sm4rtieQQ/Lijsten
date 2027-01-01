@@ -8,12 +8,12 @@ defineProps<{ eyebrow: string }>();
 <template>
   <section class="animate-fade">
     <div
-      class="mx-auto mt-[8vh] max-w-[430px] rounded-xl border border-line bg-surface px-[30px] py-[34px] shadow-md"
+      class="mx-auto mt-auth-top max-w-auth rounded-xl border border-line bg-surface px-auth-x py-auth-y shadow-md"
     >
-      <div class="mb-[18px] flex items-center justify-between">
+      <div class="mb-4.5 flex items-center justify-between">
         <div>
-          <UiEyebrow class="mb-[5px]">{{ eyebrow }}</UiEyebrow>
-          <h1 class="mb-[13px]">Lijstjes</h1>
+          <UiEyebrow class="mb-1">{{ eyebrow }}</UiEyebrow>
+          <h1 class="mb-3">Lijstjes</h1>
         </div>
         <div
           class="grid size-12 place-items-center rounded-lg bg-accent text-2xl font-bold text-on-accent"

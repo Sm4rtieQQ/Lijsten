@@ -106,7 +106,7 @@ Lijsten/
 │   │   ├── AddInput.vue          # Veld voor een nieuw item of een nieuwe taak, met een korte hint bij een grote letter (§9)
 │   │   ├── NameInput.vue         # Naamveld voor een nieuw lijstje of een nieuwe takenlijst, met een kort voorbeeld bij een grote letter (§9)
 │   │   ├── icons/                # Gedeelde SVG-iconen (sleephandvat, potlood, prullenbak, vinkje)
-│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented, UiDayCell, UiWeekGrid, UiBanner, UiFieldError
+│   │   ├── ui/                   # Tailwind-primitives: UiButton, UiCheck, UiIconButton, UiSpinner, UiField, UiInput, UiTextarea, UiSelect, UiDateField, UiDialog, UiEyebrow, UiAccentLine, UiSegmented, UiDayCell, UiWeekGrid, UiBanner, UiFieldError, UiFormMessage (melding in een auth-formulier), UiDialogActions (knoppenrij van een dialoog), UiDragHandle (sleephandvat met klikvlak, in een rij of op een kaart), UiDragGhost (zwevende kopie, §8.15)
 │   │   ├── SplashView.vue        # Laadscherm (staat bij het opstarten)
 │   │   ├── LoginView.vue         # Inloggen + knop Registreren
 │   │   ├── RegisterView.vue      # Open registratie (zonder token)

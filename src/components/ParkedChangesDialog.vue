@@ -8,6 +8,7 @@ import { useTodoLists } from "../composables/useTodoLists";
 import { describeParked, type ParkedChange } from "../lib/parkedChanges";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiDialogActions from "./ui/UiDialogActions.vue";
 
 /**
  * De wijzigingen die de server blijft weigeren (LST-0070): per wijziging een
@@ -107,11 +108,11 @@ function discardLabel(change: ParkedChange): string {
           </UiButton>
         </li>
       </ul>
-      <div class="mt-6.5 flex justify-end">
+      <UiDialogActions>
         <UiButton variant="outline" @click="syncNow()">
           Probeer opnieuw
         </UiButton>
-      </div>
+      </UiDialogActions>
     </div>
   </UiDialog>
 </template>

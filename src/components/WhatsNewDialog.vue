@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted } from "vue";
 import { useWhatsNew } from "../composables/useWhatsNew";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiDialogActions from "./ui/UiDialogActions.vue";
 
 /**
  * "Wat is er nieuw" (§8.21): de korte regels van de nieuwste release die ze
@@ -41,8 +42,8 @@ onBeforeUnmount(() => {
         <b class="font-bold">{{ line.lead }}</b> {{ line.text }}
       </li>
     </ul>
-    <div class="mt-6.5 flex justify-end">
+    <UiDialogActions>
       <UiButton @click="open = false">Sluiten</UiButton>
-    </div>
+    </UiDialogActions>
   </UiDialog>
 </template>

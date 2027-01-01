@@ -16,17 +16,15 @@ const emit = defineEmits<{ create: [] }>();
 
 <template>
   <div
-    class="rounded-xl border border-dashed border-line-dashed px-[25px] py-[72px] text-center"
+    class="rounded-xl border border-dashed border-line-dashed px-empty-x py-18 text-center"
   >
     <div
-      class="mx-auto mb-[17px] grid size-[46px] place-items-center rounded-pill bg-accent-soft text-2xl text-accent"
+      class="mx-auto mb-4 grid size-11.5 place-items-center rounded-pill bg-accent-soft text-2xl text-accent"
     >
       +
     </div>
     <h2>{{ title }}</h2>
-    <p
-      class="mx-auto mt-[10px] mb-[18px] max-w-[300px] leading-[1.55] text-muted"
-    >
+    <p class="mx-auto mt-2.5 mb-4.5 max-w-empty leading-lead text-muted">
       {{ text }}
     </p>
     <UiButton variant="text" @click="emit('create')">

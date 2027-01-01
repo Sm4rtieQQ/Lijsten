@@ -175,7 +175,7 @@ const tooltip = computed(
 
 /*
  * Klikzone (§7.4/§9): een transparante rand (`touch-edge` boven/onder,
- * 14px links/rechts) maakt de pill, ook ingeklapt tot alleen de dot (16×18),
+ * `touch-pill` links/rechts) maakt de pill, ook ingeklapt tot alleen de dot (16×18),
  * minstens 44×44 px raakbaar zonder dat hij groter oogt. `touch-grow` groeit mee
  * met een grotere tekstgrootte van de browser, maar krimpt niet mee met een
  * kleinere (LST-0125). De negatieve marge
@@ -191,15 +191,15 @@ const tooltip = computed(
  * accountknop (LST-0149). `header-gap` in `HomeView` houdt de eerste kaart vrij.
  */
 const pill = [
-  "after:absolute after:top-1/2 after:mt-touch-drop after:h-touch after:w-touch-grow group-data-[collapsed=false]:after:right-0 group-data-[collapsed=false]:after:w-touch after:-translate-y-1/2 after:content-['']",
-  "-mx-[14px] -my-touch-edge inline-flex min-h-touch-grow max-w-sync-pill min-w-0 items-center overflow-hidden rounded-pill border-x-[14px] border-y-touch-edge border-transparent bg-clip-padding px-[7px] py-0 text-xs font-semibold text-muted",
-  "[transition:min-width_0.3s_ease,min-height_0.3s_ease,max-width_0.3s_ease,padding_0.3s_ease,background-color_0.18s_ease,color_0.18s_ease]",
-  "disabled:cursor-default disabled:px-1 focus-visible:outline-offset-[-13px]",
+  "after:absolute after:top-1/2 after:mt-touch-drop after:h-touch after:w-touch-grow group-data-[collapsed=false]:after:right-0 group-data-[collapsed=false]:after:w-touch after:-translate-y-1/2",
+  "-mx-touch-pill -my-touch-edge inline-flex min-h-touch-grow max-w-sync-pill min-w-0 items-center overflow-hidden rounded-pill border-x-touch-pill border-y-touch-edge border-transparent bg-clip-padding px-pill py-0 text-xs font-semibold text-muted",
+  "transition-pill duration-pill ease-standard",
+  "disabled:cursor-default disabled:px-1 focus-visible:-outline-offset-touch-edge",
   "group-data-[status=synced]:bg-positive-soft group-data-[status=synced]:text-positive",
   "group-data-[status=pending]:bg-warning-soft group-data-[status=pending]:text-warning",
   "group-data-[status=error]:bg-negative-soft group-data-[status=error]:text-negative",
   // Ingeklapt: alleen de dot, in een pill van 16×18 zichtbaar.
-  "group-data-[collapsed=true]:max-w-[46px] group-data-[collapsed=true]:min-w-touch-grow group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:p-0",
+  "group-data-[collapsed=true]:max-w-pill-collapsed group-data-[collapsed=true]:min-w-touch-grow group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:p-0",
   // Te weinig ruimte voor de laatste tekst: ook alleen de dot.
   "group-data-[form=synced-time]:@max-pill-time:min-w-touch-grow group-data-[form=synced-time]:@max-pill-time:justify-center group-data-[form=synced-time]:@max-pill-time:p-0",
   "group-data-[form=synced-date]:@max-pill-date:min-w-touch-grow group-data-[form=synced-date]:@max-pill-date:justify-center group-data-[form=synced-date]:@max-pill-date:p-0",
@@ -212,7 +212,7 @@ const dot =
   "size-1 flex-none rounded-pill bg-positive group-data-[status=error]:bg-negative group-data-[status=pending]:bg-warning-dot";
 
 const fades =
-  "ml-[5px] flex-none whitespace-nowrap transition-[max-width,margin-left,opacity] duration-300 ease-[ease] group-data-[collapsed=true]:ml-0 group-data-[collapsed=true]:max-w-0 group-data-[collapsed=true]:opacity-0";
+  "ml-pill-mark flex-none whitespace-nowrap transition-pill-text duration-slow ease-standard group-data-[collapsed=true]:ml-0 group-data-[collapsed=true]:max-w-0 group-data-[collapsed=true]:opacity-0";
 
 /*
  * Te weinig ruimte (LST-0115, LST-0124): de pill toont minder in plaats van

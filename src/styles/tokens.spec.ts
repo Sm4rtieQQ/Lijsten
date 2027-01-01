@@ -112,9 +112,10 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
   const NEVER = 1.298; // —
   const PENDING = 7.186; // In wachtrij
   const ERROR = 16.153; // Fout bij synchroniseren
-  /** 2 × 7px rand en 5px voor elke tekst; de dot is 0.25rem. */
-  const one = 19;
-  const two = 24;
+  /** De ruimte opzij en die voor elke tekst; de dot is 0.25rem. */
+  const px = (name: string) => Number.parseFloat(token(tokensCss, name) ?? "");
+  const one = 2 * px("--spacing-pill") + px("--spacing-pill-mark");
+  const two = one + px("--spacing-pill-mark");
 
   it.each([
     ["--container-pill-synced-time", two, SYNCED + TIME],
@@ -420,21 +421,30 @@ describe("klikvlakken (§9, LST-0137)", () => {
   });
 
   it("het handvat op een kaart is 44px breed te raken (LST-0140)", () => {
-    const card = sources["components/OverviewCard.vue"] ?? "";
-    expect(/handleClass =\s*"([^"]*)"/.exec(card)?.[1]).toContain(
-      "after:-right-[9px] after:w-touch ",
+    const handle = sources["components/ui/UiDragHandle.vue"] ?? "";
+    expect(/card: "([^"]*)"/.exec(handle)?.[1]).toContain(
+      " after:-right-2 after:h-touch after:w-touch ",
+    );
+    expect(sources["components/OverviewCard.vue"]).toMatch(
+      /<UiDragHandle\s+placement="card"/,
     );
   });
 
   it("het handvat van een item en een taak is tot de schermrand te raken (LST-0152)", () => {
     const theme = /^@theme \{[\s\S]*?^\}/m.exec(tokensCss)?.[0] ?? "";
     expect(token(theme, "--spacing-handle-edge")).toBe("26px");
+    const handle = sources["components/ui/UiDragHandle.vue"] ?? "";
+    expect(/row: "([^"]*)"/.exec(handle)?.[1]).toContain(
+      " after:min-h-touch after:-left-handle-edge after:right-0",
+    );
     for (const name of ["ItemRow", "TaskRow"]) {
       const row = sources[`components/${name}.vue`] ?? "";
-      expect(/handleClasses =\s*"([^"]*)"/.exec(row)?.[1]).toContain(
-        "after:min-h-touch after:-left-handle-edge after:right-0 ",
-      );
+      expect(row).toContain("<UiDragHandle");
+      expect(row).not.toContain("placement=");
+      // Op een telefoon telt de rand van de rij mee tot de schermrand.
+      expect(row).toContain("max-sm:pl-row-start");
     }
+    expect(token(theme, "--spacing-row-start")).toBe("7px");
   });
 
   // De accountknop ligt over de bovenkant van de pill: onder de knop houdt de
@@ -460,8 +470,12 @@ describe("klikvlakken (§9, LST-0137)", () => {
     const title =
       px(token(tokensCss, "--text-3xl"), /^(\d+)px$/) *
         px(token(tokensCss, "--leading-title"), /^([\d.]+)$/) +
-      px(home, /<h1 class="[^"]*\bpb-\[(\d+)px\]/);
-    const row = px(home, /class="mt-\[(\d+)px\] flex h-\[3px\]/) + 3 / 2;
+      px(token(tokensCss, "--spacing-title-tail"), /^(\d+)px$/);
+    const row =
+      px(token(tokensCss, "--spacing-title-line"), /^(\d+)px$/) +
+      px(token(tokensCss, "--spacing-accent-line"), /^(\d+)px$/) / 2;
+    expect(home).toMatch(/<h1 class="[^"]*\bpb-title-tail"/);
+    expect(home).toMatch(/class="mt-title-line flex h-accent-line /);
     const account = px(
       token(tokensCss, "--spacing-icon-button-lg"),
       /^(\d+)px$/,
@@ -499,7 +513,7 @@ describe("klikvlakken (§9, LST-0137)", () => {
     expect(gap).toBeGreaterThanOrEqual(needed);
     expect(gap - needed).toBeLessThan(0.5);
     expect(sources["components/HomeView.vue"]).toMatch(
-      /<header class="mb-header-gap"[\s\S]*class="mt-\[5px\] flex h-\[3px\]/,
+      /<header class="mb-header-gap"[\s\S]*class="mt-title-line flex h-accent-line /,
     );
   });
 
@@ -525,12 +539,14 @@ describe("klikvlakken (§9, LST-0137)", () => {
     expect(token(theme, "--border-width-touch-edge")).toBe(
       "var(--spacing-touch-edge)",
     );
+    expect(token(theme, "--border-width-touch-pill")).toBe(
+      "var(--spacing-touch-pill)",
+    );
     expect(sources["components/SyncIndicator.vue"]).toMatch(
-      / -my-touch-edge .* border-y-touch-edge border-transparent /,
+      /-mx-touch-pill -my-touch-edge .* border-x-touch-pill border-y-touch-edge border-transparent /,
     );
   });
 
-  // De eerste rij ligt anders over de onderkant van het klikvlak.
   it.each([
     "--spacing-button",
     "--spacing-button-sm",
@@ -538,6 +554,15 @@ describe("klikvlakken (§9, LST-0137)", () => {
     "--spacing-field-line",
     "--spacing-icon-button",
     "--spacing-icon-button-pad",
+    "--spacing-add-field",
+    "--spacing-add-field-pad",
+    "--spacing-add-field-sm",
+    "--spacing-handle",
+    "--spacing-row-gap",
+    "--spacing-item-row",
+    "--spacing-task-row",
+    "--spacing-snug",
+    "--spacing-form-message",
   ])(
     "%s staat in px: een kleine letter in de browser maakt hem niet kleiner",
     (name) => {
@@ -545,6 +570,18 @@ describe("klikvlakken (§9, LST-0137)", () => {
     },
   );
 
+  // Twee icoonknoppen naast elkaar in een rij: het potlood en de prullenbak.
+  it("in een rij raken de klikvlakken van twee icoonknoppen elkaar niet", () => {
+    const px = (name: string) =>
+      Number.parseFloat(token(tokensCss, name) ?? "");
+    expect(
+      px("--spacing-icon-button") + px("--spacing-row-gap"),
+    ).toBeGreaterThanOrEqual(px("--spacing-touch"));
+    expect(sources["components/ItemRow.vue"]).toContain(" gap-x-row-gap ");
+    expect(sources["components/TaskRow.vue"]).toContain(" gap-row-gap ");
+  });
+
+  // De eerste rij ligt anders over de onderkant van het klikvlak.
   it("`Verwijder afgevinkte items` ligt boven de eerste rij (LST-0140)", () => {
     expect(sources["components/ListDetailView.vue"]).toMatch(
       /class="z-1"\s+data-testid="clear-completed"/,

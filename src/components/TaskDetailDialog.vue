@@ -15,6 +15,7 @@ import type { Task } from "../types/app";
 import UiButton from "./ui/UiButton.vue";
 import UiDateField from "./ui/UiDateField.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiDialogActions from "./ui/UiDialogActions.vue";
 import UiField from "./ui/UiField.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 import UiInput from "./ui/UiInput.vue";
@@ -97,7 +98,7 @@ function onSubmit(): void {
     <template #eyebrow>Taak</template>
     <template #title>Taakdetails</template>
 
-    <div class="grid gap-[18px]">
+    <div class="grid gap-4.5">
       <UiField label="Naam" tone="muted">
         <UiInput
           v-model="name"
@@ -146,7 +147,7 @@ function onSubmit(): void {
     </UiFieldError>
 
     <dl
-      class="mt-[22px] grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"
+      class="mt-5.5 grid grid-cols-label gap-x-4 gap-y-1 text-sm"
       data-testid="detail-times"
     >
       <dt class="text-muted">Aangemaakt</dt>
@@ -161,11 +162,11 @@ function onSubmit(): void {
       </template>
     </dl>
 
-    <div class="mt-[26px] flex justify-end gap-[10px]">
+    <UiDialogActions>
       <UiButton variant="outline" data-testid="detail-cancel" @click="onCancel">
         Annuleren
       </UiButton>
       <UiButton type="submit">Opslaan</UiButton>
-    </div>
+    </UiDialogActions>
   </UiDialog>
 </template>

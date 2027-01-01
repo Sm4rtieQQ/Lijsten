@@ -60,10 +60,10 @@ defineExpose({ focus: () => inputEl.value?.focus() });
     <UiIconButton
       variant="field"
       :label="toggleLabel"
-      class="absolute top-1/2 right-[7px] -translate-y-1/2"
+      class="absolute top-1/2 right-2 -translate-y-1/2"
       @click="visible = !visible"
     >
-      <svg viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true">
+      <svg class="stroke-thin" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
         <circle cx="12" cy="12" r="3" />
       </svg>

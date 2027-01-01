@@ -13,6 +13,7 @@ import EditableTitle from "./EditableTitle.vue";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiButton from "./ui/UiButton.vue";
+import UiDragGhost from "./ui/UiDragGhost.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import type { ListItem } from "../types/app";
@@ -225,7 +226,7 @@ function onClearCompleted(): void {
       />
 
       <header
-        class="mb-[25px] flex items-center justify-between gap-4"
+        class="mb-6 flex items-center justify-between gap-4"
         data-testid="back-row"
       >
         <UiButton
@@ -234,11 +235,7 @@ function onClearCompleted(): void {
           @click="goBack"
         >
           <template #icon>
-            <svg
-              class="w-[21px] stroke-2"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
+            <svg class="w-5 stroke-2" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m15 18-6-6 6-6" />
             </svg>
           </template>
@@ -248,7 +245,7 @@ function onClearCompleted(): void {
       </header>
 
       <form
-        class="flex h-[58px] gap-[5px] rounded-lg border border-form-line bg-surface p-[6px] shadow-sm focus-within:border-focus focus-within:shadow-focus"
+        class="flex h-add-field gap-1 rounded-lg border border-form-line bg-surface p-add-field-pad shadow-sm focus-within:border-focus focus-within:shadow-focus"
         novalidate
         @submit.prevent="onAddItem"
       >
@@ -259,7 +256,7 @@ function onClearCompleted(): void {
           :aria-invalid="addError ? 'true' : undefined"
         />
         <UiIconButton variant="solid" type="submit" label="Toevoegen">
-          <svg class="stroke-[2.3]" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="stroke-bold" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
         </UiIconButton>
@@ -269,7 +266,7 @@ function onClearCompleted(): void {
       </UiFieldError>
 
       <div
-        class="mx-[2px] mt-[18px] mb-[10px] flex justify-between text-sm text-muted"
+        class="mx-0.5 mt-4.5 mb-snug flex justify-between text-sm text-muted"
       >
         <span>{{ itemCount === 1 ? "1 item" : `${itemCount} items` }}</span>
         <UiButton
@@ -287,7 +284,7 @@ function onClearCompleted(): void {
         >
           <template #icon>
             <svg
-              class="size-4 flex-none stroke-[1.8]"
+              class="size-4 flex-none stroke-thin"
               viewBox="0 0 24 24"
               aria-hidden="true"
             >
@@ -329,18 +326,9 @@ function onClearCompleted(): void {
         Je lijstje is leeg. Voeg hierboven iets toe.
       </div>
       <!-- Zwevende kopie van het gesleepte item (§8.15); geen klikdoel. -->
-      <Teleport to="body">
-        <ul
-          v-if="ghost && draggedItem"
-          class="pointer-events-none fixed z-60 m-0 origin-[24px_50%] scale-103 rotate-[1.5deg] p-0 motion-reduce:scale-100 motion-reduce:rotate-none"
-          data-drag-ghost
-          :style="ghostStyle"
-          aria-hidden="true"
-          inert
-        >
-          <ItemRow :item="draggedItem" ghost />
-        </ul>
-      </Teleport>
+      <UiDragGhost v-if="ghost && draggedItem" tag="ul" :style="ghostStyle">
+        <ItemRow :item="draggedItem" ghost />
+      </UiDragGhost>
     </template>
   </section>
 </template>

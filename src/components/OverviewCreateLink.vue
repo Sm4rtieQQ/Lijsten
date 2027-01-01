@@ -11,7 +11,7 @@ const emit = defineEmits<{ click: [] }>();
 <template>
   <UiButton
     variant="text"
-    class="mt-[14px] min-h-touch text-sm"
+    class="mt-3.5 min-h-touch text-sm"
     @click="emit('click')"
   >
     <slot />

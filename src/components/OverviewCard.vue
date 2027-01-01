@@ -3,8 +3,8 @@ import { computed, ref } from "vue";
 
 import type { DropSide } from "../composables/useDragReorder";
 import { titleSize } from "../lib/titleSize";
-import IconDragHandle from "./icons/IconDragHandle.vue";
 import IconTrash from "./icons/IconTrash.vue";
+import UiDragHandle from "./ui/UiDragHandle.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 
 /**
@@ -46,27 +46,19 @@ const size = computed(() => titleSize(props.title));
  * De drop-after-rand bovenaan blijft de gewone rand, ook bij hover.
  */
 const baseClass =
-  "group relative flex min-h-[158px] cursor-default flex-col justify-between rounded-lg border p-[21px] text-left max-sm:min-h-[135px]";
+  "group relative flex min-h-card cursor-default flex-col justify-between rounded-lg border p-card-pad text-left max-sm:min-h-card-sm";
 
-/** De kaart in de lijst: doorschijnend, tilt op bij hover. */
+/** De kaart in de lijst: doorschijnend, met schaduw bij hover. */
 const cardClass = [
-  "border-line-strong/[74.9%] bg-surface/[54.9%] transition-all duration-180 ease-[ease]",
-  "hover:-translate-y-[3px] hover:border-line-hover hover:shadow-md",
+  "border-line-strong/75 bg-surface/55 transition-card duration-quick ease-standard",
+  "hover:border-line-hover hover:shadow-md",
   "data-dragging:opacity-35",
   "data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent",
-  "data-[drop=after]:border-t-line-strong/[74.9%] data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent",
+  "data-[drop=after]:border-t-line-strong/75 data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent",
 ];
 
 /** De zwevende kopie: dicht, met schaduw, zonder animatie. */
 const ghostClass = "border-line bg-surface shadow-md";
-
-/**
- * Het handvat: `data-drag-handle` houdt de pull-to-refresh hier weg (§8.14),
- * `touch-none` laat de vinger slepen in plaats van scrollen (§8.15). Het
- * klikvlak is onzichtbaar groter (§9), niet over de titel heen.
- */
-const handleClass =
-  "relative size-[22px] flex-none cursor-grab touch-none text-subtle group-data-dragging:cursor-grabbing after:absolute after:-inset-y-[11px] after:-right-[9px] after:w-touch after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
 </script>
 
 <template>
@@ -83,20 +75,16 @@ const handleClass =
     @keydown.enter.prevent="emit('open')"
     @keydown.space.prevent="emit('open')"
   >
-    <div class="flex min-w-0 items-center gap-[9px] pr-[38px]">
-      <button
-        :class="[handleClass, ghost && 'cursor-grabbing']"
-        type="button"
-        data-drag-handle
-        :aria-label="dragLabel"
-        @click.stop
+    <div class="flex min-w-0 items-center gap-card-gap pr-card-title-end">
+      <UiDragHandle
+        placement="card"
+        :label="dragLabel"
+        :grabbing="ghost"
         @keydown.stop
         @pointerdown="emit('handle-pointerdown', $event, cardEl)"
-      >
-        <IconDragHandle />
-      </button>
+      />
       <span
-        class="max-w-full truncate font-display text-xl font-semibold tracking-[-0.035em] data-[title-size=md]:text-lg data-[title-size=sm]:text-base"
+        class="max-w-full truncate font-display text-xl font-semibold tracking-tight data-[title-size=md]:text-lg data-[title-size=md]:tracking-normal data-[title-size=sm]:text-base data-[title-size=sm]:tracking-normal"
         :data-title-size="size"
         data-testid="list-title"
         >{{ title }}</span
@@ -113,7 +101,7 @@ const handleClass =
       @click.stop="emit('delete')"
       @keydown.stop
     >
-      <IconTrash class="stroke-[1.6]" />
+      <IconTrash class="stroke-thin" />
     </UiIconButton>
   </article>
 </template>

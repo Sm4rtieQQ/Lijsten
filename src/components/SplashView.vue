@@ -14,13 +14,13 @@ import UiSpinner from "./ui/UiSpinner.vue";
     data-testid="splash"
   >
     <div class="flex flex-col items-center gap-3.5" aria-hidden="true">
-      <h1 class="text-4xl leading-[1.1]">Lijstjes</h1>
+      <h1 class="text-4xl leading-compact">Lijstjes</h1>
       <UiAccentLine class="self-start" data-testid="splash-rule" />
     </div>
     <span class="sr-only">Laden…</span>
     <UiSpinner
       size="lg"
-      class="fixed right-[calc(24px+--theme(--spacing-safe-right))] bottom-[calc(24px+--theme(--spacing-safe-bottom))]"
+      class="fixed right-splash-right bottom-splash-bottom"
       data-testid="splash-spinner"
     />
   </section>

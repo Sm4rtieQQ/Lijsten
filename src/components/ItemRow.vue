@@ -3,10 +3,10 @@ import { nextTick, ref, watch } from "vue";
 
 import type { DropSide } from "../composables/useDragReorder";
 import type { ListItem } from "../types/app";
-import IconDragHandle from "./icons/IconDragHandle.vue";
 import IconPencil from "./icons/IconPencil.vue";
 import IconTrash from "./icons/IconTrash.vue";
 import UiCheck from "./ui/UiCheck.vue";
+import UiDragHandle from "./ui/UiDragHandle.vue";
 import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 import UiInput from "./ui/UiInput.vue";
@@ -55,24 +55,20 @@ const emit = defineEmits<{
  * De zwevende kopie (`ghost`) heeft een eigen rand, achtergrond en schaduw.
  */
 const rowBase =
-  "group isolate flex min-h-[62px] items-center gap-x-[11px] rounded-md border py-2 pr-[10px] pl-[5px] data-invalid:flex-wrap max-sm:pl-[7px]";
+  "group isolate flex min-h-item-row items-center gap-x-row-gap rounded-md border py-2 pr-snug pl-1 data-invalid:flex-wrap max-sm:pl-row-start";
 const rowInList =
-  "mb-[10px] border-row-line bg-row transition-all duration-180 ease-[ease] hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
+  "mb-2.5 border-row-line bg-row transition-row duration-quick ease-standard hover:border-row-line-hover hover:bg-row-hover data-dragging:opacity-35 data-[drop=before]:border-t-2 data-[drop=before]:border-t-accent data-[drop=after]:border-t-transparent data-[drop=after]:border-b-2 data-[drop=after]:border-b-accent";
 const rowGhost = "m-0 border-line bg-surface shadow-md";
-
-/** Sleephandvat; alleen hier neemt een vinger het gebaar over (§8.15). */
-const handleClasses =
-  "relative block w-[22px] touch-none border-0 bg-transparent p-0 text-subtle after:absolute after:-inset-y-3 after:my-auto after:min-h-touch after:-left-handle-edge after:right-0 after:content-[''] [&_svg]:h-5 [&_svg]:w-4 [&_svg]:fill-current";
 
 /** Tekst en bewerkveld: zelfde maat; afgevinkt grijs en doorgestreept (§8.5). */
 const textClasses =
-  "flex-1 px-[2px] py-[7px] text-base leading-[1.35] group-data-done:text-done group-data-done:line-through";
+  "flex-1 px-0.5 py-2 text-base leading-row group-data-done:text-done group-data-done:line-through";
 /**
  * Onzichtbaar klikvlak van 44px hoog (§9, LST-0140), zoals de naam van een taak
  * in `TaskRow`; het vinkje ligt erboven (`z-1`, binnen de rij: `isolate`).
  */
 const textHitArea =
-  "relative after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-['']";
+  "relative after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2";
 /**
  * Een doorzichtige rand met een even grote negatieve marge, zoals de sync-pill:
  * zo blijft de rij bij elke lettergrootte even hoog als zonder bewerken.
@@ -106,16 +102,11 @@ watch(
     :data-drop="dropSide ?? undefined"
     :data-invalid="error ? '' : undefined"
   >
-    <button
-      :class="[handleClasses, ghost ? 'cursor-grabbing' : 'cursor-grab']"
-      type="button"
-      aria-label="Sleep item om te verplaatsen"
-      data-drag-handle
-      @click.stop
+    <UiDragHandle
+      label="Sleep item om te verplaatsen"
+      :grabbing="ghost"
       @pointerdown="emit('handle-pointerdown', $event, rowEl)"
-    >
-      <IconDragHandle />
-    </button>
+    />
     <UiCheck
       class="z-1"
       :checked="item.done"
@@ -161,7 +152,7 @@ watch(
       "
       @click.stop="emit('delete')"
     >
-      <IconTrash class="stroke-[1.7]" />
+      <IconTrash class="stroke-thin" />
     </UiIconButton>
     <!-- Een eigen regel onder de rij, gelijk met de tekst. -->
     <UiFieldError v-if="error" class="basis-full pr-0.5 pb-1.75 pl-item-text">
