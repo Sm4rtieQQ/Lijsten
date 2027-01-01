@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 
+import IconCheck from "../icons/IconCheck.vue";
 import UiCheck from "./UiCheck.vue";
 
 describe("UiCheck (AGENTS.md §8.5)", () => {
@@ -21,6 +22,12 @@ describe("UiCheck (AGENTS.md §8.5)", () => {
 
     await wrapper.setProps({ checked: true });
     expect(wrapper.attributes("data-checked")).toBeDefined();
+  });
+
+  it("tekent het gedeelde vinkje (LST-0085)", () => {
+    const wrapper = mount(UiCheck, { props: { checked: true, label: "x" } });
+    expect(wrapper.findAll("svg")).toHaveLength(1);
+    expect(wrapper.findComponent(IconCheck).exists()).toBe(true);
   });
 
   it("meldt een klik", async () => {

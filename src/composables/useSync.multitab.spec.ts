@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LockManagerLike } from "../lib/flushLock";
+import { LOCK_WAIT_MS, type LockManagerLike } from "../lib/flushLock";
 import type { StorageBackend } from "../lib/storage";
 import type { OutboxEntry } from "../types/sync";
 
@@ -228,6 +228,47 @@ describe("useSync — één verzender over tabbladen heen (issue #7)", () => {
 
     expect(syncB.status.value).toBe("synced");
     expect(syncB.queueLength.value).toBe(0);
+  });
+
+  it("een volledige sync die op het slot wacht toont al de spinner (LST-0121)", async () => {
+    setLocks(fakeLocks());
+    seedQueue(["op-1"]);
+    const { a, b } = await twoTabs();
+    const { status } = b.useSync();
+
+    const flushA = a.flushNow(); // A heeft het slot
+    const syncB = b.syncWithServer(); // B wacht erop
+    expect(status.value).toBe("syncing");
+
+    await Promise.all([flushA, syncB]);
+    expect(status.value).toBe("synced");
+  });
+
+  it("komt het slot nooit vrij, dan stopt de spinner na LOCK_WAIT_MS (LST-0121)", async () => {
+    setLocks({
+      request: (_name, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(new Error("abort")));
+        }),
+    });
+    seedQueue(["op-1"]);
+    const { a } = await twoTabs();
+    const { status } = a.useSync();
+    mockFlushOutbox.mockImplementation(() => {
+      seedQueue([]);
+      return Promise.resolve({ ok: true, error: null, queue: [] });
+    });
+    vi.useFakeTimers();
+    try {
+      const sync = a.syncWithServer();
+      await vi.advanceTimersByTimeAsync(LOCK_WAIT_MS - 1);
+      expect(status.value).toBe("syncing");
+      await vi.advanceTimersByTimeAsync(100);
+      await sync;
+      expect(status.value).toBe("synced");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("verstuurt niets als de gebruiker wisselt terwijl op het slot gewacht wordt", async () => {

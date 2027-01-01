@@ -2,8 +2,9 @@
 import { ref } from "vue";
 
 /**
- * Gesegmenteerde keuze (LST-0053, de Weergave in het menu): een
- * `radiogroup` met een knop per optie. De gekozen knop heeft
+ * Gesegmenteerde keuze (LST-0053, de Weergave in het menu; LST-0088,
+ * `Overzicht | Per dag` op een takenlijst): een `radiogroup` met een knop per
+ * optie. De gekozen knop heeft
  * `aria-checked="true"` en de stijl hangt aan dat attribuut. Toetsenbord
  * volgens het ARIA-radiopatroon: alleen de gekozen knop staat in de tabvolgorde
  * en pijltjes, Home en End kiezen en verplaatsen de focus.

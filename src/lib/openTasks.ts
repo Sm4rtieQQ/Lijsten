@@ -13,7 +13,12 @@ export function countOpenTasks(tasks: readonly Task[]): Map<string, number> {
   return counts;
 }
 
-export function openTasksText(count: number): string {
+/** Tot de taken voor het eerst zijn opgehaald (`tasksKnown`, LST-0077). */
+export const TASKS_LOADING = "Taken ophalen…";
+
+/** `null`: de taken zijn nog nooit opgehaald, dus het aantal is onbekend. */
+export function openTasksText(count: number | null): string {
+  if (count === null) return TASKS_LOADING;
   if (count === 0) return "Geen open taken";
   return count === 1 ? "1 open taak" : `${count} open taken`;
 }
