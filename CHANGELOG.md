@@ -16,6 +16,10 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   hetzelfde item of dezelfde taak nog eens aanpaste.
 - `Takenlijsten ophalen…` blijft bij een volle opslag niet meer staan als je nog geen takenlijsten
   hebt: je ziet `Nog geen takenlijsten` met de knop om er een te maken.
+- Een wijziging die al verstuurd is terwijl je opslag vol was, staat er na heropenen zonder internet
+  nog steeds. Eerder kon je de oude stand zien, kwam iets wat je had verwijderd soms terug, en
+  overschreef je volgende aanpassing wat al verstuurd was. Is er na het versturen nog steeds geen
+  plek, dan kan dit nog gebeuren tot de app de lijsten weer heeft opgehaald.
 
 ### Taken
 
