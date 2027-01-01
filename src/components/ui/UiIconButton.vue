@@ -5,7 +5,8 @@ import { computed, ref } from "vue";
  * Knop met alleen een icoon; `label` wordt de verplichte `aria-label`.
  * Varianten (GitHub-issue #15):
  * - `outline`: 38px met rand, de accountknop; oranje zolang
- *   `aria-expanded="true"` (menu open, §8.8);
+ *   `aria-expanded="true"` (menu open, §8.8). Met `disabled` grijs en zonder
+ *   hover (LST-0085);
  * - `ghost`: 30px, aanpassen en verwijderen op een item;
  * - `ghost-round`: 44px rond, verwijderen op een lijstkaart
  *   (de gebruiker positioneert hem, bv. `absolute`);
@@ -47,7 +48,7 @@ const props = withDefaults(
 const hitArea = "after:absolute after:content-['']";
 
 const variants: Record<Variant, string> = {
-  outline: `relative grid size-[38px] place-items-center rounded-md border border-line p-2 text-muted hover:border-accent-line hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent aria-expanded:text-on-accent [&_svg]:block [&_svg]:size-full ${hitArea} after:inset-[-4px]`,
+  outline: `relative grid size-[38px] place-items-center rounded-md border border-line p-2 text-muted hover:border-accent-line hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent aria-expanded:text-on-accent disabled:cursor-default disabled:border-line disabled:text-disabled [&_svg]:block [&_svg]:size-full ${hitArea} after:inset-[-4px]`,
   ghost: `relative size-[30px] flex-none rounded-sm p-[7px] text-icon hover:bg-accent-soft hover:text-accent [&_svg]:size-full ${hitArea} after:inset-[-7px]`,
   /* De knop is in rem, het klikvlak nooit kleiner dan 44px (LST-0137). */
   "ghost-round": `size-11 rounded-pill p-3 text-subtle transition-all duration-180 ease-[ease] hover:bg-accent-soft hover:text-accent-dark focus-visible:bg-accent-soft focus-visible:text-accent-dark [&_svg]:size-full ${hitArea} after:top-1/2 after:left-1/2 after:size-touch-grow after:-translate-1/2 after:rounded-pill`,

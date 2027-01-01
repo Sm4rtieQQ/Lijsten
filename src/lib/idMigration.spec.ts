@@ -79,7 +79,7 @@ const task = (id: string, todoListId: string): Task => ({
 const entry = (op: OutboxOpPayload, patch: Partial<OutboxEntry> = {}) =>
   ({ ...createOutboxEntry(op), ...patch }) as OutboxEntry;
 
-/** Zo stond Martins wachtrij: drie keer `22P02` geweigerd, dus geparkeerd. */
+/** Zo stond de wachtrij van de eigenaar: drie keer `22P02` geweigerd, dus geparkeerd. */
 const rejected = {
   attempts: 3,
   lastError: `invalid input syntax for type uuid: "${BAD_LIST}"`,
@@ -103,6 +103,11 @@ function seedTaskDevice(mem: StorageBackend): void {
         type: "task.reorder",
         todoListId: BAD_LIST,
         taskIds: [BAD_TASK],
+      }),
+      entry({
+        type: "task.update",
+        task: task(BAD_TASK, BAD_LIST),
+        fromTodoListId: BAD_LIST,
       }),
     ],
     mem,
@@ -150,7 +155,7 @@ describe("migrateLocalIds — takenlijsten en taken", () => {
     expect(cached!.todoListId).toBe(list!.id);
     expect(loadView(USER, mem).todoListId).toBe(list!.id);
 
-    const [create, createTask, reorder] = loadTaskQueue(USER, mem);
+    const [create, createTask, reorder, update] = loadTaskQueue(USER, mem);
     expect(create).toMatchObject({ todoList: { id: list!.id } });
     expect(createTask).toMatchObject({
       task: { id: cached!.id, todoListId: list!.id },
@@ -159,6 +164,7 @@ describe("migrateLocalIds — takenlijsten en taken", () => {
       todoListId: list!.id,
       taskIds: [cached!.id],
     });
+    expect(update).toMatchObject({ fromTodoListId: list!.id });
   });
 
   it("zet de pogingstatus van herschreven entries terug (niet meer geparkeerd)", () => {
@@ -185,7 +191,7 @@ describe("migrateLocalIds — takenlijsten en taken", () => {
     // Zonder reparatie: geparkeerd, en een nieuwe poging gaat mis op 22P02.
     await flushOutbox(USER, server.client, mem, TASKS);
     expect(server.rows("todo_lists")).toEqual([]);
-    expect(loadTaskQueue(USER, mem)).toHaveLength(3);
+    expect(loadTaskQueue(USER, mem)).toHaveLength(4);
 
     migrateLocalIds(USER, mem);
     const result = await flushOutbox(USER, server.client, mem, TASKS);

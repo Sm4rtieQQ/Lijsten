@@ -93,6 +93,18 @@ describe("useTaskDay — getoonde dag (LST-0041)", () => {
     expect(day.shownDate.value).toBe("2026-12-07");
   });
 
+  it("een datum van buiten tonen: verleden, vandaag en ver vooruit (LST-0088)", async () => {
+    const day = setup();
+    day.showDate("2027-11-15");
+    expect(day.shownDate.value).toBe("2027-11-15");
+    expect(day.canAddToShownDay.value).toBe(true);
+    day.showDate("2026-10-19");
+    expect(day.shownDate.value).toBe("2026-10-19");
+    expect(day.canAddToShownDay.value).toBe(false);
+    day.showDate("2026-12-07");
+    expect(day.isToday.value).toBe(true);
+  });
+
   it("na middernacht volgt de dag vandaag, als vandaag getoond werd", async () => {
     const day = setup();
     mocks.state!.today.value = "2026-12-08";
@@ -199,8 +211,10 @@ describe("useTaskDay — oudere dagen laden (buiten 90 dagen)", () => {
     const day = setup();
     day.shownDate.value = "2026-09-07";
     await nextTick();
-    expect(mocks.loadTasksForDay).toHaveBeenCalledWith("2026-09-07");
     expect(mocks.loadTasksForDay).toHaveBeenCalledTimes(1);
+    const [date, isShown] = mocks.loadTasksForDay.mock.calls[0]!;
+    expect(date).toBe("2026-09-07");
+    expect(isShown()).toBe(true);
     expect(day.olderState.value).toBe("loading");
     resolve({ ok: true });
     await Promise.resolve();
@@ -252,6 +266,48 @@ describe("useTaskDay — oudere dagen laden (buiten 90 dagen)", () => {
     await nextTick();
     expect(day.olderState.value).toBe("idle");
     expect(day.olderMessage.value).toBeNull();
+  });
+
+  it.each([{ ok: true }, { ok: false, error: NETWORK_ERROR }])(
+    "terug op dezelfde dag: het antwoord van het vorige bezoek telt niet (%o)",
+    async (previous) => {
+      const answers: ((v: unknown) => void)[] = [];
+      mocks.loadTasksForDay.mockImplementation(
+        () => new Promise((r) => answers.push(r)),
+      );
+      const day = setup();
+      for (const date of ["2026-01-05", "2026-12-07", "2026-01-05"]) {
+        day.shownDate.value = date;
+        await nextTick();
+      }
+      answers[0]!(previous);
+      await Promise.resolve();
+      await nextTick();
+      expect(day.olderState.value).toBe("loading");
+      answers[1]!({ ok: true });
+      await Promise.resolve();
+      await nextTick();
+      expect(day.olderState.value).toBe("idle");
+      expect(day.olderMessage.value).toBeNull();
+    },
+  );
+
+  it("vraagt alleen voor het lopende bezoek opnieuw (LST-0107)", async () => {
+    mocks.loadTasksForDay.mockReturnValue(new Promise(() => {}));
+    const stillShown = (): boolean[] =>
+      mocks.loadTasksForDay.mock.calls.map(([, isShown]) => isShown());
+    const day = setup();
+    day.shownDate.value = "2026-01-05";
+    await nextTick();
+    expect(stillShown()).toEqual([true]);
+    day.goToday();
+    await nextTick();
+    expect(stillShown()).toEqual([false]);
+    day.shownDate.value = "2026-01-05";
+    await nextTick();
+    expect(stillShown()).toEqual([false, true]);
+    scope.stop(); // scherm weg
+    expect(stillShown()).toEqual([false, false]);
   });
 });
 

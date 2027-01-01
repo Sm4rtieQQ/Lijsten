@@ -33,6 +33,12 @@ vi.mock("../lib/supabase", () => ({
     },
   },
   isSupabaseConfigured: true,
+  storedUser: () => null,
+  // Het echte `endSession` staat in `App.session.spec.ts`.
+  endSession: async () => {
+    await mockSignOut();
+    return false;
+  },
 }));
 
 import { readAuthLog } from "../lib/authLog";

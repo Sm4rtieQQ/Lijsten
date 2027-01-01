@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
 
+import { fieldResult } from "../composables/useStorageNotice";
 import type { TaskResult } from "../composables/useTasks";
 import AddInput from "./AddInput.vue";
 import UiButton from "./ui/UiButton.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
 
 /**
@@ -41,9 +43,14 @@ watch(
   { immediate: true },
 );
 
+// De fout verdwijnt zodra de gebruiker verder typt.
+watch(text, () => {
+  error.value = null;
+});
+
 function submit(): void {
   if (text.value.trim() === "") return;
-  const result = props.onAdd(text.value);
+  const result = fieldResult(() => props.onAdd(text.value));
   if (result.ok) {
     text.value = "";
     error.value = null;
@@ -85,13 +92,9 @@ function onBlur(): void {
         </svg>
       </UiIconButton>
     </form>
-    <p
-      v-if="open && error"
-      class="mx-1 mt-2 text-sm text-negative"
-      role="alert"
-    >
+    <UiFieldError v-if="open && error" class="mx-1 mt-2">
       {{ error }}
-    </p>
+    </UiFieldError>
     <UiButton
       v-if="!open"
       ref="openButton"

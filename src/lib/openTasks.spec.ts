@@ -37,4 +37,8 @@ describe("openTasks", () => {
     expect(openTasksText(1)).toBe("1 open taak");
     expect(openTasksText(3)).toBe("3 open taken");
   });
+
+  it("aantal onbekend: nog nooit opgehaald (LST-0077)", () => {
+    expect(openTasksText(null)).toBe("Taken ophalen…");
+  });
 });
