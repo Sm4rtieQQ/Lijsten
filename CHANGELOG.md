@@ -55,6 +55,13 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - De tooltip van de sync-pill bestaat uit zinnen in plaats van stukken met een teken ertussen:
   `In wachtrij. Laatste sync: 08/12/2026, 14:05. 2 in de wachtrij.`
 
+### Inloggen
+
+- Op het scherm `Nieuw wachtwoord` heeft ook het veld `Wachtwoord herhalen` een oog-knop om het
+  wachtwoord te tonen, net als bij het aanmaken van een account.
+- Het scherm na het registreren zegt nu `je account` en `e-mail` in plaats van `uw account` en
+  `email`, net als de rest van de app.
+
 ## [1.6.0] — 2026-12-08
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)
