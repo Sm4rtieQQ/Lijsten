@@ -348,6 +348,27 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   });
 });
 
+// Gemeten zoals hierboven, met DM Sans 600 (`1 dec`, de breedste maand) en 700
+// (het aantal). Een `0` van 400 is 0,684em breed, een van 700 0,704em.
+describe("dagvak van de kalender (LST-0150)", () => {
+  it("de maand staat er zolang de breedste past", () => {
+    const limit = /^([\d.]+)ch$/.exec(
+      token(tokensCss, "--container-day-month") ?? "",
+    );
+    expect(Number(limit?.[1])).toBeGreaterThanOrEqual(3.548);
+    expect(Number(limit?.[1])).toBeLessThan(3.548 + 0.05);
+  });
+
+  it("de regel met het aantal is met een gewone letter precies 14px", () => {
+    const count = /^calc\(0\.875rem \+ max\(0px, ([\d.]+)ch - 14px\)\)$/.exec(
+      token(tokensCss, "--spacing-day-count") ?? "",
+    );
+    const px = Number(count?.[1]) * 0.704 * 12;
+    expect(px).toBeLessThanOrEqual(14);
+    expect(px).toBeGreaterThan(13.9);
+  });
+});
+
 // Met een grote letter stond er `Mijn l…`.
 it("de titel van het overzicht gaat naar een tweede regel en wordt niet afgeknipt (LST-0148)", () => {
   const h1 = /<h1[^>]*>/.exec(sources["components/HomeView.vue"] ?? "")?.[0];

@@ -10,6 +10,10 @@ import IconCheck from "../icons/IconCheck.vue";
  * - `wide`: over de volle breedte (`Niet ingepland`), altijd met het aantal,
  *   tenzij dat onbekend is (`open` is `null`, LST-0077).
  *
+ * Met een grote letter op Android (LST-0150) groeit het vak mee in de hoogte, en
+ * past `1 jan` niet, dan blijft alleen het nummer staan
+ * (`--container-day-month` in tokens.css).
+ *
  * `label` wordt de verplichte `aria-label`. De toestand staat in attributen:
  * gekozen `aria-pressed`, vandaag `aria-current="date"`, voorbij `data-past`,
  * net gewijzigd door een synchronisatie `data-changed`.
@@ -32,7 +36,7 @@ const props = withDefaults(
 );
 
 const base =
-  "group flex h-touch min-w-0 items-center rounded-md border transition-[background-color,border-color] duration-180 ease-standard motion-reduce:transition-none aria-pressed:bg-accent-soft data-changed:border-accent-line data-changed:bg-accent-soft";
+  "group @container flex min-h-touch min-w-0 items-center rounded-md border text-sm transition-[background-color,border-color] duration-180 ease-standard motion-reduce:transition-none aria-pressed:bg-accent-soft data-changed:border-accent-line data-changed:bg-accent-soft";
 
 /* De rand van vandaag wijkt voor die van een wijziging, los van de volgorde
    waarin Tailwind de regels schrijft. */
@@ -44,6 +48,14 @@ const variants: Record<Variant, string> = {
 const showCount = computed(
   () => props.open !== null && (props.variant === "wide" || props.open > 0),
 );
+
+/** `1 jan`: het nummer, en de maand die kan vervallen. */
+const parts = computed(() => {
+  const space = props.variant === "day" ? props.text.indexOf(" ") : -1;
+  return space < 0
+    ? { text: props.text, month: "" }
+    : { text: props.text.slice(0, space), month: props.text.slice(space) };
+});
 
 const el = ref<HTMLButtonElement | null>(null);
 
@@ -66,12 +78,15 @@ defineExpose({
   >
     <span
       class="text-sm leading-compact font-semibold whitespace-nowrap group-data-past:font-medium group-data-past:text-muted"
-      >{{ text }}</span
+      >{{ parts.text
+      }}<span v-if="parts.month" class="@max-day-month:hidden">{{
+        parts.month
+      }}</span></span
     >
-    <!-- Vaste hoogte: een dag zonder markering houdt zijn nummer op dezelfde
-         plek. -->
+    <!-- Altijd dezelfde hoogte: een dag zonder markering houdt zijn nummer op
+         dezelfde plek. -->
     <span
-      class="grid h-3.5 place-items-center text-xs leading-3.5 font-bold text-accent tabular-nums"
+      class="grid h-day-count place-items-center text-xs leading-3.5 font-bold text-accent tabular-nums"
     >
       <template v-if="showCount">{{ open }}</template>
       <IconCheck v-else-if="done > 0" class="text-positive" />

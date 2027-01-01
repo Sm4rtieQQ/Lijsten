@@ -100,6 +100,8 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   hij naar een tweede regel. Eerder werd hij afgeknipt.
 - Het voorbeeld in het veld voor de naam van een nieuw lijstje of een nieuwe takenlijst is met een
   grote letter niet meer afgeknipt: past het niet, dan staat er `Bijv. Feest` of `Bijv. Werk`.
+- In de kalender staan de aantallen met een grote letter niet meer over de dagen eronder: de weken
+  worden hoger. Past `1 jan` niet, dan staat er `1`.
 
 ### Synchroniseren
 
