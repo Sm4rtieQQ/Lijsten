@@ -132,6 +132,31 @@ type FailureState = Pick<
   "attempts" | "rejections" | "lastError" | "lastCode" | "parkedAt"
 >;
 
+/**
+ * De stand na een mislukte poging als de volledige niet past (LST-0119): nooit
+ * langer dan wat er al staat, dus dit past altijd. De poging telt (van 9 naar
+ * 10 niet: de backoff is dan al maximaal) en `rejections` gaat alleen terug.
+ * Tekst en code blijven zoals ze waren. Het merkteken `SENDING` past altijd,
+ * het weghalen (`NOT_SENT`) niet: dan blijft het staan, de veilige kant.
+ */
+function shortState(
+  stored: OutboxEntry,
+  next: Partial<FailureState> = {},
+): OutboxEntry {
+  const { attempts, rejections = 0 } = next;
+  if (attempts === undefined)
+    return next.lastError === "" ? { ...stored, ...SENDING } : stored;
+  const longer = String(attempts).length > String(stored.attempts).length;
+  const short: OutboxEntry = {
+    ...stored,
+    attempts: longer ? stored.attempts : attempts,
+    lastError: stored.lastError ?? "",
+  };
+  if (stored.rejections !== undefined)
+    short.rejections = Math.min(stored.rejections, rejections);
+  return short;
+}
+
 export async function flushOutbox(
   userId: string,
   client: SupabaseClient<Database>,
@@ -203,29 +228,42 @@ export async function flushOutbox(
    * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
    * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
    */
-  const currentQueue = (): {
+  const currentQueue = (
+    stored = store.load(userId, backend),
+    withState: typeof shortState = (entry, next) => ({ ...entry, ...next }),
+  ): {
     before: OutboxEntry[];
     leaving: OutboxEntry[];
     after: OutboxEntry[];
   } => {
     const doneIds = new Set(done.map((entry) => entry.opId));
-    const before = store
-      .load(userId, backend)
-      .map((entry) => ({ ...entry, ...updated.get(entry.opId) }));
+    const before = stored.map((entry) =>
+      withState(entry, updated.get(entry.opId)),
+    );
     const leaving = before.filter((entry) => doneIds.has(entry.opId));
     const after = before.filter((entry) => !doneIds.has(entry.opId));
     return { before, leaving, after };
   };
 
   /**
-   * Bewaart de wachtrij zonder het verstuurde. Wie dit aanroept, geeft het
-   * resultaat door aan `keepInCopy`: daarna staat het verstuurde nergens anders
-   * meer (LST-0096).
+   * Haalt het verstuurde uit de wachtrij en zet het in de kopie: daarna staat
+   * het nergens anders meer (LST-0096). Past de volledige stand van wat mislukt
+   * is niet, of is er daardoor geen plek meer voor de kopie, dan de korte
+   * (LST-0119): een verstuurde wijziging gaat vóór de reden van een fout. Zonder
+   * haar in de kopie schrijft de volgende wijziging de oude waarde eroverheen
+   * (LST-0122).
    */
   const takeOutSent = (): ReturnType<typeof currentQueue> => {
-    const queues = currentQueue();
-    store.save(userId, queues.after, backend);
-    return queues;
+    const stored = store.load(userId, backend);
+    const full = currentQueue(stored);
+    const inCopy =
+      !storageWasFull(() => store.save(userId, full.after, backend)) &&
+      keepInCopy(userId, kind, full, backend);
+    if (inCopy) return full;
+    const short = currentQueue(stored, shortState);
+    store.save(userId, short.after, backend);
+    keepInCopy(userId, kind, short, backend);
+    return short;
   };
 
   /**
@@ -244,8 +282,9 @@ export async function flushOutbox(
    *
    * Loopt de kopie achter (volle opslag), dan blijft het verstuurde tot het
    * eind staan (creates met hun merkteken): de kopie bijwerken zou de ruimte
-   * innemen die `finish` nodig heeft om te bewaren wat er mislukt is. Past ook deze
-   * wachtrij niet, dan blijft de vorige staan en gaat het versturen door.
+   * innemen die `finish` nodig heeft om te bewaren wat er mislukt is. Past de
+   * wachtrij niet, dan de korte stand (LST-0119), zodat het merkteken er staat;
+   * past ook die niet, dan blijft de vorige staan en gaat het versturen door.
    *
    * Geeft `false` als de opslag gewist is: dan gaat er niets meer weg.
    */
@@ -256,7 +295,9 @@ export async function flushOutbox(
     );
     for (const entry of creates) updated.set(entry.opId, SENDING);
     if (creates.length === 0 && takenOut === done.length) return true;
-    const { before, leaving, after } = currentQueue();
+    const stored = store.load(userId, backend);
+    const full = currentQueue(stored);
+    const { leaving, after } = full;
     const inCopy = isInCopy(
       userId,
       kind,
@@ -264,10 +305,12 @@ export async function flushOutbox(
       backend,
     );
     if (creates.length === 0 && !inCopy) return true;
-    storageWasFull(() => {
-      store.save(userId, inCopy ? after : before, backend);
+    const save = (queues: typeof full): void => {
+      store.save(userId, inCopy ? queues.after : queues.before, backend);
       if (inCopy) takenOut = done.length;
-    });
+    };
+    if (storageWasFull(() => save(full)))
+      storageWasFull(() => save(currentQueue(stored, shortState)));
     return true;
   };
 
@@ -330,18 +373,21 @@ export async function flushOutbox(
    * `failure` = de fout die de run stopte. Blijven er geparkeerde operaties
    * over, dan is de run wel `ok` (niets houdt de rest op), maar geen schone
    * sync: de reden van de eerste geparkeerde wordt de fout en het tijdstip
-   * van de laatste sync blijft staan. Het tijdstip van de lijsten blijft altijd
-   * staan: het geldt voor beide wachtrijen, dus `useSync` schrijft het (LST-0120).
+   * van de laatste sync blijft staan. Paste het parkeren niet in de opslag, dan
+   * telt de weigering als de fout die de run stopte: zo volgt er een retry met
+   * backoff en geen pull over de lokale wijziging heen (LST-0119).
+   * Het tijdstip van de lijsten blijft altijd staan: het geldt voor beide
+   * wachtrijen, dus `useSync` schrijft het (LST-0120).
    */
   const finish = (
-    failure: string | null,
+    stoppedBy: string | null,
     missingTable = false,
   ): FlushResult => {
     // Gewist: niets opnieuw aanmaken, geen wachtrij en geen meta (LST-0058).
     if (isCleared()) {
       return {
-        ok: failure === null,
-        error: failure,
+        ok: stoppedBy === null,
+        error: stoppedBy,
         syncedCount,
         queuedCount: 0,
         parkedCount: 0,
@@ -353,6 +399,12 @@ export async function flushOutbox(
     const settled = takeOutSent();
     const nextQueue = settled.after;
     const parked = nextQueue.filter(isParked);
+    const notParked = nextQueue.find(
+      (entry) => !isParked(entry) && updated.get(entry.opId)?.parkedAt,
+    );
+    const failure =
+      stoppedBy ??
+      (notParked ? (updated.get(notParked.opId)?.lastError ?? null) : null);
     const error =
       failure ??
       (parked.length > 0
@@ -365,11 +417,9 @@ export async function flushOutbox(
             lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,
             lastError: error,
           };
-    // Best effort, zoals `markSynced` (§7.5): past de meta niet, dan gaat het
-    // verstuurde toch de kopie in en gaat de run gewoon door.
+    // Best effort, zoals `markSynced` (§7.5), en pas na de kopie: een oud
+    // tijdstip is minder erg dan een verstuurde wijziging die kwijtraakt.
     storageWasFull(() => store.saveMeta(userId, meta, backend));
-    // Pas na de meta: de kopie neemt nooit de ruimte in die zij nodig heeft.
-    keepInCopy(userId, kind, settled, backend);
     return {
       ok: failure === null,
       error,
@@ -397,10 +447,9 @@ export async function flushOutbox(
     syncedCount += entries.length;
     // Een geparkeerde operatie die alsnog lukt, gaat meteen uit de opslag:
     // anders kan de gebruiker haar nog weggooien, met alles wat erachter wacht
-    // (LST-0070). Is de opslag gewist, dan blijft ze leeg. Wat er zo uit gaat,
-    // moet in de kopie staan, net als aan het eind (LST-0096).
+    // (LST-0070). Is de opslag gewist, dan blijft ze leeg.
     if (entries.some(isParked) && backend.getItem(store.key(userId)) !== null) {
-      keepInCopy(userId, kind, takeOutSent(), backend);
+      takeOutSent();
     }
   };
 
