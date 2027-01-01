@@ -94,7 +94,7 @@ function onSubmit(): void {
 
 <template>
   <UiDialog v-model:open="open" @cancel="emit('close')" @submit="onSubmit">
-    <template #eyebrow>TAAK</template>
+    <template #eyebrow>Taak</template>
     <template #title>Taakdetails</template>
 
     <div class="grid gap-[18px]">

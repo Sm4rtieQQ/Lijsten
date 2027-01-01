@@ -47,7 +47,7 @@ async function onForgot() {
 </script>
 
 <template>
-  <AuthCard eyebrow="WELKOM BIJ">
+  <AuthCard eyebrow="Welkom bij">
     <p v-if="!configured" class="mt-[19px] text-xs leading-[1.5] text-muted">
       Supabase is niet geconfigureerd. Vul <code>.env</code> in (<code
         >VITE_SUPABASE_URL</code

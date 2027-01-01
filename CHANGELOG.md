@@ -107,6 +107,10 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   grote letter niet meer afgeknipt: past het niet, dan staat er `Bijv. Feest` of `Bijv. Werk`.
 - In de kalender staan de aantallen met een grote letter niet meer over de dagen eronder: de weken
   worden hoger. Past `1 jan` niet, dan staat er `1`.
+- Het kleine oranje opschrift boven een titel staat niet meer in hoofdletters: `Nieuw lijstje` in
+  plaats van `NIEUW LIJSTJE`.
+- De knoppen met een potlood, prullenbak of kruisje zijn iets groter. Velden, knoppen en titels staan
+  een fractie anders, zodat de maten overal gelijk zijn.
 
 ### Synchroniseren
 

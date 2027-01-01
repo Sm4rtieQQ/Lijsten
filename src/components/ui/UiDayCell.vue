@@ -36,7 +36,7 @@ const props = withDefaults(
 );
 
 const base =
-  "group @container flex min-h-touch min-w-0 items-center rounded-md border text-sm transition-[background-color,border-color] duration-180 ease-standard motion-reduce:transition-none aria-pressed:bg-accent-soft data-changed:border-accent-line data-changed:bg-accent-soft";
+  "group @container flex min-h-touch min-w-0 items-center rounded-md border text-sm transition-surface duration-quick ease-standard motion-reduce:transition-none aria-pressed:bg-accent-soft data-changed:border-accent-line data-changed:bg-accent-soft";
 
 /* De rand van vandaag wijkt voor die van een wijziging, los van de volgorde
    waarin Tailwind de regels schrijft. */
@@ -86,7 +86,7 @@ defineExpose({
     <!-- Altijd dezelfde hoogte: een dag zonder markering houdt zijn nummer op
          dezelfde plek. -->
     <span
-      class="grid h-day-count place-items-center text-xs leading-3.5 font-bold text-accent tabular-nums"
+      class="grid h-day-count place-items-center text-xs leading-3.5 font-bold text-accent"
     >
       <template v-if="showCount">{{ open }}</template>
       <IconCheck v-else-if="done > 0" class="text-positive" />

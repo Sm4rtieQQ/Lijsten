@@ -19,7 +19,7 @@ name: "§3 Terugknop uitgelogd"
 - waitForAnimationToEnd
 - runFlow:
     when:
-      visible: "ACCOUNT AANMAKEN"
+      visible: "Account aanmaken"
     commands:
       - pressKey: back
 - extendedWaitUntil:

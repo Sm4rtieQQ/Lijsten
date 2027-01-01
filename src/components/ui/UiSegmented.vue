@@ -55,7 +55,7 @@ const stackTwo = "@max-segments-two:grid-flow-row @max-segments-two:gap-2";
 /* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). Onder elkaar
    staan de knoppen daarom 8px uit elkaar: zo valt het niet over de buurknop. */
 const segment =
-  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:my-auto after:min-h-touch after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm";
+  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:my-auto after:min-h-touch hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm";
 </script>
 
 <template>

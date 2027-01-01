@@ -21,6 +21,6 @@ defineExpose({
   <textarea
     ref="el"
     v-model="model"
-    class="w-full resize-y border-0 border-b border-line bg-transparent py-[13px] text-base leading-[1.4] text-ink outline-none placeholder:text-field-placeholder focus:border-accent"
+    class="w-full resize-y border-0 border-b border-line bg-transparent py-field-line text-base leading-text text-ink outline-none placeholder:text-field-placeholder focus:border-accent"
   />
 </template>

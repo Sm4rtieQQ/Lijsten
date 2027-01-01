@@ -5,8 +5,8 @@
 withDefaults(defineProps<{ size?: "sm" | "lg" }>(), { size: "sm" });
 
 const sizes = {
-  sm: "size-[11px] border-[1.5px]",
-  lg: "size-[26px] border-[3px]",
+  sm: "size-3 border-spinner",
+  lg: "size-6.5 border-3",
 } as const;
 </script>
 

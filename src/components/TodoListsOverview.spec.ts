@@ -105,7 +105,7 @@ describe("TodoListsOverview — het takenoverzicht (LST-0051)", () => {
     await nextTick();
     const dialog = wrapper.get("dialog");
     expect(dialog.attributes("open")).toBeDefined();
-    expect(dialog.text()).toContain("NIEUWE TAKENLIJST");
+    expect(dialog.text()).toContain("Nieuwe takenlijst");
     expect(dialog.text()).toContain("Hoe heet de takenlijst?");
     expect(dialog.get("input").attributes("placeholder")).toBe(
       "Bijvoorbeeld: Werk",

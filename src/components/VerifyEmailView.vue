@@ -66,7 +66,7 @@ onBeforeUnmount(stopCooldown);
 </script>
 
 <template>
-  <AuthCard eyebrow="BEVESTIG JE E-MAIL">
+  <AuthCard eyebrow="Bevestig je e-mail">
     <p class="mb-6 leading-[1.5] text-muted">{{ notice }}</p>
 
     <p class="mt-[19px] text-xs leading-[1.5] text-muted">

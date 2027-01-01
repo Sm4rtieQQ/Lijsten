@@ -97,6 +97,18 @@ describe("UiIconButton", () => {
     );
   });
 
+  it.each(["ghost", "close", "field"] as const)(
+    "%s: het klikvlak van 44px ligt midden op de knop van 32px (§9, LST-0091)",
+    (variant) => {
+      const classes = mount(UiIconButton, {
+        props: { label: "x", variant },
+      }).classes();
+      expect(classes).toEqual(
+        expect.arrayContaining(["after:absolute", "after:size-touch"]),
+      );
+    },
+  );
+
   it("ghost-round: het klikvlak is nooit kleiner dan 44px (§9, LST-0137)", () => {
     const classes = mount(UiIconButton, {
       props: { label: "x", variant: "ghost-round" },

@@ -422,7 +422,7 @@ const zones = computed(() => [
           aria-live="polite"
         >
           <span
-            class="text-lg leading-[1.25] font-bold"
+            class="text-lg leading-[1.25] font-bold tracking-normal"
             data-testid="day-weekday"
             >{{ dayHeader.weekday }}</span
           >

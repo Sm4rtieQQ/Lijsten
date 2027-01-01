@@ -83,7 +83,7 @@ function clear(): void {
       <button
         ref="openButton"
         type="button"
-        class="flex min-w-0 flex-1 items-center justify-between gap-2 py-[13px] text-left text-base text-ink data-empty:text-field-placeholder"
+        class="flex min-w-0 flex-1 items-center justify-between gap-2 py-field-line text-left text-base text-ink data-empty:text-field-placeholder"
         data-testid="date-field-open"
         :data-empty="text ? undefined : ''"
         :aria-label="openLabel"
@@ -91,7 +91,7 @@ function clear(): void {
       >
         <span class="truncate">{{ text || emptyText }}</span>
         <svg
-          class="size-[18px] flex-none fill-none stroke-current stroke-[1.7] text-muted"
+          class="size-4.5 flex-none fill-none stroke-current stroke-thin text-muted"
           viewBox="0 0 24 24"
           aria-hidden="true"
         >

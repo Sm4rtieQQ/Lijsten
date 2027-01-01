@@ -57,8 +57,9 @@ describe("main.css", () => {
 
   it("heeft een globale :focus-visible-ring in de accentkleur", () => {
     expect(mainCss).toMatch(
-      /:focus-visible\s*\{\s*outline: 2px solid var\(--color-accent\);/,
+      /:focus-visible\s*\{\s*outline: var\(--outline-width-focus\) solid var\(--color-accent\);/,
     );
+    expect(token(tokensCss, "--outline-width-focus")).toBe("2px");
   });
 });
 
@@ -458,13 +459,17 @@ describe("klikvlakken (§9, LST-0137)", () => {
     const home = sources["components/HomeView.vue"];
     const title =
       px(token(tokensCss, "--text-3xl"), /^(\d+)px$/) *
-        px(mainCss, /h1 \{[^}]*line-height: ([\d.]+);/) +
+        px(token(tokensCss, "--leading-title"), /^([\d.]+)$/) +
       px(home, /<h1 class="[^"]*\bpb-\[(\d+)px\]/);
     const row = px(home, /class="mt-\[(\d+)px\] flex h-\[3px\]/) + 3 / 2;
     const account = px(
-      sources["components/ui/UiIconButton.vue"],
-      /outline: `[^`]*\bsize-\[(\d+)px\]/,
+      token(tokensCss, "--spacing-icon-button-lg"),
+      /^(\d+)px$/,
     );
+    expect(sources["components/ui/UiIconButton.vue"]).toMatch(
+      /outline: `[^`]*\bsize-icon-button-lg /,
+    );
+    expect(mainCss).toMatch(/h1 \{[^}]*line-height: var\(--leading-title\);/);
     const touch = px(token(tokensCss, "--spacing-touch"), /^(\d+)px$/);
     const needed = touch / 2 - (title + row - account);
     const drop = px(
@@ -526,6 +531,20 @@ describe("klikvlakken (§9, LST-0137)", () => {
   });
 
   // De eerste rij ligt anders over de onderkant van het klikvlak.
+  it.each([
+    "--spacing-button",
+    "--spacing-button-sm",
+    "--spacing-button-gap",
+    "--spacing-field-line",
+    "--spacing-icon-button",
+    "--spacing-icon-button-pad",
+  ])(
+    "%s staat in px: een kleine letter in de browser maakt hem niet kleiner",
+    (name) => {
+      expect(token(tokensCss, name)).toMatch(/^\d+px$/);
+    },
+  );
+
   it("`Verwijder afgevinkte items` ligt boven de eerste rij (LST-0140)", () => {
     expect(sources["components/ListDetailView.vue"]).toMatch(
       /class="z-1"\s+data-testid="clear-completed"/,

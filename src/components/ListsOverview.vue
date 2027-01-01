@@ -147,7 +147,7 @@ const draggedList = computed(() =>
     </OverviewCreateLink>
 
     <UiDialog v-model:open="newListOpen" closable @submit="onCreateList">
-      <template #eyebrow>NIEUW LIJSTJE</template>
+      <template #eyebrow>Nieuw lijstje</template>
       <template #title>Hoe heet het lijstje?</template>
       <NameInput
         v-model="newListTitle"

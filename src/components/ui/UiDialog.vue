@@ -35,10 +35,10 @@ const titleId = useId();
 const dialogEl = ref<HTMLDialogElement | null>(null);
 
 const sizes: Record<Size, { dialog: string; title: string }> = {
-  md: { dialog: "w-[min(calc(100%-36px),440px)]", title: "mb-[22px]" },
+  md: { dialog: "w-dialog", title: "mb-5.5" },
   sm: {
-    dialog: "w-[min(calc(100%-36px),420px)]",
-    title: "mb-5 text-xl leading-[1.2] tracking-[-0.02em]",
+    dialog: "w-dialog-sm",
+    title: "mb-5 text-xl leading-heading tracking-tight",
   },
 };
 
@@ -105,7 +105,7 @@ function onClick(event: MouseEvent): void {
   <dialog
     ref="dialogEl"
     :class="[
-      'm-auto rounded-xl bg-surface text-ink shadow-lg backdrop:bg-scrim backdrop:backdrop-blur-[2px]',
+      'm-auto rounded-xl bg-surface text-ink shadow-lg backdrop:bg-scrim backdrop:backdrop-blur-scrim',
       sizes[size].dialog,
     ]"
     aria-modal="true"
@@ -120,13 +120,13 @@ function onClick(event: MouseEvent): void {
       <UiIconButton
         v-if="closable"
         variant="close"
-        class="absolute top-[15px] right-[17px]"
+        class="absolute top-4 right-4"
         label="Sluiten"
         @click="cancel"
       >
         &times;
       </UiIconButton>
-      <UiEyebrow v-if="$slots.eyebrow" class="mb-[7px]">
+      <UiEyebrow v-if="$slots.eyebrow" class="mb-2">
         <slot name="eyebrow" />
       </UiEyebrow>
       <h2 :id="titleId" :class="sizes[size].title">
