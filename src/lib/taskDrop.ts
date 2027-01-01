@@ -4,7 +4,7 @@ import { moveId } from "./utils";
 /**
  * Wat een drop van een taak doet (LST-0043), puur en zonder DOM. Elke keuze
  * staat op één plek, zodat hij makkelijk om te zetten is (ontwerpkeuzes
- * A–E, goedgekeurd door Martin op 2026-12-07, docs/plans/LST-0043/PLAN.md).
+ * A–E, goedgekeurd door de eigenaar op 2026-12-07, docs/plans/LST-0043/PLAN.md).
  *
  * Zones in `TasksSection`: `day` (de getoonde dag), `unassigned` (Niet
  * ingepland), `prev` en `next` (de pijlen).

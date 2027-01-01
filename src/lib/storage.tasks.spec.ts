@@ -5,21 +5,27 @@ import { createOutboxEntry } from "./outbox";
 import {
   clearUserData,
   loadQueue,
+  loadSeenVersion,
   loadTaskQueue,
   loadTaskSyncMeta,
   loadTasks,
+  loadTasksPartial,
   loadTodoLists,
   queueKey,
   saveQueue,
+  saveSeenVersion,
   saveTaskQueue,
   saveTaskSyncMeta,
   saveTasks,
+  saveTasksPartial,
   saveTodoLists,
   syncMetaKey,
   taskQueueKey,
   taskSyncMetaKey,
   tasksKey,
+  tasksPartialKey,
   todoListsKey,
+  whatsNewKey,
   type StorageBackend,
 } from "./storage";
 
@@ -56,6 +62,7 @@ const todoList: TodoList = {
 describe("storage — taken per gebruiker, in eigen keys (LST-0039, §7.1)", () => {
   it("de keys zijn per userId en los van de lijstenkeys", () => {
     expect(tasksKey("u")).toBe("lijstjes:tasks:u");
+    expect(tasksPartialKey("u")).toBe("lijstjes:tasks-partial:u");
     expect(taskQueueKey("u")).toBe("lijstjes:task-queue:u");
     expect(taskSyncMetaKey("u")).toBe("lijstjes:task-sync:u");
     expect(new Set([taskQueueKey("u"), queueKey("u")]).size).toBe(2);
@@ -106,6 +113,16 @@ describe("storage — taken per gebruiker, in eigen keys (LST-0039, §7.1)", () 
     expect(loadTasks("A", mem)).toBeNull();
   });
 
+  it("of de cache onvolledig is staat per gebruiker, en gaat weer weg (LST-0077)", () => {
+    const mem = memoryStorage();
+    expect(loadTasksPartial("A", mem)).toBe(false);
+    saveTasksPartial("A", true, mem);
+    expect(loadTasksPartial("A", mem)).toBe(true);
+    expect(loadTasksPartial("B", mem)).toBe(false);
+    saveTasksPartial("A", false, mem);
+    expect(mem.keys()).toEqual([]);
+  });
+
   it("de task-sync-meta staat los van de lijsten-sync-meta", () => {
     const mem = memoryStorage();
     saveTaskSyncMeta("A", { lastSyncedAt: "t", lastError: "x" }, mem);
@@ -120,6 +137,7 @@ describe("storage — taken per gebruiker, in eigen keys (LST-0039, §7.1)", () 
     const mem = memoryStorage();
     for (const user of ["A", "B"]) {
       saveTasks(user, [task], mem);
+      saveTasksPartial(user, true, mem);
       saveTodoLists(user, [todoList], mem);
       saveTaskQueue(
         user,
@@ -135,6 +153,7 @@ describe("storage — taken per gebruiker, in eigen keys (LST-0039, §7.1)", () 
     expect(mem.keys()).toEqual([
       "lijstjes:task-queue:B",
       "lijstjes:task-sync:B",
+      "lijstjes:tasks-partial:B",
       "lijstjes:tasks:B",
       "lijstjes:todo-lists:B",
     ]);
@@ -172,5 +191,20 @@ describe("storage — takenlijsten per gebruiker (LST-0050, §7.1)", () => {
     expect(loadTaskQueue("A", mem).map((e) => e.type)).toEqual([
       "todo_list.create",
     ]);
+  });
+});
+
+describe("storage — laatst geziene versie (LST-0082, §7.1)", () => {
+  it("staat per gebruiker in een eigen key en gaat mee met clearUserData", () => {
+    const mem = memoryStorage();
+    expect(whatsNewKey("u")).toBe("lijstjes:whats-new:u");
+    expect(loadSeenVersion("A", mem)).toBeNull();
+    saveSeenVersion("A", "1.7.0", mem);
+    saveSeenVersion("B", "1.8.0", mem);
+
+    clearUserData("A", mem);
+
+    expect(loadSeenVersion("A", mem)).toBeNull();
+    expect(loadSeenVersion("B", mem)).toBe("1.8.0");
   });
 });
