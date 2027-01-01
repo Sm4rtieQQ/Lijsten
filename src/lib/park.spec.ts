@@ -328,21 +328,33 @@ describe("flushOutbox — permanente fouten parkeren (#10)", () => {
   it("operaties op een geparkeerd item wachten erachter (nooit blind versturen)", async () => {
     const server = fakeClient((s) => (s.ids.includes("I1") ? RLS : null));
     const mem = memoryStorage();
-    const del = entry({ type: "item.delete", itemId: "I1", listId: "L1" });
+    const reorder = entry({
+      type: "item.reorder",
+      listId: "L1",
+      itemIds: ["I1", "I2"],
+    });
     saveQueue(
       USER,
-      [almostParked(createItem("I1")), updateItem("I1"), del, createItem("I2")],
+      [
+        almostParked(createItem("I1")),
+        updateItem("I1"),
+        createItem("I2"),
+        reorder,
+      ],
       mem,
     );
 
     const result = await flushOutbox(USER, server.client, mem);
 
-    // (De update valt bij het samenvoegen weg: de delete erna vervangt hem.)
-    expect(result).toMatchObject({ ok: true, parkedCount: 1, queuedCount: 2 });
+    expect(result).toMatchObject({ ok: true, parkedCount: 1, queuedCount: 3 });
     // Alleen de create van I1 (geparkeerd) en I2 gingen de deur uit.
     expect(server.sent.map((s) => s.ids)).toEqual([["I1"], ["I2"]]);
     const left = loadQueue(USER, mem);
-    expect(left.map((e) => e.type)).toEqual(["item.create", "item.delete"]);
+    expect(left.map((e) => e.type)).toEqual([
+      "item.create",
+      "item.update",
+      "item.reorder",
+    ]);
     // De wachtende operaties zelf zijn niet geprobeerd en niet geparkeerd.
     expect(left.slice(1).every((e) => e.attempts === 0 && !isParked(e))).toBe(
       true,

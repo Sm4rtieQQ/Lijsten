@@ -9,11 +9,21 @@ import {
   isPermanentError,
   nextBatch,
   readyEntries,
+  withoutSent,
 } from "./outbox";
-import { isParked, type OutboxEntry, type QueueKind } from "../types/sync";
+import {
+  NOT_SENT,
+  SENDING,
+  isParked,
+  mayHaveArrived,
+  type OutboxEntry,
+  type QueueKind,
+} from "../types/sync";
 import type { List, Task, TodoList } from "../types/app";
 import type { Database, TasksRow, TodoListsRow } from "./database.types";
 import { addDays } from "./localDate";
+import { isInCopy, keepInCopy } from "./sentCopy";
+import { TASK_WINDOW_DAYS } from "./taskWindow";
 import {
   loadQueue,
   saveQueue,
@@ -23,6 +33,7 @@ import {
   saveTaskQueue,
   loadTaskSyncMeta,
   saveTaskSyncMeta,
+  storageWasFull,
   queueKey,
   taskQueueKey,
   type StorageBackend,
@@ -114,6 +125,45 @@ interface FlushOptions {
    * opslag verschilt, en bij taken telt een ontbrekende tabel als deploy-gat.
    */
   queue?: QueueKind;
+  /**
+   * Is dit nog dezelfde keer inloggen (LST-0128)? Zo niet, dan stopt de run
+   * zonder fout: een request zou met de sessie van een ander vertrekken, of
+   * zonder. Wat niet zeker aankwam blijft in de wachtrij.
+   */
+  isCurrent?: () => boolean;
+}
+
+const ALWAYS = (): boolean => true;
+
+/** Wat een mislukte poging aan een operatie verandert. */
+type FailureState = Pick<
+  OutboxEntry,
+  "attempts" | "rejections" | "lastError" | "lastCode" | "parkedAt"
+>;
+
+/**
+ * De stand na een mislukte poging als de volledige niet past (LST-0119): nooit
+ * langer dan wat er al staat, dus dit past altijd. De poging telt (van 9 naar
+ * 10 niet: de backoff is dan al maximaal) en `rejections` gaat alleen terug.
+ * Tekst en code blijven zoals ze waren. Het merkteken `SENDING` past altijd,
+ * het weghalen (`NOT_SENT`) niet: dan blijft het staan, de veilige kant.
+ */
+function shortState(
+  stored: OutboxEntry,
+  next: Partial<FailureState> = {},
+): OutboxEntry {
+  const { attempts, rejections = 0 } = next;
+  if (attempts === undefined)
+    return next.lastError === "" ? { ...stored, ...SENDING } : stored;
+  const longer = String(attempts).length > String(stored.attempts).length;
+  const short: OutboxEntry = {
+    ...stored,
+    attempts: longer ? stored.attempts : attempts,
+    lastError: stored.lastError ?? "",
+  };
+  if (stored.rejections !== undefined)
+    short.rejections = Math.min(stored.rejections, rejections);
+  return short;
 }
 
 export async function flushOutbox(
@@ -123,13 +173,27 @@ export async function flushOutbox(
   options: FlushOptions = {},
 ): Promise<FlushResult> {
   const kind: QueueKind = options.queue ?? "lists";
+  const isCurrent = options.isCurrent ?? ALWAYS;
   const store = QUEUE_STORES[kind];
   const stored = store.load(userId, backend);
   // Wachtende operaties eerst samenvoegen (§7.3): minder requests. De
   // samengevoegde wachtrij wordt meteen opgeslagen, zodat een afgebroken run
   // niet opnieuw met de oude, langere wachtrij begint.
   const queue = compactOutbox(stored);
-  if (queue.length !== stored.length) store.save(userId, queue, backend);
+  if (queue.length !== stored.length) {
+    store.save(userId, queue, backend);
+    // Gemaakt en weer verwijderd valt hier weg zonder versturen (LST-0096). Wat
+    // nog wacht, blijft uit de kopie: dat zou plek kosten die de wachtrij
+    // tijdens het versturen nodig heeft.
+    const kept = new Set(queue.map((entry) => entry.opId));
+    const leaving = stored.filter((entry) => !kept.has(entry.opId));
+    keepInCopy(
+      userId,
+      kind,
+      { before: leaving, leaving, after: queue },
+      backend,
+    );
+  }
   if (queue.length === 0) {
     return {
       ok: true,
@@ -157,25 +221,120 @@ export async function flushOutbox(
   }
 
   const done: OutboxEntry[] = [];
-  /** Gefaalde operaties met hun nieuwe stand (gemarkeerd of geparkeerd). */
-  const updated = new Map<string, OutboxEntry>();
+  /** De nieuwe stand van operaties: onderweg, gefaald of geparkeerd. */
+  const updated = new Map<string, Partial<FailureState>>();
+  /** Zoveel van `done` is al uit de opgeslagen wachtrij. */
+  let takenOut = 0;
   let syncedCount = 0;
 
   /**
-   * De wachtrij na deze run, opgebouwd vanuit de wachtrij zoals die **nu** is:
+   * De wachtrij tot nu toe, opgebouwd vanuit de wachtrij zoals die **nu** is:
    * verstuurde operaties eruit, de gefaalde bijgewerkt. Wat tijdens het
    * versturen is toegevoegd (of weggehaald, bv. door een verwijderde lijst)
-   * blijft zo staan. Verstuurde operaties komen nooit terug in de wachtrij,
-   * anders worden ze bij de retry dubbel verstuurd.
+   * blijft zo staan, ook binnen een operatie: van een gefaalde verandert alleen
+   * de stand, niet de inhoud (LST-0097). De uitzondering is een ingehaalde plek
+   * in een wachtende `task.reorder` (`withoutSent`, LST-0131). Verstuurde
+   * operaties komen nooit terug in de wachtrij, anders worden ze bij de retry
+   * dubbel verstuurd.
+   *
+   * `leaving` = wat er nu verstuurd uit gaat. Een verstuurde operatie die al
+   * uit de wachtrij gehaald was, telt niet mee: de gebruiker wilde haar niet.
    */
-  const settle = (): OutboxEntry[] => {
+  const currentQueue = (
+    stored = store.load(userId, backend),
+    withState: typeof shortState = (entry, next) => ({ ...entry, ...next }),
+  ): {
+    before: OutboxEntry[];
+    leaving: OutboxEntry[];
+    after: OutboxEntry[];
+  } => {
     const doneIds = new Set(done.map((entry) => entry.opId));
-    const next = store
-      .load(userId, backend)
-      .filter((entry) => !doneIds.has(entry.opId))
-      .map((entry) => updated.get(entry.opId) ?? entry);
-    store.save(userId, next, backend);
-    return next;
+    const before = stored.map((entry) =>
+      withState(entry, updated.get(entry.opId)),
+    );
+    const leaving = before.filter((entry) => doneIds.has(entry.opId));
+    const after = withoutSent(before, doneIds);
+    return { before, leaving, after };
+  };
+
+  /**
+   * Haalt het verstuurde uit de wachtrij en zet het in de kopie: daarna staat
+   * het nergens anders meer (LST-0096). Past de volledige stand van wat mislukt
+   * is niet, of is er daardoor geen plek meer voor de kopie, dan de korte
+   * (LST-0119): een verstuurde wijziging gaat vóór de reden van een fout. Zonder
+   * haar in de kopie schrijft de volgende wijziging de oude waarde eroverheen
+   * (LST-0122).
+   */
+  const takeOutSent = (): ReturnType<typeof currentQueue> => {
+    const stored = store.load(userId, backend);
+    const full = currentQueue(stored);
+    const inCopy =
+      !storageWasFull(() => store.save(userId, full.after, backend)) &&
+      keepInCopy(userId, kind, full, backend);
+    if (inCopy) return full;
+    const short = currentQueue(stored, shortState);
+    store.save(userId, short.after, backend);
+    keepInCopy(userId, kind, short, backend);
+    return short;
+  };
+
+  /**
+   * De run begon met een niet-lege wachtrij. Is zijn key nu weg, dan is de
+   * opslag van deze gebruiker tijdens het versturen gewist (uitloggen, een
+   * ander tabblad).
+   */
+  const isCleared = (): boolean => backend.getItem(store.key(userId)) === null;
+
+  /**
+   * Zet vlak vóór een request in de opslag wat de app moet weten als hij
+   * tijdens dat request dichtgaat (LST-0109): wat al verstuurd is, is weg uit
+   * de wachtrij, en wat van dit request het merkteken nodig heeft, is `SENDING`
+   * (`needsMarker`). Eén keer schrijven, en alleen als er iets verandert.
+   *
+   * Loopt de kopie achter (volle opslag), dan blijft het verstuurde tot het
+   * eind staan (met het merkteken): de kopie bijwerken zou de ruimte
+   * innemen die `finish` nodig heeft om te bewaren wat er mislukt is. Past de
+   * wachtrij niet, dan de korte stand (LST-0119), zodat het merkteken er staat;
+   * past ook die niet, dan blijft de vorige staan en gaat het versturen door.
+   *
+   * Geeft `false` als de opslag gewist is: dan gaat er niets meer weg.
+   */
+  const prepare = (batch: readonly OutboxEntry[]): boolean => {
+    if (isCleared()) return false;
+    const marked = batch.filter(
+      (entry) => needsMarker(entry) && !mayHaveArrived(entry),
+    );
+    for (const entry of marked) updated.set(entry.opId, SENDING);
+    if (marked.length === 0 && takenOut === done.length) return true;
+    const stored = store.load(userId, backend);
+    const full = currentQueue(stored);
+    const { leaving, after } = full;
+    const inCopy = isInCopy(
+      userId,
+      kind,
+      { before: leaving, leaving, after },
+      backend,
+    );
+    if (marked.length === 0 && !inCopy) return true;
+    const save = (queues: typeof full): void => {
+      store.save(userId, inCopy ? queues.after : queues.before, backend);
+      if (inCopy) takenOut = done.length;
+    };
+    if (storageWasFull(() => save(full)))
+      storageWasFull(() => save(currentQueue(stored, shortState)));
+    return true;
+  };
+
+  /**
+   * De server heeft dit hele request geweigerd: wat deze run als `SENDING`
+   * zette, is niet aangekomen. Stond het er al van een vorige run,
+   * dan blijft het staan: over dat request is niets bekend.
+   */
+  const notArrived = (batch: readonly OutboxEntry[]): void => {
+    for (const entry of batch) {
+      if (updated.get(entry.opId) === SENDING)
+        updated.set(entry.opId, NOT_SENT);
+    }
   };
 
   /**
@@ -206,8 +365,7 @@ export async function flushOutbox(
       const park =
         isParked(entry) || (single && rejections >= PARK_AFTER_ATTEMPTS);
       const keepReason = isParked(entry) && !permanent;
-      const next: OutboxEntry = {
-        ...entry,
+      const next: FailureState = {
         attempts: entry.attempts + 1,
         rejections,
         lastError: keepReason ? entry.lastError : lastError,
@@ -215,7 +373,7 @@ export async function flushOutbox(
       };
       if (park) next.parkedAt = entry.parkedAt ?? new Date().toISOString();
       updated.set(entry.opId, next);
-      if (park) block(next);
+      if (park) block(entry);
       else stop = true;
     }
     return stop;
@@ -226,20 +384,21 @@ export async function flushOutbox(
    * `failure` = de fout die de run stopte. Blijven er geparkeerde operaties
    * over, dan is de run wel `ok` (niets houdt de rest op), maar geen schone
    * sync: de reden van de eerste geparkeerde wordt de fout en het tijdstip
-   * van de laatste sync blijft staan.
+   * van de laatste sync blijft staan. Paste het parkeren niet in de opslag, dan
+   * telt de weigering als de fout die de run stopte: zo volgt er een retry met
+   * backoff en geen pull over de lokale wijziging heen (LST-0119).
+   * Het tijdstip van de lijsten blijft altijd staan: het geldt voor beide
+   * wachtrijen, dus `useSync` schrijft het (LST-0120).
    */
   const finish = (
-    failure: string | null,
+    stoppedBy: string | null,
     missingTable = false,
   ): FlushResult => {
-    // De run begon met een niet-lege wachtrij. Is zijn key nu weg, dan is de
-    // opslag van deze gebruiker tijdens het versturen gewist (uitloggen, een
-    // ander tabblad): niets opnieuw aanmaken, geen wachtrij en geen meta
-    // (LST-0058).
-    if (backend.getItem(store.key(userId)) === null) {
+    // Gewist: niets opnieuw aanmaken, geen wachtrij en geen meta (LST-0058).
+    if (isCleared()) {
       return {
-        ok: failure === null,
-        error: failure,
+        ok: stoppedBy === null,
+        error: stoppedBy,
         syncedCount,
         queuedCount: 0,
         parkedCount: 0,
@@ -248,23 +407,32 @@ export async function flushOutbox(
         cleared: true,
       };
     }
-    const nextQueue = settle();
+    const settled = takeOutSent();
+    const nextQueue = settled.after;
     const parked = nextQueue.filter(isParked);
+    const notParked = nextQueue.find(
+      (entry) => !isParked(entry) && updated.get(entry.opId)?.parkedAt,
+    );
+    const failure =
+      stoppedBy ??
+      (notParked ? (updated.get(notParked.opId)?.lastError ?? null) : null);
     const error =
       failure ??
       (parked.length > 0
         ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
         : null);
-    store.saveMeta(
-      userId,
-      error === null && !missingTable
+    const meta: SyncMeta =
+      kind === "tasks" && error === null && !missingTable
         ? { lastSyncedAt: new Date().toISOString(), lastError: null }
         : {
             lastSyncedAt: store.loadMeta(userId, backend).lastSyncedAt,
             lastError: error,
-          },
-      backend,
-    );
+          };
+    // Best effort, zoals `markSynced` (§7.5), en pas na de kopie: een oud
+    // tijdstip is minder erg dan een verstuurde wijziging die kwijtraakt.
+    // Gestopt door een wissel van account: geen sync, en ook geen fout.
+    if (isCurrent())
+      storageWasFull(() => store.saveMeta(userId, meta, backend));
     return {
       ok: failure === null,
       error,
@@ -294,7 +462,7 @@ export async function flushOutbox(
     // anders kan de gebruiker haar nog weggooien, met alles wat erachter wacht
     // (LST-0070). Is de opslag gewist, dan blijft ze leeg.
     if (entries.some(isParked) && backend.getItem(store.key(userId)) !== null) {
-      settle();
+      takeOutSent();
     }
   };
 
@@ -312,6 +480,26 @@ export async function flushOutbox(
     pending.splice(0, pending.length, ...left);
   };
 
+  /**
+   * Gewisseld of uitgelogd terwijl dit onderweg was (LST-0128)? Dan stopt de
+   * run en telt het antwoord niet, ook niet als het goed lijkt: zonder sessie
+   * raakt een update niets en geeft de server toch geen fout. Alleen een create
+   * die is aangekomen of dat kan zijn, telt wel, anders voegt `compactOutbox`
+   * er een latere wijziging in, die de server met de dubbele create negeert.
+   * Gelukt is zeker aangekomen: de server weigert hem zonder de eigen sessie.
+   */
+  const stopped = (
+    entries: readonly OutboxEntry[],
+    result: ApplyResult,
+  ): boolean => {
+    if (isCurrent()) return false;
+    if (entries.every((entry) => primaryKeyOf(entry) !== null)) {
+      if (result.ok || isAlreadyCreated(entries, result)) succeeded(entries);
+      else if (result.unanswered) markFailed(entries, result);
+    }
+    return true;
+  };
+
   for (;;) {
     dropDiscarded();
     // Opeenvolgende creates/deletes gaan samen in één request (§7.3); wat
@@ -323,23 +511,34 @@ export async function flushOutbox(
       if (sent.has(pending[i]!.opId)) pending.splice(i, 1);
     }
 
-    const result = await applyBatch(batch, userId, client);
+    if (!prepare(batch)) return finish(null);
+    const result = await applyBatch(batch, userId, client, isCurrent);
+    if (stopped(batch, result)) return finish(null);
     if (result.ok || isAlreadyCreated(batch, result)) {
       succeeded(batch);
       continue;
     }
-    if (waitsForTable(result)) return finish(null, true);
+    if (waitsForTable(result)) {
+      notArrived(batch);
+      return finish(null, true);
+    }
 
     if (batch.length > 1 && result.code === UNIQUE_VIOLATION) {
       // Eén bestaande rij laat de hele insert mislukken. Los opnieuw versturen:
       // alleen de echte duplicaten vallen weg, de rest komt alsnog aan.
+      notArrived(batch);
       for (const entry of batch) {
-        const single = await applyEntry(entry, userId, client);
+        if (!prepare([entry])) return finish(null);
+        const single = await applyEntry(entry, userId, client, isCurrent);
+        if (stopped([entry], single)) return finish(null);
         if (single.ok || isAlreadyCreated([entry], single)) {
           succeeded([entry]);
           continue;
         }
-        if (waitsForTable(single)) return finish(null, true);
+        if (waitsForTable(single)) {
+          notArrived([entry]);
+          return finish(null, true);
+        }
         // Alleen deze markeren; de nog niet geprobeerde blijven ongemoeid.
         if (markFailed([entry], single)) return finish(single.error);
       }
@@ -431,6 +630,8 @@ interface ApplyResult {
   code: string | null;
   /** Ruwe servermelding, alleen om de constraint te herkennen; nooit tonen. */
   detail: string | null;
+  /** Verstuurd, maar de database gaf geen antwoord: kan zijn aangekomen. */
+  unanswered?: boolean;
 }
 
 /** Postgres: unique-constraint geschonden. */
@@ -443,6 +644,23 @@ function primaryKeyOf(entry: OutboxEntry): string | null {
   if (entry.type === "task.create") return "tasks_pkey";
   if (entry.type === "todo_list.create") return "todo_lists_pkey";
   return null;
+}
+
+/**
+ * Moet na een herstart bekend zijn dat deze operatie misschien al is
+ * aangekomen (`SENDING`)?
+ * - Een create: de server negeert een herhaalde, dus wat erin gevouwen is, komt
+ *   nooit aan (LST-0109).
+ * - Een taak die van lijst wisselt, of misschien (oudere wachtrij): na
+ *   samenvoegen met de weg terug lijkt hij nooit weg geweest. Gaat die lijst
+ *   dan weg, dan blijft de taak op de server in de andere staan (LST-0118).
+ *
+ * Al het andere doet bij een tweede keer versturen gewoon zijn werk.
+ */
+function needsMarker(entry: OutboxEntry): boolean {
+  if (entry.type === "task.update")
+    return entry.fromTodoListId !== entry.task.todoListId;
+  return primaryKeyOf(entry) !== null;
 }
 
 /**
@@ -479,8 +697,9 @@ async function applyEntry(
   entry: OutboxEntry,
   userId: string,
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
 ): Promise<ApplyResult> {
-  return guarded(client, (signal) =>
+  return guarded(client, isCurrent, (signal) =>
     applyToClient(entry, userId, client, signal),
   );
 }
@@ -529,12 +748,13 @@ async function applyBatch(
   batch: readonly OutboxEntry[],
   userId: string,
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
 ): Promise<ApplyResult> {
   const [first] = batch;
   if (!first) return { ok: true, error: null, code: null, detail: null };
-  if (batch.length === 1) return applyEntry(first, userId, client);
+  if (batch.length === 1) return applyEntry(first, userId, client, isCurrent);
 
-  return guarded(client, async (signal) => {
+  return guarded(client, isCurrent, async (signal) => {
     if (first.type === "item.create") {
       const rows = batch.flatMap((entry) =>
         entry.type === "item.create" ? [itemRow(entry)] : [],
@@ -597,6 +817,7 @@ async function applyBatch(
  */
 async function guarded(
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
   run: (signal: AbortSignal) => PromiseLike<RawError>,
 ): Promise<ApplyResult> {
   // De plek in de rij meteen (synchroon) innemen, zodat een gelijktijdige
@@ -604,6 +825,7 @@ async function guarded(
   const previous = lastWrite.get(client);
   let markEnded!: () => void;
   lastWrite.set(client, new Promise<void>((resolve) => (markEnded = resolve)));
+  let sent = false;
   try {
     // Het vorige request kreeg bv. een timeout en is afgebroken, maar loopt
     // mogelijk nog (de server kan hem al verwerken). Niet een tweede kopie
@@ -615,11 +837,17 @@ async function guarded(
       void previous.then(markEnded);
       throw new Error("timeout");
     }
+    // Tijdens het wachten gewisseld van account: niet meer versturen (LST-0128).
+    if (!isCurrent()) {
+      markEnded();
+      throw new Error("timeout");
+    }
 
     // D2-fix (fase D): een hangende network-request mag de flush nooit kunnen
     // blokkeren (anders blijft `runFlush` op "syncing" hangen). Na de timeout
     // wordt het request afgebroken, de entry als mislukt gemarkeerd en gaat
     // de backoff-cyclus verder.
+    sent = true;
     const { result, ended } = withTimeout(run, REQUEST_TIMEOUT_MS);
     void ended.then(markEnded);
     const error = await result;
@@ -629,6 +857,8 @@ async function guarded(
           error: toUserFacingError(error),
           code: error.code ?? null,
           detail: error.message,
+          // Een fout zonder code komt van het netwerk of een tussenstation.
+          unanswered: !error.code,
         }
       : { ok: true, error: null, code: null, detail: null };
   } catch (err) {
@@ -640,6 +870,7 @@ async function guarded(
       error: toUserFacingError(err),
       code: null,
       detail: null,
+      unanswered: sent,
     };
   }
 }
@@ -960,20 +1191,90 @@ async function applyToClient(
   return error;
 }
 
+/** Een select op één tabel; `selectAll` bepaalt de volgorde en de cursor. */
+interface PagedQuery extends PromiseLike<{
+  data: unknown;
+  error: { message: string; code?: string } | null;
+  count?: number | null;
+}> {
+  order(column: "id"): this;
+  gt(column: "id", value: string): this;
+}
+
+/**
+ * Haalt álle rijen van een select op, ook boven de rijlimiet van de server
+ * (LST-0078). Die limiet kapt een antwoord af zonder fout; daarom vraagt elke
+ * select om het totaal (`count: "exact"`), dat er niet door wordt begrensd.
+ * Past alles in één antwoord, dan blijft het bij één request.
+ *
+ * Verder bladeren gaat op `id` (uniek, wijzigt nooit) en niet op een offset:
+ * schuiven rijen tussen twee pagina's, dan komt er niets dubbel en raakt er
+ * niets kwijt. De `count` telt wat er vanaf de cursor nog is, van hetzelfde
+ * moment als de pagina. Zonder bruikbare `count` is een antwoord nooit bewezen
+ * compleet: dan bladeren tot een lege pagina.
+ *
+ * Een fout op de eerste pagina komt terug als `error`. Elke latere fout, een
+ * timeout en een antwoord dat niet compleet te krijgen is, zijn een exception:
+ * een half antwoord gaat nooit naar de caller.
+ */
+async function selectAll<Row extends { id: string }>(
+  query: (signal: AbortSignal) => PagedQuery,
+  after: string | null = null,
+): Promise<{
+  rows: Row[];
+  error: { message: string; code?: string } | null;
+}> {
+  const rows: Row[] = [];
+  let cursor = after;
+  for (let first = true; ; first = false) {
+    const { data, error, count } = await withTimeout((signal) => {
+      const page = query(signal).order("id");
+      return cursor === null ? page : page.gt("id", cursor);
+    }, REQUEST_TIMEOUT_MS).result;
+    if (error && first) return { rows: [], error };
+    if (error) throw new Error(`${error.message} ${error.code ?? ""}`);
+
+    // Geen fout maar ook geen lijst (LST-0135): niet van de database. Als lege
+    // lijst zou dit alles op het apparaat wissen.
+    if (!Array.isArray(data)) throw new Error("no rows");
+    const received = data as Row[];
+    rows.push(...received);
+    const complete = Number.isInteger(count)
+      ? received.length >= count!
+      : received.length === 0;
+    if (complete) return { rows, error: null };
+
+    // Er is meer, maar deze pagina brengt ons niet verder: nooit eindeloos
+    // opnieuw vragen.
+    const last = received.at(-1)?.id;
+    if (last === undefined || (cursor !== null && last <= cursor)) {
+      throw new Error("incomplete");
+    }
+    cursor = last;
+  }
+}
+
+interface ServerItem {
+  id: string;
+  list_id: string;
+  text: string;
+  done: boolean;
+  position: number;
+  created_at: string;
+}
+
 /** De vorm die Supabase teruggeeft bij het opvragen van lijsten + items. */
 interface ServerList {
   id: string;
   title: string;
+  position: number;
   created_at: string;
-  list_items: Array<{
-    id: string;
-    list_id: string;
-    text: string;
-    done: boolean;
-    position: number;
-    created_at: string;
-  }>;
+  items: ServerItem[];
+  /** Het item met het hoogste id: ontbreekt het in `items`, dan is er meer. */
+  last_item: Array<{ id: string }>;
 }
+
+const ITEM_COLUMNS = "id,list_id,text,done,position,created_at";
 
 /** Server-rij → domeinmodel; items gesorteerd op `position`. */
 function toDomainList(row: ServerList): List {
@@ -981,7 +1282,7 @@ function toDomainList(row: ServerList): List {
     id: row.id,
     title: row.title,
     createdAt: row.created_at,
-    items: [...(row.list_items ?? [])]
+    items: [...row.items]
       .sort((a, b) => a.position - b.position)
       .map((item) => ({
         id: item.id,
@@ -1006,23 +1307,47 @@ export async function pullListsFromServer(
     // Net als bij `applyEntry`: een hangende/afgebroken request mag hydrate en
     // refreshData niet kunnen blokkeren; daarom ook hier een timeout.
     // Na de timeout wordt het request ook afgebroken (#8).
-    const { data, error } = await withTimeout(
-      (signal) =>
-        client
-          .from("lists")
-          .select(
-            "id,title,created_at,list_items(id,list_id,text,done,position,created_at)",
-          )
-          .eq("owner_id", userId)
-          .order("position", { ascending: true })
-          .order("created_at", { ascending: false })
-          .abortSignal(signal),
-      REQUEST_TIMEOUT_MS,
-    ).result;
-
+    // Twee keer `list_items`, elk onder een eigen alias: op de tabelnaam zelf
+    // is niet te zeggen voor welke van de twee een `order` of `limit` geldt.
+    const { rows, error } = await selectAll<ServerList>((signal) =>
+      client
+        .from("lists")
+        .select(
+          `id,title,position,created_at,items:list_items(${ITEM_COLUMNS}),last_item:list_items(id)`,
+          { count: "exact" },
+        )
+        .eq("owner_id", userId)
+        .order("id", { referencedTable: "items" })
+        .order("id", { referencedTable: "last_item", ascending: false })
+        .limit(1, { referencedTable: "last_item" })
+        .abortSignal(signal),
+    );
     if (error) return { data: [], error: toUserFacingError(error) };
 
-    const rows = (data ?? []) as unknown as ServerList[];
+    // De rijlimiet geldt ook voor de items van elke lijst apart. Ze komen op
+    // `id`, dus wat ontbreekt zit altijd achter het laatste ontvangen item.
+    for (const row of rows) {
+      const received = new Set(row.items.map((item) => item.id));
+      if (row.last_item.every((item) => received.has(item.id))) continue;
+      const rest = await selectAll<ServerItem>(
+        (signal) =>
+          client
+            .from("list_items")
+            .select(ITEM_COLUMNS, { count: "exact" })
+            .eq("list_id", row.id)
+            .abortSignal(signal),
+        row.items.at(-1)?.id ?? null,
+      );
+      if (rest.error) return { data: [], error: toUserFacingError(rest.error) };
+      row.items.push(...rest.rows);
+    }
+
+    rows.sort(
+      (a, b) =>
+        a.position - b.position ||
+        b.created_at.localeCompare(a.created_at) ||
+        a.id.localeCompare(b.id),
+    );
     return { data: rows.map(toDomainList), error: null };
   } catch (err) {
     // Netwerk weg / timeout: nooit een rejection doorslaan naar de caller.
@@ -1030,8 +1355,7 @@ export async function pullListsFromServer(
   }
 }
 
-/** Zoveel dagen afgeronde taken houdt het apparaat bij (besluit 7, LST-0039). */
-export const TASK_WINDOW_DAYS = 90;
+export { TASK_WINDOW_DAYS };
 
 const TASK_COLUMNS =
   "id,todo_list_id,name,description,planned_date,position,completed_at,completed_on,created_at,updated_at";
@@ -1065,21 +1389,17 @@ function toDomainTask(row: TaskRowShape): Task {
 
 /** Voert een taak-select uit met timeout; reject nooit. */
 async function selectTasks(
-  run: (signal: AbortSignal) => PromiseLike<{
-    data: unknown;
-    error: { message: string; code?: string } | null;
-  }>,
+  query: (signal: AbortSignal) => PagedQuery,
 ): Promise<TaskPullResult> {
   try {
-    const { data, error } = await withTimeout(run, REQUEST_TIMEOUT_MS).result;
+    const { rows, error } = await selectAll<TaskRowShape>(query);
     if (error) {
       return isMissingTable(error.code ?? null)
         ? { data: [], error: null, missingTable: true }
         : { data: [], error: toUserFacingError(error), missingTable: false };
     }
-    const rows = (data ?? []) as TaskRowShape[];
     return {
-      data: [...rows]
+      data: rows
         .sort(
           (a, b) =>
             a.position - b.position || a.created_at.localeCompare(b.created_at),
@@ -1107,11 +1427,9 @@ export function pullTasksFromServer(
   return selectTasks((signal) =>
     client
       .from("tasks")
-      .select(TASK_COLUMNS)
+      .select(TASK_COLUMNS, { count: "exact" })
       .eq("owner_id", userId)
       .or(`completed_on.is.null,completed_on.gte.${cutoff}`)
-      .order("position", { ascending: true })
-      .order("created_at", { ascending: true })
       .abortSignal(signal),
   );
 }
@@ -1128,11 +1446,9 @@ export function pullTasksForDay(
   return selectTasks((signal) =>
     client
       .from("tasks")
-      .select(TASK_COLUMNS)
+      .select(TASK_COLUMNS, { count: "exact" })
       .eq("owner_id", userId)
       .eq("completed_on", date)
-      .order("position", { ascending: true })
-      .order("created_at", { ascending: true })
       .abortSignal(signal),
   );
 }
@@ -1168,25 +1484,20 @@ export async function pullTodoListsFromServer(
   client: SupabaseClient<Database>,
 ): Promise<TodoListPullResult> {
   try {
-    const { data, error } = await withTimeout(
-      (signal) =>
-        client
-          .from("todo_lists")
-          .select("id,title,position,created_at,updated_at")
-          .eq("owner_id", userId)
-          .order("position", { ascending: true })
-          .order("created_at", { ascending: false })
-          .abortSignal(signal),
-      REQUEST_TIMEOUT_MS,
-    ).result;
+    const { rows, error } = await selectAll<TodoListRowShape>((signal) =>
+      client
+        .from("todo_lists")
+        .select("id,title,position,created_at,updated_at", { count: "exact" })
+        .eq("owner_id", userId)
+        .abortSignal(signal),
+    );
     if (error) {
       return isMissingTable(error.code ?? null)
         ? { data: [], error: null, missingTable: true }
         : { data: [], error: toUserFacingError(error), missingTable: false };
     }
-    // Ook hier sorteren (zoals `selectTasks`): de volgorde hangt dan niet
-    // af van de server. Op `position`, dan nieuwste eerst, dan `id`.
-    const rows = [...((data ?? []) as TodoListRowShape[])].sort(
+    // Op `position`, dan nieuwste eerst, dan `id`.
+    rows.sort(
       (a, b) =>
         a.position - b.position ||
         b.created_at.localeCompare(a.created_at) ||

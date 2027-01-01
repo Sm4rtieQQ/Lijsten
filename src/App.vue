@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onErrorCaptured,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from "vue";
 
 import HomeView from "./components/HomeView.vue";
 import ListDetailView from "./components/ListDetailView.vue";
@@ -10,7 +18,9 @@ import RegisterView from "./components/RegisterView.vue";
 import ResetPasswordView from "./components/ResetPasswordView.vue";
 import SplashView from "./components/SplashView.vue";
 import TodoListDetailView from "./components/TodoListDetailView.vue";
+import UiBanner from "./components/ui/UiBanner.vue";
 import VerifyEmailView from "./components/VerifyEmailView.vue";
+import WhatsNewDialog from "./components/WhatsNewDialog.vue";
 import { useAuth, wasLastSignOutUserInitiated } from "./composables/useAuth";
 import {
   disposeBackButton,
@@ -20,12 +30,21 @@ import { initDeepLink, useDeepLink } from "./composables/useDeepLink";
 import { useLists } from "./composables/useLists";
 import { useParkedDialog } from "./composables/useParkedDialog";
 import { useSplash } from "./composables/useSplash";
+import {
+  hideStorageFull,
+  showStorageFull,
+  storageFullVisible,
+} from "./composables/useStorageNotice";
 import { startTheme } from "./composables/useTheme";
 import {
   bindSyncUser,
   flushNow,
+  resumeSync,
   syncWithServerIfStale,
 } from "./composables/useSync";
+import { STORAGE_FULL } from "./lib/errorMessages";
+import { StorageFullError } from "./lib/storage";
+import { prepareWhatsNew } from "./composables/useWhatsNew";
 
 const {
   user,
@@ -36,8 +55,14 @@ const {
   init,
   setJustVerified,
 } = useAuth();
-const { activeListId, activeSection, activeTodoListId, hydrate, reset } =
-  useLists();
+const {
+  activeListId,
+  activeSection,
+  activeTodoListId,
+  activeTodoTab,
+  hydrate,
+  reset,
+} = useLists();
 
 const { showParked } = useParkedDialog();
 
@@ -93,6 +118,15 @@ watch(
   { immediate: true },
 );
 
+// Volle opslag (§7.5): een wijziging zonder eigen veld (afvinken, verwijderen)
+// gooit uit een klik-handler ergens onder deze component. Alleen die fout wordt
+// hier een melding; elke andere gaat door naar Vue.
+onErrorCaptured((error) => {
+  if (!(error instanceof StorageFullError)) return;
+  showStorageFull();
+  return false;
+});
+
 // Zolang het laadscherm dekt, het body-scrollen uitschakelen (C2): de vaste,
 // `overflow: hidden`-splash dekt weliswaar het scherm, maar scroll-input zou
 // anders nog bij de onderliggende pagina terechtkomen.
@@ -107,10 +141,11 @@ watch(
 // Een andere pagina of sectie begint bovenaan (LST-0073). De pagina's staan met
 // `v-show` in hetzelfde document, dus de scrollstand van de vorige pagina bleef
 // staan: in liggend stond het overzicht dan voorbij zijn kop en deed de swipe
-// omlaag (§8.14, alleen bij `scrollY === 0`) niets. Alleen deze drie keuzes
-// tellen, een update binnen de pagina (sync, item toevoegen) scrolt niet.
+// omlaag (§8.14, alleen bij `scrollY === 0`) niets. Dat geldt ook voor de twee
+// weergaven van een takenlijst (LST-0088). Alleen deze vier keuzes tellen, een
+// update binnen de pagina (sync, item toevoegen) scrolt niet.
 watch(
-  [activeListId, activeTodoListId, activeSection],
+  [activeListId, activeTodoListId, activeSection, activeTodoTab],
   () => {
     window.scrollTo(0, 0);
   },
@@ -142,6 +177,8 @@ watch(
       reset();
       bindSyncUser(null);
     }
+    // Vóór de pull van hydrate: die vult de cache waar dit naar kijkt (§8.21).
+    prepareWhatsNew(nextId);
     // Eerst de sync binden: hydrate synchroniseert via useSync (§7.4).
     bindSyncUser(nextId);
     beginHydrate(hydrate(nextId));
@@ -199,7 +236,7 @@ let stopTheme: (() => void) | null = null;
 onMounted(() => {
   stopTheme = startTheme();
   // Eén plek die de auth initialiseert (A2.2): de composable blijft testbaar.
-  void init();
+  void init(() => void resumeSync());
   void initBackButton(onUnhandledBack);
   // Deep link + webvariant van bevestiging en herstel (AGENTS.md §8.11).
   // `useDeepLink()` registreert de opruiming van de `appUrlOpen`-listener.
@@ -219,6 +256,9 @@ onBeforeUnmount(() => {
   }
   dispose();
 });
+// Na de onderliggende pagina's: een naamveld kan bij het sluiten de balk nog
+// aanzetten.
+onUnmounted(hideStorageFull);
 </script>
 
 <template>
@@ -227,14 +267,18 @@ onBeforeUnmount(() => {
   <div
     class="m-auto min-h-dvh w-[min(100%,760px)] pt-[calc(48px+--theme(--spacing-safe-top))] pr-[calc(28px+--theme(--spacing-safe-right))] pb-[calc(64px+--theme(--spacing-safe-bottom))] pl-[calc(28px+--theme(--spacing-safe-left))] max-sm:pt-[calc(32px+--theme(--spacing-safe-top))] max-sm:pr-[calc(18px+--theme(--spacing-safe-right))] max-sm:pb-[calc(48px+--theme(--spacing-safe-bottom))] max-sm:pl-[calc(18px+--theme(--spacing-safe-left))]"
   >
-    <!-- Groene bevestiging na e-mailverificatie (AGENTS.md §7.6). -->
-    <p
-      v-if="justVerified && !showSplash"
-      class="fixed top-[calc(14px+--theme(--spacing-safe-top))] left-1/2 z-30 m-0 max-w-[calc(100%-28px)] -translate-x-1/2 rounded-pill border border-success-line bg-success-soft px-[18px] py-2.5 text-sm font-bold text-success shadow-md"
-      role="status"
+    <!-- Eén balk tegelijk: volle opslag (§7.5) gaat voor de groene
+         bevestiging na e-mailverificatie (§7.6). -->
+    <UiBanner
+      v-if="storageFullVisible"
+      tone="negative"
+      data-testid="storage-banner"
     >
+      {{ STORAGE_FULL }}
+    </UiBanner>
+    <UiBanner v-else-if="justVerified && !showSplash" tone="success">
       Je account is bevestigd.
-    </p>
+    </UiBanner>
 
     <!-- View-keuze zonder router (A4.2): de volgorde is Splash → herstel →
          ingelogd → verificatie → registratie → inloggen. Herstel gaat vóór
@@ -253,6 +297,8 @@ onBeforeUnmount(() => {
       <TodoListDetailView v-show="!!activeTodoListId" />
       <!-- Swipe omlaag synchroniseert, op elk scherm (§8.14). -->
       <PullToRefresh />
+      <!-- Buiten de views: in een verborgen view toont een dialoog niets (§8.21). -->
+      <WhatsNewDialog />
     </template>
     <VerifyEmailView
       v-else-if="verificationEmail"

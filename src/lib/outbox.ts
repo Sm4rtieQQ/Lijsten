@@ -1,6 +1,7 @@
 import {
   hasFailed,
   isParked,
+  mayHaveArrived,
   type OutboxEntry,
   type OutboxOpPayload,
 } from "../types/sync";
@@ -12,6 +13,44 @@ import { createId } from "./utils";
  * blijft staan en wordt na `PARK_AFTER_ATTEMPTS` keer geparkeerd (§7.3).
  */
 export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
+
+/**
+ * Lege plek in een wachtende `task.reorder` (LST-0131): daar stond een taak
+ * waarvan een nieuwere plek al verstuurd is, of in een create erachter staat
+ * (LST-0143). De server slaat een onbekend id over, en de andere taken houden
+ * hun index. Geen taak heeft dit id.
+ */
+export const SENT_PLACE = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * De wachtrij zonder wat verstuurd is (`sentIds`, op `opId`). Een
+ * `task.reorder` die moest wachten, kan door een nieuwere plek van een van zijn
+ * taken ingehaald zijn. Alleen de reorders vóór die verstuurde operatie
+ * krijgen daar `SENT_PLACE`; een latere is nieuwer en blijft zoals hij is.
+ * Puur: de invoer wordt niet gewijzigd.
+ */
+export function withoutSent(
+  queue: readonly OutboxEntry[],
+  sentIds: ReadonlySet<string>,
+): OutboxEntry[] {
+  /** Taken met een verstuurde plek, van achter naar voren verzameld. */
+  const placed = new Set<string>();
+  const left: OutboxEntry[] = [];
+  for (const entry of [...queue].reverse()) {
+    if (sentIds.has(entry.opId)) {
+      if (entry.type === "task.create" || entry.type === "task.update")
+        placed.add(entry.task.id);
+    } else if (entry.type === "task.reorder") {
+      const taskIds = entry.taskIds.map((id) =>
+        placed.has(id) ? SENT_PLACE : id,
+      );
+      left.push({ ...entry, taskIds });
+    } else {
+      left.push(entry);
+    }
+  }
+  return left.reverse();
+}
 
 /**
  * Voegt wachtende operaties samen vlak vóór het versturen (§7.3), zodat er
@@ -26,22 +65,38 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  *   de laatste, op de plek van de laatste (dus ná de creates die hij noemt);
  * - taken (LST-0039) net als items, behalve een update naar een andere
  *   takenlijst: die schuift de create naar de plek van de update (LST-0056),
- *   zodat hij ná de create van zijn nieuwe lijst komt; een `task.reorder` vervangt alleen een
- *   eerdere `task.reorder` van dezelfde takenlijst waarvan hij alle ids noemt
- *   (een reorder zet een deel van de taken, bv. één dag);
+ *   zodat hij ná de create van zijn nieuwe lijst komt. Dat gebeurt ook als een
+ *   `task.reorder` ertussen de taak noemt: de laatste plek wint (LST-0099). In
+ *   elke reorder ervoor komt op die plek `SENT_PLACE` (LST-0143). Een
+ *   `task.reorder` vervangt alleen een eerdere `task.reorder` van dezelfde
+ *   takenlijst waarvan hij alle ids noemt (een reorder zet een deel van de
+ *   taken, bv. één dag);
+ *   een `todo_list.delete` die op de taak wacht, blijft ná de samengevoegde
+ *   `task.update` (LST-0092);
  * - takenlijsten (LST-0050) net als lijsten: aangemaakt en hernoemd → één
  *   `todo_list.create`, aangemaakt en weer verwijderd → beide weg, meerdere
  *   `todo_list.reorder` → alleen de laatste.
  *
  * Alleen operaties die **nog nooit geprobeerd** zijn worden samengevoegd of
  * geschrapt. Een gefaalde operatie kan na een timeout tóch op de server zijn
- * aangekomen; die blijft daarom ongemoeid en niets wordt erin opgevouwen.
+ * aangekomen, en een create of verhuizing die verstuurd werd toen de app
+ * dichtging ook (LST-0109, LST-0118); die blijft daarom ongemoeid en niets
+ * wordt erin opgevouwen.
+ * Alleen zijn plek kan veranderen: een `todo_list.delete` schuift ook dan mee
+ * naar achteren (LST-0092), en een `task.reorder` kan ook dan `SENT_PLACE`
+ * krijgen (LST-0143). Twee uitzonderingen, allebei als het item of de
+ * taak daarna verwijderd is; de delete zelf gaat dan altijd nog weg:
+ *
+ * - een verhuizing die alleen het merkteken heeft, vervalt (LST-0118);
+ * - een create vervalt ook als hij al geprobeerd is, met alles wat er van dat
+ *   item of die taak nog achter wacht (LST-0106, LST-0129).
+ *
  * Puur: de invoer wordt niet gewijzigd.
  */
 export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
   const out: (OutboxEntry | null)[] = [];
   const fresh = (entry: OutboxEntry | null | undefined): boolean =>
-    !!entry && !hasFailed(entry);
+    !!entry && !mayHaveArrived(entry);
   /** Index in `out` van de laatste nog niet geprobeerde operatie met deze sleutel. */
   const last = new Map<string, number>();
 
@@ -61,9 +116,26 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
     last.delete(key);
   };
 
+  /**
+   * De delete vervangt een al geprobeerde create van hetzelfde item of dezelfde
+   * taak, met alles wat daar nog bij wacht (LST-0106, LST-0129). Weigert de
+   * server de create blijvend, dan zou de delete er eeuwig achter wachten. De
+   * delete zelf gaat altijd weg: de create kan toch zijn aangekomen. Zonder
+   * create in de wachtrij verandert er niets (LST-0114).
+   */
+  const replaceTriedCreate = (type: "item" | "task", id: string): void => {
+    const own = (entry: OutboxEntry | null): boolean =>
+      !!entry && blockKeys(entry).includes(`${type}:${id}`);
+    if (!out.some((entry) => own(entry) && entry?.type === `${type}.create`))
+      return;
+    out.forEach((entry, index) => {
+      if (own(entry)) out[index] = null;
+    });
+  };
+
   for (const entry of queue) {
     if (!fresh(entry)) {
-      out.push(entry); // gefaald: precies zo laten staan
+      out.push(entry); // misschien al aangekomen: precies zo laten staan
       continue;
     }
     switch (entry.type) {
@@ -87,6 +159,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
           drop(`item.create:${entry.itemId}`);
           break; // nooit op de server geweest: niets te verwijderen
         }
+        replaceTriedCreate("item", entry.itemId);
         out.push(entry);
         break;
       }
@@ -120,7 +193,14 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         const target = created !== undefined ? out[created] : null;
         if (target?.type === "task.create") {
           const merged = { ...target, task: entry.task };
-          if (target.task.todoListId === entry.task.todoListId) {
+          const reordered = out
+            .slice(created! + 1)
+            .some(
+              (passed) =>
+                passed?.type === "task.reorder" &&
+                passed.taskIds.includes(entry.task.id),
+            );
+          if (target.task.todoListId === entry.task.todoListId && !reordered) {
             out[created!] = merged;
           } else {
             // Naar een andere takenlijst (LST-0056): die kan ná de taak zijn
@@ -128,28 +208,68 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
             // daarom mee naar de plek van de update, ná alles waar hij nu
             // van afhangt. Een `task.reorder` die hij overslaat, slaat een
             // nog onbekend id gewoon over; de create draagt de eindpositie.
+            // Noemt zo'n reorder de taak, dan ook binnen dezelfde lijst: ná
+            // de create zou hij de oudere plek terugzetten (LST-0099).
+            // Die reorders laten zijn plek los: komt de create aan maar het
+            // antwoord niet, dan verandert de herhaling niets meer (LST-0143).
             out[created!] = null;
+            out.forEach((earlier, index) => {
+              if (earlier?.type !== "task.reorder") return;
+              const taskIds = earlier.taskIds.map((id) =>
+                id === entry.task.id ? SENT_PLACE : id,
+              );
+              out[index] = { ...earlier, taskIds };
+            });
             remember(`task.create:${entry.task.id}`, merged);
           }
           break;
         }
-        // De server kent de taak nog van vóór de eerste van de twee.
-        const earlier = out[lookup(`task.update:${entry.task.id}`) ?? -1];
+        const earlier = lookup(`task.update:${entry.task.id}`);
+        const replaced = earlier !== undefined ? out[earlier] : null;
         drop(`task.update:${entry.task.id}`);
         remember(
           `task.update:${entry.task.id}`,
-          earlier?.type === "task.update"
-            ? { ...entry, fromTodoListId: earlier.fromTodoListId }
+          // De server kent de taak nog van vóór de eerste van de twee. Weet die
+          // (oudere wachtrij) zijn herkomst niet, dan blijft hij onbekend.
+          replaced?.type === "task.update"
+            ? { ...entry, fromTodoListId: replaced.fromTodoListId }
             : entry,
         );
+        if (earlier === undefined) break;
+        // De vervallen update kan de verhuizing uit een intussen verwijderde
+        // lijst zijn (LST-0092). Die delete schuift ongewijzigd mee tot ná
+        // deze update, ook als hij al geprobeerd is; anders neemt de cascade
+        // de taak mee. Na de delete noemt niets die lijst nog.
+        const end = out.length;
+        for (let index = earlier + 1; index < end; index += 1) {
+          const passed = out[index];
+          if (
+            passed?.type === "todo_list.delete" &&
+            passed.waitForTaskIds?.includes(entry.task.id)
+          ) {
+            out[index] = null;
+            out.push(passed);
+          }
+        }
         break;
       }
       case "task.delete": {
-        drop(`task.update:${entry.taskId}`);
+        // Ook een verhuizing met alleen het merkteken (LST-0118): de delete
+        // gaat op id, dus waar de server de taak nu heeft, maakt niet uit.
+        // Bleef ze staan en weigert de server haar, dan komt de delete nooit aan.
+        out.forEach((earlier, index) => {
+          if (
+            earlier?.type === "task.update" &&
+            earlier.task.id === entry.taskId &&
+            !hasFailed(earlier)
+          )
+            out[index] = null;
+        });
         if (lookup(`task.create:${entry.taskId}`) !== undefined) {
           drop(`task.create:${entry.taskId}`);
           break; // nooit op de server geweest: niets te verwijderen
         }
+        replaceTriedCreate("task", entry.taskId);
         out.push(entry);
         break;
       }
@@ -157,7 +277,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         // Een reorder zet alleen de taken die hij noemt (één dag, of Niet
         // ingepland, van één lijst). Alleen een eerdere van dezelfde lijst die
         // hij helemaal dekt, is overbodig.
-        const ids = new Set(entry.taskIds);
+        const ids = new Set([...entry.taskIds, SENT_PLACE]);
         for (const index of taskReorders) {
           const earlier = out[index];
           if (
@@ -304,48 +424,125 @@ function touchesList(entry: OutboxEntry, listId: string): boolean {
 /**
  * Outbox zonder de operaties van een te verwijderen lijst. Anders volgen er na
  * `list.delete` nog FK-fouten, of worden er nét verwijderde items herschapen.
+ * Een wachtende lijstvolgorde blijft staan zonder deze lijst, ook geparkeerd:
+ * anders springen de andere lijsten terug (LST-0097). Noemt ze daarna nog
+ * hooguit één lijst, dan zegt ze niets meer en vervalt ze.
  */
 export function pruneQueueForList(
   queue: readonly OutboxEntry[],
   listId: string,
 ): OutboxEntry[] {
-  return queue.filter((entry) => !touchesList(entry, listId));
+  return queue.flatMap((entry) => {
+    if (!touchesList(entry, listId)) return [entry];
+    if (entry.type !== "list.reorder") return [];
+    const listIds = entry.listIds.filter((id) => id !== listId);
+    return listIds.length > 1 ? [{ ...entry, listIds }] : [];
+  });
 }
 
 /**
- * Taakwachtrij zonder de operaties van een te verwijderen takenlijst
- * (LST-0050): die van de lijst zelf, de reorders van zijn taken, en alle
- * operaties op `taskIds` (de taken die **nu** in die lijst staan), ook
- * geparkeerde. De verwijdering door de gebruiker vervangt ze; de server
- * verwijdert de taken mee (cascade). Een taak die eerder naar een andere lijst
- * verhuisde, houdt zijn operaties: die gaan vóór de delete de deur uit (FIFO),
- * en is zo'n verhuizing geparkeerd, dan wacht de delete erachter
- * (`waitForTaskIds`, zie `dependsOn`).
+ * De taakwachtrij voor het verwijderen van een takenlijst (LST-0050), zonder
+ * de operaties van de lijst zelf en de reorders van zijn taken. `taskIds` zijn
+ * de taken die op het scherm in die lijst staan, plus de geweigerde die alleen
+ * de wachtrij kent (LST-0111); hun wachtende wijzigingen vervallen ook, ook
+ * geparkeerde.
+ *
+ * - **Al in deze lijst op de server:** de cascade verwijdert de taak mee.
+ * - **Hierheen verhuisd door een wachtende wijziging:** op de server staat de
+ *   taak mogelijk nog in zijn oude lijst, waar de cascade niet komt. Daarom
+ *   komt er een `task.delete` achteraan (LST-0093). Een nog niet geprobeerde
+ *   create blijft ervoor staan: bij een volle opslag ontbreekt `SENDING` en kan
+ *   hij toch onderweg zijn. Is hij dat niet, dan haalt `compactOutbox` beide
+ *   weg zonder request.
+ * - **Oudere wachtrij zonder `fromTodoListId`:** de vorige wachtende operatie
+ *   van de taak zegt waar hij stond. Is die er niet, dan is een verhuizing niet
+ *   van een andere wijziging te onderscheiden en komt er geen `task.delete`:
+ *   liever een taak te veel terug dan een taak kwijt.
+ * - **Volgens de wachtrij naar een andere lijst** (eerder, of in een ander
+ *   tabblad): de taak houdt zijn operaties. Die gaan vóór de delete de deur uit
+ *   (FIFO), en is zo'n verhuizing geparkeerd, dan wacht de delete erachter
+ *   (`waitForTaskIds`, zie `dependsOn`).
+ *
+ * `copiedElsewhere`: taken die in de opgeslagen kopie nog in een andere lijst
+ * staan. Bij een create die al met zijn verhuizing is samengevoegd, is dat het
+ * enige spoor van de oude lijst (volle opslag).
  */
 export function pruneQueueForTodoList(
   queue: readonly OutboxEntry[],
   todoListId: string,
   taskIds: readonly string[],
+  copiedElsewhere: readonly string[] = [],
 ): OutboxEntry[] {
-  const tasks = new Set(taskIds);
-  return queue.filter((entry) => {
+  const inOtherCopy = new Set(copiedElsewhere);
+  /** Per taak de lijst waar zijn laatste wachtende operatie hem neerzet. */
+  const lastList = new Map<string, string>();
+  const movedHere = new Set<string>();
+  for (const entry of queue) {
+    if (entry.type !== "task.create" && entry.type !== "task.update") continue;
+    const { id, todoListId: to } = entry.task;
+    const from =
+      (entry.type === "task.update" ? entry.fromTodoListId : undefined) ??
+      lastList.get(id);
+    if (
+      to === todoListId &&
+      (from !== undefined
+        ? from !== todoListId
+        : entry.type === "task.create" && inOtherCopy.has(id))
+    ) {
+      movedHere.add(id);
+    }
+    lastList.set(id, to);
+  }
+  const gone = new Set(
+    taskIds.filter((id) => (lastList.get(id) ?? todoListId) === todoListId),
+  );
+
+  const kept = queue.filter((entry) => {
     switch (entry.type) {
       case "todo_list.create":
       case "todo_list.update":
         return entry.todoList.id !== todoListId;
       case "todo_list.delete":
-        return entry.todoListId !== todoListId;
-      case "task.create":
-      case "task.update":
-        return !tasks.has(entry.task.id);
-      case "task.delete":
-        return !tasks.has(entry.taskId);
       case "task.reorder":
         return entry.todoListId !== todoListId;
+      case "task.create":
+        return (
+          !gone.has(entry.task.id) ||
+          (movedHere.has(entry.task.id) && !mayHaveArrived(entry))
+        );
+      case "task.update":
+        return !gone.has(entry.task.id);
       default:
         return true;
     }
   });
+  const deleted = deletedTaskIds(kept);
+  return [
+    ...kept,
+    ...[...gone]
+      .filter((id) => movedHere.has(id) && !deleted.has(id))
+      .map((taskId) => createOutboxEntry({ type: "task.delete", taskId })),
+  ];
+}
+
+/**
+ * Heeft de server deze operatie geweigerd (nu op rij, of geparkeerd)? Alleen
+ * dan vervalt met een lijst de wijziging van een taak die dit tabblad niet kent
+ * (LST-0111). Een nooit geweigerde kan van een ander tabblad zijn dat de taak
+ * nog verhuist: zonder die wijziging neemt de cascade de taak eerst mee.
+ * Niet op `lastError`: dat staat er ook bij een tijdelijke fout.
+ */
+export function wasRefused(entry: OutboxEntry): boolean {
+  return isParked(entry) || (entry.rejections ?? 0) > 0;
+}
+
+/** De taken waarvoor een `task.delete` wacht. */
+export function deletedTaskIds(queue: readonly OutboxEntry[]): Set<string> {
+  return new Set(
+    queue.flatMap((entry) =>
+      entry.type === "task.delete" ? [entry.taskId] : [],
+    ),
+  );
 }
 
 /**
@@ -449,7 +646,9 @@ function dependsOn(entry: OutboxEntry): string[] {
       return [
         `order:tasks:${entry.todoListId}`,
         `todo:${entry.todoListId}`,
-        ...entry.taskIds.map((id) => `task:${id}`),
+        ...entry.taskIds
+          .filter((id) => id !== SENT_PLACE)
+          .map((id) => `task:${id}`),
       ];
     case "todo_list.create":
     case "todo_list.update":
@@ -634,7 +833,7 @@ function withoutNewTodoList(
  * Een taak waarvan de verhuizing wegvalt, staat op de server nog in zijn oude
  * takenlijst. Wacht daar een delete op, dan zou de cascade de taak verwijderen;
  * die delete vervalt dus, en de lijst komt met de taak terug (LST-0070, keuze
- * van Martin). Andere deletes blijven staan. Is de oude lijst onbekend (een
+ * van de eigenaar). Andere deletes blijven staan. Is de oude lijst onbekend (een
  * wachtrij van een oudere versie), dan vervalt elke delete die op de taak
  * wacht: liever een lijst te veel terug dan een taak kwijt.
  */

@@ -94,4 +94,32 @@ describe("flushOutbox — opslag gewist tijdens de flush (LST-0058)", () => {
       expect(mem.keys()).toEqual([]);
     },
   );
+
+  it.each(CASES)(
+    "$kind: wat nog moest, gaat niet meer weg (LST-0109)",
+    async ({ kind, op, keys }) => {
+      const mem = memoryStorage();
+      const save = kind === "lists" ? saveQueue : saveTaskQueue;
+      const next: OutboxOpPayload =
+        kind === "lists"
+          ? { type: "list.update", listId: TODO, title: "Later" }
+          : { type: "todo_list.delete", todoListId: LIST };
+      save(USER, [createOutboxEntry(op), createOutboxEntry(next)], mem);
+      const server = fakeSupabase({
+        errorFor: () => {
+          clearUserData(USER, mem);
+          return null;
+        },
+      });
+
+      const result = await flushOutbox(USER, server.client, mem, {
+        queue: kind,
+      });
+
+      expect(server.requests).toHaveLength(1);
+      expect(result).toMatchObject({ cleared: true, syncedCount: 1 });
+      for (const key of keys) expect(mem.keys()).not.toContain(key);
+      expect(mem.keys()).toEqual([]);
+    },
+  );
 });
