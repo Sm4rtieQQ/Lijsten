@@ -930,7 +930,7 @@ async function reorderViaRpc(
   viaRpc: () => PromiseLike<{ error: RawError }>,
   ids: readonly string[],
   updateRow: (id: string, position: number) => PromiseLike<{ error: RawError }>,
-): Promise<RawError> {
+): Promise<{ error: RawError }> {
   let known = rpcAvailable.get(client);
   if (!known) {
     known = new Map();
@@ -940,13 +940,228 @@ async function reorderViaRpc(
     const { error } = await viaRpc();
     if (!isMissingFunction(error)) {
       known.set(script, true);
-      return error;
+      return { error };
     }
     known.set(script, false);
   }
   const results = await Promise.all(ids.map(updateRow));
-  return results.find((r) => r.error)?.error ?? null;
+  return { error: results.find((r) => r.error)?.error ?? null };
 }
+
+/** Waarmee elke operatie haar request maakt. */
+interface RequestContext {
+  userId: string;
+  client: SupabaseClient<Database>;
+  signal: AbortSignal;
+}
+
+/** Per operatietype het request; het antwoord draagt de ruwe Supabase-fout. */
+const REQUESTS: {
+  [Type in OutboxEntry["type"]]: (
+    entry: Extract<OutboxEntry, { type: Type }>,
+    context: RequestContext,
+  ) => PromiseLike<{ error: RawError }>;
+} = {
+  "list.create"(entry, { userId, client, signal }) {
+    // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
+    return client
+      .from("lists")
+      .upsert(
+        {
+          id: entry.listId,
+          owner_id: userId,
+          title: entry.title,
+        },
+        IGNORE_EXISTING,
+      )
+      .abortSignal(signal);
+  },
+  "list.update"(entry, { userId, client, signal }) {
+    return client
+      .from("lists")
+      .update({ title: entry.title })
+      .eq("id", entry.listId)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "list.delete"(entry, { userId, client, signal }) {
+    return client
+      .from("lists")
+      .delete()
+      .eq("id", entry.listId)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "item.create"(entry, { client, signal }) {
+    return client
+      .from("list_items")
+      .upsert(itemRow(entry), IGNORE_EXISTING)
+      .abortSignal(signal);
+  },
+  "item.update"(entry, { client, signal }) {
+    return client
+      .from("list_items")
+      .update({
+        text: entry.item.text,
+        done: entry.item.done,
+        position: entry.item.position,
+      })
+      .eq("id", entry.item.id)
+      .eq("list_id", entry.item.listId)
+      .abortSignal(signal);
+  },
+  "item.delete"(entry, { client, signal }) {
+    return client
+      .from("list_items")
+      .delete()
+      .eq("id", entry.itemId)
+      .abortSignal(signal);
+  },
+  "list.reorder"(entry, { userId, client, signal }) {
+    return reorderViaRpc(
+      client,
+      "reorder.sql",
+      () =>
+        client
+          .rpc("reorder_lists", { p_list_ids: entry.listIds })
+          .abortSignal(signal),
+      entry.listIds,
+      (listId, position) =>
+        client
+          .from("lists")
+          .update({ position })
+          .eq("id", listId)
+          .eq("owner_id", userId)
+          .abortSignal(signal),
+    );
+  },
+  "item.reorder"(entry, { client, signal }) {
+    return reorderViaRpc(
+      client,
+      "reorder.sql",
+      () =>
+        client
+          .rpc("reorder_items", {
+            p_list_id: entry.listId,
+            p_item_ids: entry.itemIds,
+          })
+          .abortSignal(signal),
+      entry.itemIds,
+      (itemId, position) =>
+        client
+          .from("list_items")
+          .update({ position })
+          .eq("id", itemId)
+          .eq("list_id", entry.listId)
+          .abortSignal(signal),
+    );
+  },
+  "task.create"(entry, { userId, client, signal }) {
+    return client
+      .from("tasks")
+      .upsert(taskRow(entry.task, userId), IGNORE_EXISTING)
+      .abortSignal(signal);
+  },
+  "task.update"(entry, { userId, client, signal }) {
+    // De hele bewerkbare rij (last write wins, zoals items); de tijden zet
+    // het apparaat zelf (`useTasks`).
+    const { task } = entry;
+    return client
+      .from("tasks")
+      .update({
+        todo_list_id: task.todoListId,
+        name: task.name,
+        description: task.description,
+        planned_date: task.plannedDate,
+        position: task.position,
+        completed_at: task.completedAt,
+        completed_on: task.completedOn,
+        updated_at: task.updatedAt,
+      })
+      .eq("id", task.id)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "task.delete"(entry, { userId, client, signal }) {
+    return client
+      .from("tasks")
+      .delete()
+      .eq("id", entry.taskId)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "task.reorder"(entry, { userId, client, signal }) {
+    return reorderViaRpc(
+      client,
+      "tasks.sql",
+      () =>
+        client
+          .rpc("reorder_tasks", { p_task_ids: entry.taskIds })
+          .abortSignal(signal),
+      entry.taskIds,
+      (taskId, position) =>
+        client
+          .from("tasks")
+          .update({ position })
+          .eq("id", taskId)
+          .eq("owner_id", userId)
+          .abortSignal(signal),
+    );
+  },
+  "todo_list.create"(entry, { userId, client, signal }) {
+    // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
+    const { todoList } = entry;
+    return client
+      .from("todo_lists")
+      .upsert(
+        {
+          id: todoList.id,
+          owner_id: userId,
+          title: todoList.title,
+          created_at: todoList.createdAt,
+          updated_at: todoList.updatedAt,
+        },
+        IGNORE_EXISTING,
+      )
+      .abortSignal(signal);
+  },
+  "todo_list.update"(entry, { userId, client, signal }) {
+    const { todoList } = entry;
+    return client
+      .from("todo_lists")
+      .update({ title: todoList.title, updated_at: todoList.updatedAt })
+      .eq("id", todoList.id)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "todo_list.delete"(entry, { userId, client, signal }) {
+    // De server verwijdert de taken van de lijst mee (cascade).
+    return client
+      .from("todo_lists")
+      .delete()
+      .eq("id", entry.todoListId)
+      .eq("owner_id", userId)
+      .abortSignal(signal);
+  },
+  "todo_list.reorder"(entry, { userId, client, signal }) {
+    return reorderViaRpc(
+      client,
+      "tasks.sql",
+      () =>
+        client
+          .rpc("reorder_todo_lists", { p_todo_list_ids: entry.todoListIds })
+          .abortSignal(signal),
+      entry.todoListIds,
+      (todoListId, position) =>
+        client
+          .from("todo_lists")
+          .update({ position })
+          .eq("id", todoListId)
+          .eq("owner_id", userId)
+          .abortSignal(signal),
+    );
+  },
+};
 
 /** Voert één outbox-entry uit; geeft de raw Supabase-fout terug (of null). */
 async function applyToClient(
@@ -955,249 +1170,22 @@ async function applyToClient(
   client: SupabaseClient<Database>,
   signal: AbortSignal,
 ): Promise<RawError> {
-  // Elk pad zet hem, ook een onbekend type (dat telt nooit als verstuurd).
-  let error: RawError;
-
-  switch (entry.type) {
-    case "list.create": {
-      // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
-      const res = await client
-        .from("lists")
-        .upsert(
-          {
-            id: entry.listId,
-            owner_id: userId,
-            title: entry.title,
-          },
-          IGNORE_EXISTING,
-        )
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "list.update": {
-      const res = await client
-        .from("lists")
-        .update({ title: entry.title })
-        .eq("id", entry.listId)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "list.delete": {
-      const res = await client
-        .from("lists")
-        .delete()
-        .eq("id", entry.listId)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "item.create": {
-      const res = await client
-        .from("list_items")
-        .upsert(itemRow(entry), IGNORE_EXISTING)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "item.update": {
-      const res = await client
-        .from("list_items")
-        .update({
-          text: entry.item.text,
-          done: entry.item.done,
-          position: entry.item.position,
-        })
-        .eq("id", entry.item.id)
-        .eq("list_id", entry.item.listId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "item.delete": {
-      const res = await client
-        .from("list_items")
-        .delete()
-        .eq("id", entry.itemId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "list.reorder": {
-      error = await reorderViaRpc(
-        client,
-        "reorder.sql",
-        () =>
-          client
-            .rpc("reorder_lists", { p_list_ids: entry.listIds })
-            .abortSignal(signal),
-        entry.listIds,
-        (listId, position) =>
-          client
-            .from("lists")
-            .update({ position })
-            .eq("id", listId)
-            .eq("owner_id", userId)
-            .abortSignal(signal),
-      );
-      break;
-    }
-    case "item.reorder": {
-      error = await reorderViaRpc(
-        client,
-        "reorder.sql",
-        () =>
-          client
-            .rpc("reorder_items", {
-              p_list_id: entry.listId,
-              p_item_ids: entry.itemIds,
-            })
-            .abortSignal(signal),
-        entry.itemIds,
-        (itemId, position) =>
-          client
-            .from("list_items")
-            .update({ position })
-            .eq("id", itemId)
-            .eq("list_id", entry.listId)
-            .abortSignal(signal),
-      );
-      break;
-    }
-    case "task.create": {
-      const res = await client
-        .from("tasks")
-        .upsert(taskRow(entry.task, userId), IGNORE_EXISTING)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "task.update": {
-      // De hele bewerkbare rij (last write wins, zoals items); de tijden zet
-      // het apparaat zelf (`useTasks`).
-      const { task } = entry;
-      const res = await client
-        .from("tasks")
-        .update({
-          todo_list_id: task.todoListId,
-          name: task.name,
-          description: task.description,
-          planned_date: task.plannedDate,
-          position: task.position,
-          completed_at: task.completedAt,
-          completed_on: task.completedOn,
-          updated_at: task.updatedAt,
-        })
-        .eq("id", task.id)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "task.delete": {
-      const res = await client
-        .from("tasks")
-        .delete()
-        .eq("id", entry.taskId)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "task.reorder": {
-      error = await reorderViaRpc(
-        client,
-        "tasks.sql",
-        () =>
-          client
-            .rpc("reorder_tasks", { p_task_ids: entry.taskIds })
-            .abortSignal(signal),
-        entry.taskIds,
-        (taskId, position) =>
-          client
-            .from("tasks")
-            .update({ position })
-            .eq("id", taskId)
-            .eq("owner_id", userId)
-            .abortSignal(signal),
-      );
-      break;
-    }
-    case "todo_list.create": {
-      // Bestaat de lijst al, dan blijft hij (en zijn titel) zoals hij is.
-      const { todoList } = entry;
-      const res = await client
-        .from("todo_lists")
-        .upsert(
-          {
-            id: todoList.id,
-            owner_id: userId,
-            title: todoList.title,
-            created_at: todoList.createdAt,
-            updated_at: todoList.updatedAt,
-          },
-          IGNORE_EXISTING,
-        )
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "todo_list.update": {
-      const { todoList } = entry;
-      const res = await client
-        .from("todo_lists")
-        .update({ title: todoList.title, updated_at: todoList.updatedAt })
-        .eq("id", todoList.id)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "todo_list.delete": {
-      // De server verwijdert de taken van de lijst mee (cascade).
-      const res = await client
-        .from("todo_lists")
-        .delete()
-        .eq("id", entry.todoListId)
-        .eq("owner_id", userId)
-        .abortSignal(signal);
-      error = res.error;
-      break;
-    }
-    case "todo_list.reorder": {
-      error = await reorderViaRpc(
-        client,
-        "tasks.sql",
-        () =>
-          client
-            .rpc("reorder_todo_lists", { p_todo_list_ids: entry.todoListIds })
-            .abortSignal(signal),
-        entry.todoListIds,
-        (todoListId, position) =>
-          client
-            .from("todo_lists")
-            .update({ position })
-            .eq("id", todoListId)
-            .eq("owner_id", userId)
-            .abortSignal(signal),
-      );
-      break;
-    }
-    default: {
-      // Een type dat deze versie niet kent: nooit als verstuurd tellen (dan
-      // zou hij stil uit de wachtrij verdwijnen). Een weigering zonder
-      // request; na `PARK_AFTER_ATTEMPTS` keer wordt hij geparkeerd.
-      const type = (entry as { type?: unknown }).type;
-      error = {
-        message: `Onbekend operatietype: ${String(type)}`,
-        code: UNKNOWN_OPERATION_CODE,
-      };
-    }
+  // Een type dat deze versie niet kent: nooit als verstuurd tellen (dan zou
+  // hij stil uit de wachtrij verdwijnen). Een weigering zonder request; na
+  // `PARK_AFTER_ATTEMPTS` keer wordt hij geparkeerd. `hasOwn`, want een naam
+  // als `toString` heeft elk object.
+  if (!Object.hasOwn(REQUESTS, entry.type)) {
+    return {
+      message: `Onbekend operatietype: ${entry.type}`,
+      code: UNKNOWN_OPERATION_CODE,
+    };
   }
-
+  // TypeScript koppelt het type van de entry niet aan dat van de functie.
+  const request = REQUESTS[entry.type] as (
+    entry: OutboxEntry,
+    context: RequestContext,
+  ) => PromiseLike<{ error: RawError }>;
+  const { error } = await request(entry, { userId, client, signal });
   return error;
 }
 
