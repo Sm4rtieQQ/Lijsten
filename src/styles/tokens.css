@@ -154,6 +154,11 @@
      `text-xs` is 14px, LST-0150). */
   --spacing-day-count: calc(0.875rem + max(0px, 1.65ch - 14px));
 
+  /* Zo ver loopt het klikvlak van het sleephandvat van een item of taak naar
+     links door (LST-0152): op een telefoon tot de schermrand (18px pagina, 1px
+     rand, 7px rij). Met de 21px tot het vinkje is het minstens 44px breed. */
+  --spacing-handle-edge: 26px;
+
   /* Ruimte rechts in een wachtwoordveld voor de oog-knop. In px, net als de
      knop: in `rem` zou een lang wachtwoord er met een kleine lettergrootte in
      de browser onder verdwijnen. */
