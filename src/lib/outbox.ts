@@ -443,8 +443,9 @@ export function pruneQueueForList(
 /**
  * De taakwachtrij voor het verwijderen van een takenlijst (LST-0050), zonder
  * de operaties van de lijst zelf en de reorders van zijn taken. `taskIds` zijn
- * de taken die op het scherm in die lijst staan; hun wachtende wijzigingen
- * vervallen ook, ook geparkeerde.
+ * de taken die op het scherm in die lijst staan, plus de geweigerde die alleen
+ * de wachtrij kent (LST-0111); hun wachtende wijzigingen vervallen ook, ook
+ * geparkeerde.
  *
  * - **Al in deze lijst op de server:** de cascade verwijdert de taak mee.
  * - **Hierheen verhuisd door een wachtende wijziging:** op de server staat de
@@ -522,6 +523,17 @@ export function pruneQueueForTodoList(
       .filter((id) => movedHere.has(id) && !deleted.has(id))
       .map((taskId) => createOutboxEntry({ type: "task.delete", taskId })),
   ];
+}
+
+/**
+ * Heeft de server deze operatie geweigerd (nu op rij, of geparkeerd)? Alleen
+ * dan vervalt met een lijst de wijziging van een taak die dit tabblad niet kent
+ * (LST-0111). Een nooit geweigerde kan van een ander tabblad zijn dat de taak
+ * nog verhuist: zonder die wijziging neemt de cascade de taak eerst mee.
+ * Niet op `lastError`: dat staat er ook bij een tijdelijke fout.
+ */
+export function wasRefused(entry: OutboxEntry): boolean {
+  return isParked(entry) || (entry.rejections ?? 0) > 0;
 }
 
 /** De taken waarvoor een `task.delete` wacht. */
@@ -697,4 +709,210 @@ export function pinnedKeys(queue: readonly OutboxEntry[]): Set<string> | null {
     for (const key of blockKeys(entry)) pinned.add(key);
   }
   return pinned;
+}
+
+/**
+ * De wachtrij nadat de gebruiker een geparkeerde operatie weggooit (LST-0070).
+ * Zonder die operatie zijn haar sleutels niet meer vastgezet (`pinnedKeys`):
+ * de volgende volledige sync brengt de versie van de server. Wat mee weggaat:
+ *
+ * - **create**: alles wat erachter wacht op hetzelfde item, dezelfde taak of
+ *   in dezelfde lijst; de server kent het niet en zou het ook weigeren;
+ * - **update**: latere updates van hetzelfde, want die schrijven de hele rij en
+ *   zouden het weggegooide alsnog versturen. Een latere delete blijft staan;
+ * - **delete, reorder, onbekend**: alleen de operatie zelf.
+ *
+ * Verdwijnt zo de verhuizing van een taak, dan ook de wachtende delete van de
+ * takenlijst waar hij op de server nog in staat (`keepTasksOnServer`).
+ *
+ * Een reorder van andere lijsten of taken die een weggegooid id noemt, blijft
+ * staan: de server slaat onbekende ids over. Voegt bewust niets samen
+ * (`compactOutbox`): een operatie die nu onderweg is, mag niet veranderen.
+ * Puur: de invoer wordt niet gewijzigd.
+ */
+export function discardEntry(
+  queue: readonly OutboxEntry[],
+  opId: string,
+): OutboxEntry[] {
+  return keepTasksOnServer(queue, withoutEntry(queue, opId));
+}
+
+/** `discardEntry` zonder de zorg voor taken in een verwijderde takenlijst. */
+function withoutEntry(
+  queue: readonly OutboxEntry[],
+  opId: string,
+): OutboxEntry[] {
+  const index = queue.findIndex((entry) => entry.opId === opId);
+  const gone = queue[index];
+  if (!gone) return [...queue];
+  const before = queue.slice(0, index);
+  const after = queue.slice(index + 1);
+  const [key] = blockKeys(gone);
+  const isSame = (entry: OutboxEntry): boolean => blockKeys(entry)[0] === key;
+
+  switch (gone.type) {
+    case "list.create":
+      return [
+        ...before,
+        ...after.filter(
+          (entry) =>
+            entry.type === "list.reorder" || !touchesList(entry, gone.listId),
+        ),
+      ];
+    case "todo_list.create":
+      return [...before, ...withoutNewTodoList(after, gone.todoList.id)];
+    case "item.create":
+    case "task.create":
+      return [...before, ...after.filter((entry) => !isSame(entry))];
+    case "list.update":
+    case "item.update":
+    case "task.update":
+    case "todo_list.update":
+      return [
+        ...before,
+        ...after.filter(
+          (entry) => entry.type.endsWith(".delete") || !isSame(entry),
+        ),
+      ];
+    default:
+      return [...before, ...after];
+  }
+}
+
+/**
+ * De operaties na een weggegooide `todo_list.create`, zonder die in de lijst.
+ * Een nieuwe taak die daarna naar een andere lijst verhuisde, blijft bestaan:
+ * de server kent hem nog niet, dus zijn verhuizing wordt de create.
+ */
+function withoutNewTodoList(
+  entries: readonly OutboxEntry[],
+  todoListId: string,
+): OutboxEntry[] {
+  /** De lijst waar elke taak het laatst naartoe ging. */
+  const lastList = new Map<string, string>();
+  for (const entry of entries) {
+    if (entry.type === "task.create" || entry.type === "task.update") {
+      lastList.set(entry.task.id, entry.task.todoListId);
+    }
+  }
+  /** Taken die alleen in de weggegooide lijst zijn aangemaakt. */
+  const unsent = new Set<string>();
+  return entries.flatMap((entry): OutboxEntry[] => {
+    switch (entry.type) {
+      case "todo_list.create":
+      case "todo_list.update":
+        return entry.todoList.id === todoListId ? [] : [entry];
+      case "todo_list.delete":
+      case "task.reorder":
+        return entry.todoListId === todoListId ? [] : [entry];
+      case "task.create":
+        if (entry.task.todoListId !== todoListId) return [entry];
+        unsent.add(entry.task.id);
+        return [];
+      case "task.update":
+        if (entry.task.todoListId === todoListId) return [];
+        // Verhuisde hij later weer terug, dan gaat hij met de lijst mee.
+        if (
+          unsent.has(entry.task.id) &&
+          lastList.get(entry.task.id) === todoListId
+        ) {
+          return [];
+        }
+        return unsent.delete(entry.task.id)
+          ? [{ ...entry, type: "task.create" }]
+          : [entry];
+      case "task.delete":
+        return unsent.has(entry.taskId) ? [] : [entry];
+      default:
+        return [entry];
+    }
+  });
+}
+
+/**
+ * Een taak waarvan de verhuizing wegvalt, staat op de server nog in zijn oude
+ * takenlijst. Wacht daar een delete op, dan zou de cascade de taak verwijderen;
+ * die delete vervalt dus, en de lijst komt met de taak terug (LST-0070, keuze
+ * van de eigenaar). Andere deletes blijven staan. Is de oude lijst onbekend (een
+ * wachtrij van een oudere versie), dan vervalt elke delete die op de taak
+ * wacht: liever een lijst te veel terug dan een taak kwijt.
+ */
+function keepTasksOnServer(
+  before: readonly OutboxEntry[],
+  after: readonly OutboxEntry[],
+): OutboxEntry[] {
+  const kept = new Map(after.map((entry) => [entry.opId, entry]));
+  /** Taken die met hun create verdwijnen: de server kent ze niet. */
+  const unsent = new Set(
+    before.flatMap((entry) =>
+      entry.type === "task.create" && !kept.has(entry.opId)
+        ? [entry.task.id]
+        : [],
+    ),
+  );
+  /** Per taak waarvan een wijziging wegviel: de lijst waar hij nog in staat. */
+  const origins = new Map<string, string | undefined>();
+  const losesTask = (entry: OutboxEntry): boolean =>
+    entry.type === "todo_list.delete" &&
+    [...origins].some(([taskId, origin]) =>
+      origin === undefined
+        ? (entry.waitForTaskIds?.includes(taskId) ?? false)
+        : origin === entry.todoListId,
+    );
+
+  const out: OutboxEntry[] = [];
+  for (const entry of before) {
+    const left = kept.get(entry.opId);
+    if (entry.type === "task.update" && !unsent.has(entry.task.id)) {
+      const { id } = entry.task;
+      if (!left) {
+        if (!origins.has(id)) origins.set(id, entry.fromTodoListId);
+        continue;
+      }
+      if (origins.has(id)) {
+        // Een latere verhuizing blijft: die begint nu bij de oude lijst.
+        out.push({ ...entry, fromTodoListId: origins.get(id) });
+        origins.delete(id);
+        continue;
+      }
+    }
+    if (left && !losesTask(left)) out.push(left);
+  }
+  return out.filter((entry) => !losesTask(entry));
+}
+
+/**
+ * Gaan met deze operatie ook latere wijzigingen van hetzelfde item, dezelfde
+ * taak of lijst weg (`discardEntry`)? Dan waarschuwt het venster (LST-0070).
+ */
+export function discardsLater(
+  queue: readonly OutboxEntry[],
+  opId: string,
+): boolean {
+  const index = queue.findIndex((entry) => entry.opId === opId);
+  const gone = queue[index];
+  if (!gone) return false;
+  const left = new Set(discardEntry(queue, opId).map((entry) => entry.opId));
+  const [key] = blockKeys(gone);
+  return queue
+    .slice(index + 1)
+    .some((entry) => !left.has(entry.opId) && blockKeys(entry)[0] === key);
+}
+
+/**
+ * De sleutels (`item:<id>`, `list:<id>`, …) van wat alleen op dit apparaat
+ * bestond en met het weggooien verdwijnt: een create die niet meer in de
+ * wachtrij staat. De server kent het niet, dus het scherm hoeft niet op een
+ * pull te wachten (LST-0070).
+ */
+export function discardedCreations(
+  before: readonly OutboxEntry[],
+  after: readonly OutboxEntry[],
+): Set<string> {
+  const created = (queue: readonly OutboxEntry[]): string[] =>
+    queue
+      .filter((entry) => entry.type.endsWith(".create"))
+      .map((entry) => blockKeys(entry)[0]!);
+  const left = new Set(created(after));
+  return new Set(created(before).filter((key) => !left.has(key)));
 }

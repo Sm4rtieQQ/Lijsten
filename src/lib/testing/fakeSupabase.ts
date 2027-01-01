@@ -5,9 +5,10 @@ import { isUuid } from "../utils";
 
 /**
  * Nep-Supabase voor de specs (LST-0039): echte rijen per tabel, filters
- * (`eq`, `in`, `or` met `is.null`/`gte`/`eq`), idempotente upserts, de
- * `reorder_*`-functies, en schakelaars voor een ontbrekende tabel of functie
- * en voor fouten per request. Raakt nooit een echte server.
+ * (`eq`, `in`, `gt`, `or` met `is.null`/`gte`/`eq`), sortering, geneste
+ * relaties, een rijlimiet, idempotente upserts, de `reorder_*`-functies, en
+ * schakelaars voor een ontbrekende tabel of functie en voor fouten per
+ * request. Raakt nooit een echte server.
  */
 
 export type Row = { id: string } & Record<string, unknown>;
@@ -18,12 +19,28 @@ export interface FakeRequest {
   op: "upsert" | "insert" | "update" | "delete" | "select" | "rpc";
   rows: Row[];
   patch?: Record<string, unknown>;
-  filters: Array<[column: string, op: "eq" | "in", value: unknown]>;
+  filters: Array<[column: string, op: "eq" | "in" | "gt", value: unknown]>;
   or?: string;
-  order?: Array<[column: string, ascending: boolean]>;
+  /** De kolommen van een `select`, zoals meegegeven. */
+  columns?: string | undefined;
+  /** Vraagt de `select` om het totaal (`count: "exact"`)? */
+  count?: boolean;
+  /** `order` en `limit`; `relation` is de geneste relatie (of haar alias). */
+  orders?: Array<{
+    relation?: string | undefined;
+    column: string;
+    ascending: boolean;
+  }>;
+  limits?: Array<{ relation?: string | undefined; rows: number }>;
   args?: Record<string, unknown>;
   options?: { onConflict?: string; ignoreDuplicates?: boolean };
   signal?: AbortSignal;
+}
+
+/** Wat een gelukte `select` teruggeeft. */
+interface SelectAnswer {
+  data: Row[];
+  count: number | null;
 }
 
 export interface FakeSupabaseOptions {
@@ -33,10 +50,23 @@ export interface FakeSupabaseOptions {
   missingFunctions?: string[];
   /** Eigen fout voor dit request (de server slaat dan niets op). */
   errorFor?: (request: FakeRequest) => PgError | null;
+  /**
+   * Houdt het antwoord op dit request vast; de server heeft het dan al verwerkt.
+   * Komt er een fout uit, dan is dat het antwoord (bv. de verbinding viel weg).
+   */
+  hold?: (request: FakeRequest) => Promise<PgError | void> | null;
   /** Geen verbinding: elk request gooit `TypeError: Failed to fetch`. */
   offline?: () => boolean;
   /** Het request komt aan, maar het antwoord niet: dezelfde fout als `offline`. */
   answerLost?: () => boolean;
+  /**
+   * De rijlimiet van de server (PostgREST `db-max-rows`): een `select` geeft
+   * er nooit meer, zonder fout. Geldt op elk niveau, dus ook per lijst voor de
+   * geneste items. De `count` telt wel alles. Standaard geen limiet.
+   */
+  maxRows?: number;
+  /** Verandert het antwoord op een gelukte `select` (bv. zonder `count`). */
+  alterSelect?: (answer: SelectAnswer, request: FakeRequest) => SelectAnswer;
   /**
    * Standaard weigert de nep-server een id dat geen UUID is, zoals Postgres
    * doet (`22P02`, LST-0054): `id` en elke `*_id`-kolom bij insert/upsert en
@@ -109,28 +139,43 @@ function matchesOr(row: Row, expression: string): boolean {
 }
 
 function matches(row: Row, request: FakeRequest): boolean {
-  const filtersMatch = request.filters.every(([column, op, value]) =>
-    op === "eq"
-      ? row[column] === value
-      : (value as unknown[]).includes(row[column]),
-  );
+  const filtersMatch = request.filters.every(([column, op, value]) => {
+    if (op === "eq") return row[column] === value;
+    if (op === "gt") return (row[column] as string) > (value as string);
+    return (value as unknown[]).includes(row[column]);
+  });
   return filtersMatch && (!request.or || matchesOr(row, request.or));
 }
 
-/** Zoals `order by`; een ontbrekende `position` is 0, de default van de kolom. */
-function compareRows(
-  a: Row,
-  b: Row,
-  order: NonNullable<FakeRequest["order"]>,
-): number {
-  for (const [column, ascending] of order) {
-    const empty = column === "position" ? 0 : "";
-    const x = (a[column] ?? empty) as string | number;
-    const y = (b[column] ?? empty) as string | number;
-    if (x !== y) return x < y === ascending ? -1 : 1;
-  }
-  return 0;
+/** Sorteert en begrenst de rijen van één niveau (`relation`: genest). */
+function orderAndLimit(
+  rows: Row[],
+  request: FakeRequest,
+  maxRows: number,
+  relation?: string,
+): Row[] {
+  const orders = (request.orders ?? []).filter((o) => o.relation === relation);
+  const sorted = [...rows].sort((a, b) => {
+    for (const { column, ascending } of orders) {
+      // Een ontbrekende `position` is 0, de default van de kolom.
+      const empty = column === "position" ? 0 : "";
+      const [x, y] = [a, b].map((row) => (row[column] ?? empty) as string);
+      if (x === undefined || y === undefined) continue;
+      if (x < y) return ascending ? -1 : 1;
+      if (x > y) return ascending ? 1 : -1;
+    }
+    return 0;
+  });
+  const limit = request.limits?.find((l) => l.relation === relation)?.rows;
+  return sorted.slice(0, Math.min(limit ?? maxRows, maxRows));
 }
+
+/** De geneste relaties in een `select`: `[alias:]tabel(kolommen)`. */
+const embedsOf = (columns = "") =>
+  [...columns.matchAll(/(?:(\w+):)?(\w+)\([^)]*\)/g)].map((match) => ({
+    name: match[1] ?? match[2]!,
+    table: match[2]!,
+  }));
 
 export function fakeSupabase(options: FakeSupabaseOptions = {}) {
   const tables = new Map<string, Map<string, Row>>();
@@ -146,7 +191,11 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
 
   const execute = (
     request: FakeRequest,
-  ): Promise<{ data: unknown; error: PgError | null }> => {
+  ): Promise<{
+    data: unknown;
+    error: PgError | null;
+    count?: number | null;
+  }> => {
     requests.push(request);
     if (options.offline?.()) {
       return Promise.reject(new TypeError("Failed to fetch"));
@@ -210,11 +259,30 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         return Promise.resolve({ data: null, error: null });
       }
       case "select": {
-        const rows = [...tableOf(request.table).values()]
-          .filter((row) => matches(row, request))
-          .sort((a, b) => compareRows(a, b, request.order ?? []))
-          .map((row) => ({ ...row }));
-        return Promise.resolve({ data: rows, error: null });
+        const maxRows = options.maxRows ?? Infinity;
+        const found = [...tableOf(request.table).values()].filter((row) =>
+          matches(row, request),
+        );
+        const embeds = embedsOf(request.columns);
+        const data = orderAndLimit(found, request, maxRows).map((row) => {
+          const copy: Row = { ...row };
+          for (const { name, table } of embeds) {
+            // De enige geneste relatie van de app: `list_items` in `lists`.
+            const nested = [...tableOf(table).values()].filter(
+              (child) => child.list_id === row.id,
+            );
+            copy[name] = orderAndLimit(nested, request, maxRows, name).map(
+              (child) => ({ ...child }),
+            );
+          }
+          return copy;
+        });
+        const count = request.count ? found.length : null;
+        const answer = { data, count };
+        return Promise.resolve({
+          error: null,
+          ...(options.alterSelect?.(answer, request) ?? answer),
+        });
       }
       case "rpc": {
         const spec = REORDER[request.table];
@@ -246,8 +314,23 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         request.or = expression;
         return chain;
       },
-      order(column: string, { ascending = true } = {}) {
-        (request.order ??= []).push([column, ascending]);
+      gt(column: string, value: unknown) {
+        request.filters.push([column, "gt", value]);
+        return chain;
+      },
+      order(
+        column: string,
+        opts: { ascending?: boolean; referencedTable?: string } = {},
+      ) {
+        (request.orders ??= []).push({
+          relation: opts.referencedTable,
+          column,
+          ascending: opts.ascending ?? true,
+        });
+        return chain;
+      },
+      limit(rows: number, opts: { referencedTable?: string } = {}) {
+        (request.limits ??= []).push({ relation: opts.referencedTable, rows });
         return chain;
       },
       abortSignal(signal: AbortSignal) {
@@ -255,10 +338,20 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         return chain;
       },
       then<T>(
-        resolve: (value: { data: unknown; error: PgError | null }) => T,
+        resolve: (value: {
+          data: unknown;
+          error: PgError | null;
+          count?: number | null;
+        }) => T,
         reject?: (reason: unknown) => T,
       ) {
-        return execute(request)
+        const answer = execute(request);
+        const held = options.hold?.(request);
+        return (
+          held
+            ? held.then((error) => (error ? { data: null, error } : answer))
+            : answer
+        )
           .then((answer) => {
             if (options.answerLost?.()) throw new TypeError("Failed to fetch");
             return answer;
@@ -291,7 +384,12 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
     update: (patch: Record<string, unknown>) =>
       builder({ ...base(table, "update"), patch }),
     delete: () => builder(base(table, "delete")),
-    select: () => builder(base(table, "select")),
+    select: (columns?: string, opts?: { count?: "exact" }) =>
+      builder({
+        ...base(table, "select"),
+        columns,
+        count: opts?.count === "exact",
+      }),
   });
 
   const rpc = (fn: string, args: Record<string, unknown>) =>

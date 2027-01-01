@@ -17,6 +17,8 @@ vi.mock("./lib/supabase", () => ({
     },
   },
   isSupabaseConfigured: true,
+  storedUser: () => null,
+  endSession: vi.fn(() => Promise.resolve(false)),
 }));
 // Geen echte sync; `bindSyncUser` geeft de gebruiker wel door, zoals het origineel.
 vi.mock("./composables/useSync", () => ({
@@ -28,6 +30,7 @@ vi.mock("./composables/useSync", () => ({
     for (const bind of mocks.binders) bind(userId);
   },
   flushNow: vi.fn(() => Promise.resolve(true)),
+  resumeSync: vi.fn(() => Promise.resolve()),
   flushBeforeSignOut: vi.fn(() => Promise.resolve(true)),
   onSyncUserChange: (bind: (userId: string | null) => void) => {
     mocks.binders.push(bind);
@@ -468,7 +471,7 @@ describe("App: volle opslag (LST-0071)", () => {
 
     it("de taakdetails", async () => {
       await openTodoList();
-      await wrapper.get('[data-testid="task-name"]').trigger("click");
+      await wrapper.get('[data-testid="task-edit"]').trigger("click");
       fullFor = QUEUES;
       const name = wrapper.get('[data-testid="detail-name"]');
       await name.setValue("Ramen lappen");

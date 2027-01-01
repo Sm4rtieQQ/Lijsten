@@ -11,8 +11,10 @@ import {
   loadLists,
   saveLists,
   loadQueue,
+  loadTodoTab,
   loadView,
   saveQueue,
+  saveTodoTab,
   saveView,
   storageWasFull,
   clearUserData,
@@ -21,12 +23,18 @@ import {
 } from "../lib/storage";
 import { pullListsFromServer } from "../lib/sync";
 import { supabase } from "../lib/supabase";
-import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
+import {
+  PULL_DROPPED,
+  type OutboxEntry,
+  type OutboxOpPayload,
+  type PullResult,
+} from "../types/sync";
 import {
   createList,
   createListItem,
   type List,
   type ListItem,
+  type TodoTab,
 } from "../types/app";
 import { normalizeListTitle } from "../lib/taskValidation";
 import { reorderedBy } from "../lib/utils";
@@ -52,6 +60,8 @@ const activeListId: Ref<string | null> = ref(null);
 const activeSection: Ref<Section> = ref("lists");
 /** De open takenlijst (LST-0051); alleen bij de sectie Taken. */
 const activeTodoListId: Ref<string | null> = ref(null);
+/** De weergave van een open takenlijst (LST-0088); één keuze voor alle. */
+const activeTodoTab: Ref<TodoTab> = ref("day");
 /**
  * Zijn de lijstjes van deze gebruiker op dit apparaat bekend: er is een
  * cache, een pull is gelukt of er is lokaal een lijstje gemaakt? Een leeg
@@ -147,6 +157,7 @@ async function hydrate(userId: string): Promise<void> {
   activeSection.value = view.section;
   activeListId.value = view.listId;
   activeTodoListId.value = view.todoListId;
+  activeTodoTab.value = loadTodoTab(userId, browserStorage);
   ensureActiveListExists();
   ensureActiveTodoListExists();
 
@@ -173,7 +184,7 @@ function refreshData(): Promise<void> {
  * gewijzigd, dan wordt het antwoord weggegooid. Het antwoord kan van vóór die
  * wijziging zijn, dus het zou haar van het scherm halen tot de volgende sync.
  */
-async function pullFromServer(): Promise<string | null> {
+async function pullFromServer(): Promise<PullResult> {
   const user = boundUser;
   if (!user) return null;
   if (!supabase) {
@@ -182,15 +193,15 @@ async function pullFromServer(): Promise<string | null> {
   }
   const token = hydrateToken.value;
   const pinnedBefore = pinnedKeys(loadQueue(user, browserStorage));
-  if (pinnedBefore === null) return null;
+  if (pinnedBefore === null) return PULL_DROPPED;
   const mutationsBefore = mutationCount;
 
   const { data, error } = await pullListsFromServer(user, supabase);
-  if (token !== hydrateToken.value) return null; // gebruiker gewisseld
+  if (token !== hydrateToken.value) return PULL_DROPPED; // gebruiker gewisseld
   if (error) return error;
   const pinnedAfter = pinnedKeys(loadQueue(user, browserStorage));
   if (mutationCount !== mutationsBefore || pinnedAfter === null) {
-    return null; // lokale state blijft leidend; de volgende sync haalt in
+    return PULL_DROPPED; // lokale state blijft leidend; `useSync` haalt later in
   }
   // Vóór én na: een ander tabblad kan een geparkeerde operatie intussen
   // verstuurd hebben, terwijl het antwoord nog van daarvoor is.
@@ -203,7 +214,20 @@ async function pullFromServer(): Promise<string | null> {
   ensureActiveListExists();
   return null;
 }
-registerPuller(pullFromServer);
+
+/** Weggegooide nieuwe lijstjes en items (`useSync`, LST-0070). */
+function dropDiscarded(keys: ReadonlySet<string>): void {
+  mutationCount += 1;
+  lists.value = lists.value
+    .filter((l) => !keys.has(`list:${l.id}`))
+    .map((l) => ({
+      ...l,
+      items: l.items.filter((item) => !keys.has(`item:${item.id}`)),
+    }));
+  persistLists();
+  ensureActiveListExists();
+}
+registerPuller(pullFromServer, "lists", dropDiscarded);
 
 /**
  * Wist de in-memory state en, tenzij `keepStoredData`, ook alle per-user keys
@@ -214,7 +238,11 @@ registerPuller(pullFromServer);
  */
 function reset(options: { keepStoredData?: boolean } = {}): void {
   if (boundUser && !options.keepStoredData) {
-    clearUserData(boundUser, browserStorage);
+    try {
+      clearUserData(boundUser, browserStorage);
+    } catch {
+      // Geen werkende opslag: uitloggen gaat door (LST-0133).
+    }
   }
   boundUser = null;
   hydrateToken.value += 1;
@@ -222,6 +250,7 @@ function reset(options: { keepStoredData?: boolean } = {}): void {
   listsKnown.value = false;
   activeListId.value = null;
   activeTodoListId.value = null;
+  activeTodoTab.value = "day";
   activeSection.value = "lists";
 }
 
@@ -408,6 +437,15 @@ function setActiveSection(section: Section): void {
   saveCurrentView();
 }
 
+/** Kiest de weergave van een takenlijst en onthoudt die (LST-0088). */
+function setActiveTodoTab(tab: TodoTab): void {
+  activeTodoTab.value = tab;
+  const user = boundUser;
+  if (!user) return;
+  // Volle opslag: alleen de weergave wordt niet onthouden (LST-0071).
+  storageWasFull(() => saveTodoTab(user, tab, browserStorage));
+}
+
 function saveCurrentView(): void {
   const user = boundUser;
   if (!user) return;
@@ -427,6 +465,7 @@ export function useLists() {
     activeListId,
     activeSection,
     activeTodoListId,
+    activeTodoTab,
     currentList,
     hydrate,
     refreshData,
@@ -444,5 +483,6 @@ export function useLists() {
     setActiveList,
     setActiveTodoList,
     setActiveSection,
+    setActiveTodoTab,
   };
 }
