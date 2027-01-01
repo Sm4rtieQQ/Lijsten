@@ -1,10 +1,10 @@
 import { ref, watch, type Ref } from "vue";
 
 import {
-  createOutboxEntry,
   pinnedKeys,
   pruneQueueForList,
   reviveLists,
+  withOps,
 } from "../lib/outbox";
 import { mergeLists } from "../lib/pullMerge";
 import { replayLists } from "../lib/replayQueue";
@@ -93,10 +93,7 @@ function enqueue(
   const user = boundUser;
   if (!user) return;
   const queue = base ?? loadQueue(user, browserStorage);
-  for (const op of Array.isArray(ops) ? ops : [ops]) {
-    queue.push(createOutboxEntry(op));
-  }
-  saveQueue(user, queue, browserStorage);
+  saveQueue(user, withOps(queue, ops), browserStorage);
   mutationCount += 1;
   markDirty();
 }

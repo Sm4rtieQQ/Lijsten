@@ -2,12 +2,7 @@ import { ref, shallowRef, type Ref } from "vue";
 
 import { NETWORK_ERROR, SYNC_GENERIC_ERROR } from "../lib/errorMessages";
 import { isLocalDate, localDateString } from "../lib/localDate";
-import {
-  createOutboxEntry,
-  deletedTaskIds,
-  pinnedKeys,
-  wasRefused,
-} from "../lib/outbox";
+import { deletedTaskIds, pinnedKeys, wasRefused, withOps } from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
 import { isReadable, replayTasks } from "../lib/replayQueue";
 import {
@@ -158,10 +153,7 @@ function enqueue(
   const user = boundUser;
   if (!user) return;
   const queue = base ?? loadTaskQueue(user, browserStorage);
-  for (const op of Array.isArray(ops) ? ops : [ops]) {
-    queue.push(createOutboxEntry(op));
-  }
-  saveTaskQueue(user, queue, browserStorage);
+  saveTaskQueue(user, withOps(queue, ops), browserStorage);
   mutationCount += 1;
   markDirty();
 }

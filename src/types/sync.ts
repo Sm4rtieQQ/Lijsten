@@ -255,7 +255,9 @@ export function mayHaveArrived(entry: OutboxEntry): boolean {
 }
 
 /** Draagt deze operatie `SENDING`, ook bij een herhaling (`attempts` > 0)? */
-export function hasSendingMark(entry: OutboxEntry): boolean {
+export function hasSendingMark(
+  entry: Partial<Pick<OutboxEntry, "lastError">>,
+): boolean {
   return entry.lastError === SENDING.lastError;
 }
 

@@ -1,4 +1,4 @@
-import type { List, Task, TodoList, TodoTab } from "../types/app";
+import type { TodoTab } from "../types/app";
 import { isList, isTask, isTodoList } from "../types/app";
 import { isOutboxEntryArray, type OutboxEntry } from "../types/sync";
 
@@ -119,59 +119,88 @@ function parseJson<T>(raw: string | null): T | null {
   }
 }
 
-/** Leest de lijsten-cache van één gebruiker. `null` = nog nooit opgeslagen. */
-export function loadLists(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): List[] | null {
-  const parsed = parseJson<unknown>(backend.getItem(dataKey(userId)));
-  if (parsed === null) return null;
-  if (!Array.isArray(parsed)) return null;
-  return parsed.every(isList) ? (parsed as List[]) : null;
+/**
+ * Lezen en schrijven van één JSON-waarde per gebruiker. `parse` krijgt wat er
+ * staat (`null` bij niets of kapotte JSON) en kiest zelf waar hij op terugvalt.
+ */
+function jsonSlot<T>(
+  key: (userId: string) => string,
+  parse: (stored: unknown) => T,
+) {
+  return {
+    load: (userId: string, backend: StorageBackend = browserStorage): T =>
+      parse(parseJson<unknown>(backend.getItem(key(userId)))),
+    save: (
+      userId: string,
+      value: NonNullable<T>,
+      backend: StorageBackend = browserStorage,
+    ): void => write(backend, key(userId), JSON.stringify(value)),
+  };
 }
 
-export function saveLists(
-  userId: string,
-  lists: List[],
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, dataKey(userId), JSON.stringify(lists));
+/** Een cache telt alleen als elke rij klopt; `null` = nog nooit opgeslagen. */
+const rowsOf =
+  <T>(isRow: (value: unknown) => value is T) =>
+  (stored: unknown): T[] | null =>
+    Array.isArray(stored) && stored.every((row) => isRow(row)) ? stored : null;
+
+/** Een wachtrij; `[]` = leeg. */
+const parseQueue = (stored: unknown): OutboxEntry[] =>
+  isOutboxEntryArray(stored) ? stored : [];
+
+function parseSyncMeta(stored: unknown): SyncMeta {
+  if (stored !== null && typeof stored === "object") {
+    const m = stored as Partial<SyncMeta>;
+    if (typeof m.lastSyncedAt === "string" || m.lastSyncedAt === null) {
+      return {
+        lastSyncedAt: m.lastSyncedAt,
+        lastError: typeof m.lastError === "string" ? m.lastError : null,
+      };
+    }
+  }
+  return { lastSyncedAt: null, lastError: null };
 }
 
-/** Leest de outbox van één gebruiker. `[]` = leeg. */
-export function loadQueue(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): OutboxEntry[] {
-  const parsed = parseJson<unknown>(backend.getItem(queueKey(userId)));
-  return isOutboxEntryArray(parsed) ? parsed : [];
-}
+/** De lijsten-cache. */
+export const { load: loadLists, save: saveLists } = jsonSlot(
+  dataKey,
+  rowsOf(isList),
+);
 
-export function saveQueue(
-  userId: string,
-  queue: OutboxEntry[],
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, queueKey(userId), JSON.stringify(queue));
-}
+/** De outbox van de lijsten. */
+export const { load: loadQueue, save: saveQueue } = jsonSlot(
+  queueKey,
+  parseQueue,
+);
 
-/** Leest de taken-cache van één gebruiker. `null` = nog nooit opgeslagen. */
-export function loadTasks(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): Task[] | null {
-  const parsed = parseJson<unknown>(backend.getItem(tasksKey(userId)));
-  if (!Array.isArray(parsed)) return null;
-  return parsed.every(isTask) ? (parsed as Task[]) : null;
-}
+/** De taken-cache. */
+export const { load: loadTasks, save: saveTasks } = jsonSlot(
+  tasksKey,
+  rowsOf(isTask),
+);
 
-export function saveTasks(
-  userId: string,
-  tasks: Task[],
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, tasksKey(userId), JSON.stringify(tasks));
-}
+/** De takenlijsten-cache. */
+export const { load: loadTodoLists, save: saveTodoLists } = jsonSlot(
+  todoListsKey,
+  rowsOf(isTodoList),
+);
+
+/** De taak-outbox. */
+export const { load: loadTaskQueue, save: saveTaskQueue } = jsonSlot(
+  taskQueueKey,
+  parseQueue,
+);
+
+export const { load: loadSyncMeta, save: saveSyncMeta } = jsonSlot(
+  syncMetaKey,
+  parseSyncMeta,
+);
+
+/** Sync-meta van de taakwachtrij (diagnose; de pill leest hem niet). */
+export const { load: loadTaskSyncMeta, save: saveTaskSyncMeta } = jsonSlot(
+  taskSyncMetaKey,
+  parseSyncMeta,
+);
 
 /** Is de taken-cache geschreven vóór de taken ooit zijn opgehaald? */
 export function loadTasksPartial(
@@ -188,86 +217,6 @@ export function saveTasksPartial(
 ): void {
   if (partial) write(backend, tasksPartialKey(userId), "true");
   else backend.removeItem(tasksPartialKey(userId));
-}
-
-/** Leest de takenlijsten-cache van één gebruiker. `null` = nog nooit opgeslagen. */
-export function loadTodoLists(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): TodoList[] | null {
-  const parsed = parseJson<unknown>(backend.getItem(todoListsKey(userId)));
-  if (!Array.isArray(parsed)) return null;
-  return parsed.every(isTodoList) ? (parsed as TodoList[]) : null;
-}
-
-export function saveTodoLists(
-  userId: string,
-  todoLists: TodoList[],
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, todoListsKey(userId), JSON.stringify(todoLists));
-}
-
-/** Leest de taak-outbox van één gebruiker. `[]` = leeg. */
-export function loadTaskQueue(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): OutboxEntry[] {
-  const parsed = parseJson<unknown>(backend.getItem(taskQueueKey(userId)));
-  return isOutboxEntryArray(parsed) ? parsed : [];
-}
-
-export function saveTaskQueue(
-  userId: string,
-  queue: OutboxEntry[],
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, taskQueueKey(userId), JSON.stringify(queue));
-}
-
-export function loadSyncMeta(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): SyncMeta {
-  return readSyncMeta(syncMetaKey(userId), backend);
-}
-
-/** Sync-meta van de taakwachtrij (diagnose; de pill leest hem niet). */
-export function loadTaskSyncMeta(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): SyncMeta {
-  return readSyncMeta(taskSyncMetaKey(userId), backend);
-}
-
-export function saveTaskSyncMeta(
-  userId: string,
-  meta: SyncMeta,
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, taskSyncMetaKey(userId), JSON.stringify(meta));
-}
-
-function readSyncMeta(key: string, backend: StorageBackend): SyncMeta {
-  const parsed = parseJson<unknown>(backend.getItem(key));
-  if (parsed !== null && typeof parsed === "object") {
-    const m = parsed as Partial<SyncMeta>;
-    if (typeof m.lastSyncedAt === "string" || m.lastSyncedAt === null) {
-      return {
-        lastSyncedAt: m.lastSyncedAt,
-        lastError: typeof m.lastError === "string" ? m.lastError : null,
-      };
-    }
-  }
-  return { lastSyncedAt: null, lastError: null };
-}
-
-export function saveSyncMeta(
-  userId: string,
-  meta: SyncMeta,
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, syncMetaKey(userId), JSON.stringify(meta));
 }
 
 /** De twee secties van het beginscherm (LST-0041). */
@@ -338,21 +287,10 @@ export function saveView(
  * van `viewKey` gelijk blijft. Ontbreekt hij, of staat er iets onbekends, dan
  * is het Per dag.
  */
-export function loadTodoTab(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): TodoTab {
-  const parsed = parseJson<unknown>(backend.getItem(todoTabKey(userId)));
-  return parsed === "overview" ? "overview" : "day";
-}
-
-export function saveTodoTab(
-  userId: string,
-  tab: TodoTab,
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, todoTabKey(userId), JSON.stringify(tab));
-}
+export const { load: loadTodoTab, save: saveTodoTab } = jsonSlot(
+  todoTabKey,
+  (stored): TodoTab => (stored === "overview" ? "overview" : "day"),
+);
 
 /**
  * Lease op het versturen van de outbox (terugval als Web Locks ontbreekt, zie
@@ -365,25 +303,18 @@ interface FlushLease {
   expiresAt: number;
 }
 
-export function loadFlushLease(
-  userId: string,
-  backend: StorageBackend = browserStorage,
-): FlushLease | null {
-  const parsed = parseJson<unknown>(backend.getItem(flushLeaseKey(userId)));
-  if (parsed === null || typeof parsed !== "object") return null;
-  const lease = parsed as Partial<FlushLease>;
+function parseFlushLease(stored: unknown): FlushLease | null {
+  if (stored === null || typeof stored !== "object") return null;
+  const lease = stored as Partial<FlushLease>;
   return typeof lease.owner === "string" && typeof lease.expiresAt === "number"
     ? { owner: lease.owner, expiresAt: lease.expiresAt }
     : null;
 }
 
-export function saveFlushLease(
-  userId: string,
-  lease: FlushLease,
-  backend: StorageBackend = browserStorage,
-): void {
-  write(backend, flushLeaseKey(userId), JSON.stringify(lease));
-}
+export const { load: loadFlushLease, save: saveFlushLease } = jsonSlot(
+  flushLeaseKey,
+  parseFlushLease,
+);
 
 /** Geeft de lease vrij, maar alleen als `owner` hem nog heeft. */
 export function releaseFlushLease(

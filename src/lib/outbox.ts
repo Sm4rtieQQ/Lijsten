@@ -6,6 +6,7 @@ import {
   type OutboxEntry,
   type OutboxOpPayload,
 } from "../types/sync";
+import type { ListItem, TodoList } from "../types/app";
 import { createId } from "./utils";
 
 /**
@@ -120,6 +121,27 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
     if (index !== undefined) out[index] = null;
     last.delete(key);
   };
+  /** Alleen de laatste met deze sleutel telt, op de plek van de laatste. */
+  const keepLatest = (key: string, entry: OutboxEntry): void => {
+    drop(key);
+    remember(key, entry);
+  };
+  /**
+   * Een wijziging van een item, lijst of takenlijst: een wachtende create krijgt
+   * de nieuwe stand, anders telt alleen de laatste wijziging. Een `task.update`
+   * doet meer (LST-0056, LST-0092, LST-0099) en staat hieronder uitgeschreven.
+   */
+  const foldOrKeep = (
+    update: OutboxEntry,
+    id: string,
+    create: "item.create" | "list.create" | "todo_list.create",
+    state: { item: ListItem } | { title: string } | { todoList: TodoList },
+  ): void => {
+    const index = lookup(`${create}:${id}`);
+    const created = index !== undefined ? out[index] : null;
+    if (created) out[index!] = { ...created, ...state };
+    else keepLatest(`${update.type}:${id}`, update);
+  };
 
   /**
    * De delete vervangt een al geprobeerde create van hetzelfde item of dezelfde
@@ -149,17 +171,9 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
       case "item.create":
         remember(`item.create:${entry.item.id}`, entry);
         break;
-      case "item.update": {
-        const created = lookup(`item.create:${entry.item.id}`);
-        const target = created !== undefined ? out[created] : null;
-        if (target?.type === "item.create") {
-          out[created!] = { ...target, item: entry.item };
-          break;
-        }
-        drop(`item.update:${entry.item.id}`);
-        remember(`item.update:${entry.item.id}`, entry);
+      case "item.update":
+        foldOrKeep(entry, entry.item.id, "item.create", { item: entry.item });
         break;
-      }
       case "item.delete": {
         drop(`item.update:${entry.itemId}`);
         if (lookup(`item.create:${entry.itemId}`) !== undefined) {
@@ -173,24 +187,14 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
       case "list.create":
         remember(`list.create:${entry.listId}`, entry);
         break;
-      case "list.update": {
-        const created = lookup(`list.create:${entry.listId}`);
-        const target = created !== undefined ? out[created] : null;
-        if (target?.type === "list.create") {
-          out[created!] = { ...target, title: entry.title };
-          break;
-        }
-        drop(`list.update:${entry.listId}`);
-        remember(`list.update:${entry.listId}`, entry);
+      case "list.update":
+        foldOrKeep(entry, entry.listId, "list.create", { title: entry.title });
         break;
-      }
       case "item.reorder":
-        drop(`item.reorder:${entry.listId}`);
-        remember(`item.reorder:${entry.listId}`, entry);
+        keepLatest(`item.reorder:${entry.listId}`, entry);
         break;
       case "list.reorder":
-        drop("list.reorder");
-        remember("list.reorder", entry);
+        keepLatest("list.reorder", entry);
         break;
       case "task.create":
         remember(`task.create:${entry.task.id}`, entry);
@@ -307,17 +311,11 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
       case "todo_list.create":
         remember(`todo_list.create:${entry.todoList.id}`, entry);
         break;
-      case "todo_list.update": {
-        const created = lookup(`todo_list.create:${entry.todoList.id}`);
-        const target = created !== undefined ? out[created] : null;
-        if (target?.type === "todo_list.create") {
-          out[created!] = { ...target, todoList: entry.todoList };
-          break;
-        }
-        drop(`todo_list.update:${entry.todoList.id}`);
-        remember(`todo_list.update:${entry.todoList.id}`, entry);
+      case "todo_list.update":
+        foldOrKeep(entry, entry.todoList.id, "todo_list.create", {
+          todoList: entry.todoList,
+        });
         break;
-      }
       case "todo_list.delete": {
         drop(`todo_list.update:${entry.todoListId}`);
         // Vangnet: `deleteTodoList` haalt de wachtende create zelf al uit de
@@ -332,8 +330,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         break;
       }
       case "todo_list.reorder":
-        drop("todo_list.reorder");
-        remember("todo_list.reorder", entry);
+        keepLatest("todo_list.reorder", entry);
         break;
       default:
         out.push(entry);
@@ -408,6 +405,14 @@ export function createOutboxEntry(
     lastError: null,
   };
   return entry;
+}
+
+/** De wachtrij met deze operatie(s) erachter. Puur: `queue` wijzigt niet. */
+export function withOps(
+  queue: readonly OutboxEntry[],
+  ops: OutboxOpPayload | readonly OutboxOpPayload[],
+): OutboxEntry[] {
+  return [...queue, ...[ops].flat().map((op) => createOutboxEntry(op))];
 }
 
 /** Hoort deze operatie bij lijst `listId` (de lijst zelf of een van haar items)? */
