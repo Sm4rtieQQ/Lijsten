@@ -47,13 +47,13 @@ defineExpose({ focus: () => inputEl.value?.focus() });
       v-bind="$attrs"
       :type="visible ? 'text' : 'password'"
       minlength="6"
-      class="peer pr-10.75 @max-hint-password:placeholder:text-transparent"
+      class="peer pr-field-eye @max-hint-password:placeholder:text-transparent"
     />
     <!-- Zelfde rand en padding als het veld, zodat de tekst op dezelfde plek
          staat. -->
     <span
       v-if="hint"
-      class="pointer-events-none absolute top-0 right-11 left-0 overflow-hidden border border-transparent py-3 pl-3 whitespace-nowrap text-transparent select-none @max-hint-password:peer-placeholder-shown:text-field-placeholder"
+      class="pointer-events-none absolute top-0 right-touch left-0 overflow-hidden border border-transparent py-3 pl-3 whitespace-nowrap text-transparent select-none @max-hint-password:peer-placeholder-shown:text-field-placeholder"
       aria-hidden="true"
       >Min. 6 tekens</span
     >

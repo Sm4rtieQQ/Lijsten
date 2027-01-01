@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-01
 **Issue:** LST-0138, with LST-0141 (Kendo tinkerberg, Lijsten)
-**Status:** Fixed, except the `+` and the `✓`, which LST-0112 replaces
+**Status:** Fixed on a screen of 360 px and wider, except the `+` and the `✓`, which LST-0112 replaces. For 320 px at 2.0 see "Not solved" below
 
 ## Problem
 
@@ -57,6 +57,11 @@ Chosen by the owner, per place:
 The limits are container sizes in `ch` in `tokens.css` (`--container-hint-item`, `--container-hint-task`, `--container-hint-password`, `--container-segments`, `--container-save-password`), so they grow along with the text.
 
 ## Verification
+
+**Verified:** 2027-01-01 by bug-fix-verifier
+**Reviewed against commit:** 4264fc5
+**Score:** 9 / 10
+**Verdict:** PASS
 
 - **Emulator** (Android 16, 360 px wide), before and after at 1.0: a list, a task list and the open menu are the same to the pixel. At 1.3 the long hints still fit and stay. At 1.5 and 2.0 the short hints show in full, and a typed text hides them. From 1.3 the three words are below each other, 36 px high each, and the page is no longer wider than the screen.
 - **Password fields and save button, same emulator:** the pages for a new password, register and log in are the same to the pixel at 1.0, 1.3 and 1.5. At 2.0 the short hint shows in full on all three, and a typed password hides it. At 2.0 the form on the new password page is 262 px wide again (was 279 px). The arrow comes from the font of Android, not from DM Sans, so on a phone with another font its width can differ a little.

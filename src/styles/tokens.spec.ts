@@ -237,7 +237,7 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
   it.each([
     ["--container-hint-item", "1.5rem", ITEM],
     ["--container-hint-task", "1.5rem", TASK],
-    ["--container-hint-password", "2px + 3.4375rem", PASSWORD],
+    ["--container-hint-password", "45px + 0.75rem", PASSWORD],
     ["--container-segments", "2px + 2.125rem", 3 * SYSTEM],
     ["--container-save-password", "38px", SAVE],
   ])("%s is net genoeg voor zijn tekst", (name, around, ch) => {
@@ -286,6 +286,11 @@ describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141
     expect(password).toContain(
       `${at}peer-placeholder-shown:text-field-placeholder`,
     );
+  });
+
+  it("de ruimte voor de oog-knop staat in px, net als de knop", () => {
+    expect(token(tokensCss, "--spacing-field-eye")).toBe("43px");
+    expect(password).toContain(" pr-field-eye ");
   });
 
   it("onder de grens staat de keuze onder elkaar", () => {

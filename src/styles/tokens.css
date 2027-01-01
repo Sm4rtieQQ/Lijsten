@@ -125,6 +125,11 @@
      ronde knop op een kaart (LST-0137). Andere knoppen gebruiken `touch`. */
   --spacing-touch-grow: max(var(--spacing-touch), 2.75rem);
 
+  /* Ruimte rechts in een wachtwoordveld voor de oog-knop. In px, net als de
+     knop: in `rem` zou een lang wachtwoord er met een kleine lettergrootte in
+     de browser onder verdwijnen. */
+  --spacing-field-eye: 43px;
+
   /* Grootste breedte van het tijdstip, van de woorden en van de hele
      sync-pill. In `ch` (de `0` van de letter die er echt staat): zo groeit de
      ruimte mee met een minimale lettergrootte in de browser en met de
@@ -156,9 +161,9 @@
   --container-hint-item: calc(1.5rem + 15.04ch);
   --container-hint-task: calc(1.5rem + 15.95ch);
 
-  /* Hetzelfde voor `Minimaal 6 tekens` in PasswordInput: de rand in px, de
-     padding met de oog-knop in `rem` en de tekst in `ch`. */
-  --container-hint-password: calc(2px + 3.4375rem + 12.57ch);
+  /* Hetzelfde voor `Minimaal 6 tekens` in PasswordInput: de rand en de
+     oog-knop in px, de padding links in `rem` en de tekst in `ch`. */
+  --container-hint-password: calc(45px + 0.75rem + 12.57ch);
 
   /* Ruimte die `Licht`, `Donker` en `Systeem` naast elkaar nodig hebben
      (`@max-segments:` in UiSegmented): de rand in px, de afstanden in `rem`, en

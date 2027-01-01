@@ -16,11 +16,13 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   of een nieuwe taak niet meer afgeknipt. Past de lange tekst niet, dan staat er `Nieuw item` of
   `Nieuwe taak`.
 - Ook de tekst in een wachtwoordveld is met een grote letter niet meer afgeknipt: past
-  `Minimaal 6 tekens` niet, dan staat er `Min. 6 tekens`.
+  `Minimaal 6 tekens` niet, dan staat er `Min. 6 tekens`. Alleen op een heel smal scherm met de
+  grootste letter past ook die niet helemaal.
 - Met een grote letter staan `Licht`, `Donker` en `Systeem` in het menu onder elkaar, in plaats van
   over elkaar heen.
 - Op de pagina voor een nieuw wachtwoord steken de velden en de knop met een grote letter niet meer
-  naar rechts uit. Past de pijl in de knop niet, dan vervalt hij.
+  naar rechts uit. Past de pijl in de knop niet, dan vervalt hij. Op een heel smal scherm met de
+  grootste letter steken ze nog een klein stukje uit.
 
 ### Synchroniseren
 
