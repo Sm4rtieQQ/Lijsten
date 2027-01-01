@@ -156,7 +156,7 @@ describe("TasksSection — dagkop (LST-0041)", () => {
     );
   });
 
-  it("de dagkop: pijlen aan de randen, de dag in twee regels ertussen (Martin, LST-0051)", () => {
+  it("de dagkop: pijlen aan de randen, de dag in twee regels ertussen (de eigenaar, LST-0051)", () => {
     const w = mountSection();
     const children = w.get("[data-testid=day-row]").element.children;
     expect(children[0]?.getAttribute("aria-label")).toBe("Vorige dag");

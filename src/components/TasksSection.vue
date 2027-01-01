@@ -375,7 +375,7 @@ const zones = computed(() => [
   >
     <!-- Dagkop over de volle breedte (LST-0051): pijlen aan de randen, de
          dag ertussen in twee regels (`Maandag`, klein `07-12`), de pijlen
-         verticaal gecentreerd op dat blok. Daaronder `Terug naar vandaag` (Martin, d15); op vandaag
+         verticaal gecentreerd op dat blok. Daaronder `Terug naar vandaag` (de eigenaar, d15); op vandaag
          is die onzichtbaar en onbereikbaar (`inert`), maar houdt hij zijn
          plek, zodat de taken eronder niet verspringen. -->
     <!-- Tijdens een sleep blijft de dagkop bovenaan (keuze A), zodat de
