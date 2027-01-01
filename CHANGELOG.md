@@ -17,6 +17,8 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
   `Nieuwe taak`.
 - Met een grote letter staan `Licht`, `Donker` en `Systeem` in het menu onder elkaar, in plaats van
   over elkaar heen.
+- Op de pagina voor een nieuw wachtwoord steken de velden en de knop met een grote letter niet meer
+  naar rechts uit. Past de pijl in de knop niet, dan vervalt hij.
 
 ### Synchroniseren
 

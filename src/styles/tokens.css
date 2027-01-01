@@ -160,6 +160,11 @@
      (`@max-segments:` in UiSegmented): 36px aan rand en afstanden, en drie keer
      het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
   --container-segments: calc(36px + 18.2ch);
+
+  /* Ruimte die `Wachtwoord opslaan` met de pijl ernaast minstens nodig heeft
+     (`@max-save-password:` in ResetPasswordView): 38px aan padding en afstand, en
+     `Wachtwoord` en de pijl in `ch`. Is er minder, dan vervalt de pijl (LST-0141). */
+  --container-save-password: calc(38px + 11.03ch);
 }
 
 /*

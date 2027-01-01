@@ -221,18 +221,22 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
  * Licht, Donker, Systeem niet naast elkaar. Gemeten zoals bij de sync-pill,
  * met DM Sans 400 (de hints) en 700 (de keuze), zonder afronding van letters.
  */
-describe("ruimte voor hints en de keuze in het menu (LST-0138)", () => {
+describe("ruimte voor hints, de keuze in het menu en de pijl (LST-0138, LST-0141)", () => {
   const add = sources["components/AddInput.vue"] ?? "";
   const segmented = sources["components/ui/UiSegmented.vue"] ?? "";
   const theme = sources["components/AccountMenu.vue"] ?? "";
+  const reset = sources["components/ResetPasswordView.vue"] ?? "";
   const ITEM = 15.014; // Wat wil je onthouden?
   const TASK = 15.928; // Wat moet er gebeuren?
   const SYSTEM = 6.06; // Systeem
+  // Wachtwoord, en de pijl (20px; uit het systeemfont van Android, niet DM Sans)
+  const SAVE = 9.184 + 1.828;
 
   it.each([
     ["--container-hint-item", 24, ITEM],
     ["--container-hint-task", 24, TASK],
     ["--container-segments", 36, 3 * SYSTEM],
+    ["--container-save-password", 38, SAVE],
   ])("%s is net genoeg voor zijn tekst", (name, px, ch) => {
     const value = /^calc\((\d+)px \+ ([\d.]+)ch\)$/.exec(
       token(tokensCss, name) ?? "",
@@ -264,6 +268,12 @@ describe("ruimte voor hints en de keuze in het menu (LST-0138)", () => {
 
   it("onder de grens staat de keuze onder elkaar", () => {
     expect(segmented).toContain("@max-segments:grid-flow-row");
+  });
+
+  it("onder de grens vervalt de pijl van `Wachtwoord opslaan` (LST-0141)", () => {
+    expect(reset).toMatch(
+      /@max-save-password:\*:sr-only[^>]*>\s*Wachtwoord opslaan\s*<template #trailing>&#8594;</,
+    );
   });
 });
 

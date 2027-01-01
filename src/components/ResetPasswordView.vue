@@ -54,7 +54,11 @@ onMounted(async () => {
 
 <template>
   <AuthCard eyebrow="NIEUW WACHTWOORD">
-    <form class="grid gap-[15px]" novalidate @submit.prevent="onSubmit">
+    <form
+      class="@container grid gap-[15px]"
+      novalidate
+      @submit.prevent="onSubmit"
+    >
       <UiField label="Nieuw wachtwoord">
         <PasswordInput
           ref="firstInput"
@@ -84,7 +88,14 @@ onMounted(async () => {
       >
         {{ form.message }}
       </p>
-      <UiButton type="submit" block class="mt-[25px]" :disabled="busy">
+      <!-- Past de pijl niet naast `Wachtwoord`, dan vervalt hij. Anders maakt de
+           knop het hele formulier breder dan de kaart (LST-0141). -->
+      <UiButton
+        type="submit"
+        block
+        class="mt-[25px] @max-save-password:*:sr-only"
+        :disabled="busy"
+      >
         Wachtwoord opslaan
         <template #trailing>&#8594;</template>
       </UiButton>
