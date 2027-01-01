@@ -28,6 +28,7 @@ vi.mock("./useSync", () => ({
 }));
 
 import { createOutboxEntry } from "../lib/outbox";
+import { PULL_DROPPED } from "../types/sync";
 import {
   LIST_TITLE_REQUIRED,
   LIST_TITLE_TOO_LONG,
@@ -164,6 +165,7 @@ describe("useLists — mutaties via cache + outbox (AGENTS.md §7)", () => {
     L.toggleItem(itemId);
     L.renameItem(itemId, "havermelk");
     L.renameItem(itemId, "  ");
+    L.renameItem(itemId, "havermelk"); // ongewijzigd: geen operatie
     expect(L.lists.value[0]?.items[0]).toMatchObject({
       text: "havermelk",
       done: true,
@@ -496,7 +498,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     const id = L.lists.value[0]!.id;
     L.addItem(id, "melk");
 
-    await expect(pull()).resolves.toBeNull();
+    await expect(pull()).resolves.toBe(PULL_DROPPED);
     expect(mocks.pullListsFromServer).not.toHaveBeenCalled();
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
   });
@@ -509,7 +511,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     L.addItem(list.id, "melk");
     respond({ data: serverState(list), error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
     expect(loadLists(USER)?.[0]?.items.map((i) => i.text)).toEqual(["melk"]);
     expect(opTypes()).toEqual(["item.create"]);
@@ -525,7 +527,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     saveQueue(USER, []); // bv. flushNow bij `visibilitychange` → hidden
     respond({ data: serverState(list), error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value[0]?.items.map((i) => i.text)).toEqual(["melk"]);
   });
 
@@ -539,7 +541,7 @@ describe("useLists — pull overschrijft geen wijzigingen van tijdens de pull (#
     ]);
     respond({ data: [], error: null });
 
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toBe(PULL_DROPPED);
     expect(L.lists.value.map((l) => l.id)).toEqual([list.id]);
   });
 
@@ -756,6 +758,21 @@ describe("useLists — weergave van een takenlijst (LST-0088, §8.13)", () => {
     expect(loadTodoTab(USER)).toBe("overview");
 
     await L.hydrate(USER); // bv. app opnieuw geopend
+    expect(L.activeTodoTab.value).toBe("overview");
+  });
+
+  it("volle opslag: de weergave wisselt, zonder fout (LST-0071)", () => {
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("vol", "QuotaExceededError");
+      });
+    try {
+      L.setActiveTodoTab("overview");
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
     expect(L.activeTodoTab.value).toBe("overview");
   });
 

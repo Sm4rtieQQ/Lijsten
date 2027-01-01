@@ -3,7 +3,7 @@ import { openTasksText } from "./openTasks";
 /**
  * Datum- en tijdteksten van de Taken-sectie (LST-0041). Eigen vormen in
  * plaats van `Intl`: de uitvoer verschilt per ICU-versie en per apparaat, en
- * een datum moet overal hetzelfde ogen. Vormen (Martin, LST-0051):
+ * een datum moet overal hetzelfde ogen. Vormen (de eigenaar, LST-0051):
  * - dagkop: `Maandag` met daaronder `07-12` (`formatDayHeader`);
  * - doorgerold: `was: 04-12` (`formatShortDay`, de dag van de dagkop);
  * - datumveld: `07/12/2026` (`formatDate`), tijdstip `07/12/2026, 14:05`.

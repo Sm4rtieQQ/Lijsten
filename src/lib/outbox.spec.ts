@@ -57,6 +57,28 @@ describe("pruneQueueForList", () => {
     expect(pruned.map((e) => e.type)).toEqual(["list.create", "item.create"]);
     expect(queue).toHaveLength(9);
   });
+
+  it("haalt alleen de lijst zelf uit een wachtende volgorde (LST-0097)", () => {
+    const order = {
+      ...entry({ type: "list.reorder", listIds: ["c", "gone", "a"] }),
+      attempts: 3,
+      rejections: 3,
+      parkedAt: "2026-12-31T09:00:00.000Z",
+    };
+    expect(pruneQueueForList([order], "gone")).toEqual([
+      { ...order, listIds: ["c", "a"] },
+    ]);
+    expect(order).toMatchObject({ listIds: ["c", "gone", "a"] });
+    expect(pruneQueueForList([order], "elders")).toEqual([order]);
+  });
+
+  it.each([[["gone"]], [["gone", "a"]]])(
+    "een volgorde van %j vervalt: er blijft niets te ordenen",
+    (listIds) => {
+      const order = entry({ type: "list.reorder", listIds });
+      expect(pruneQueueForList([order], "gone")).toEqual([]);
+    },
+  );
 });
 
 describe("nextRetryAttempt", () => {

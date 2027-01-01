@@ -29,6 +29,47 @@ export const browserStorage: StorageBackend = {
   },
 };
 
+/** De opslag van het apparaat is vol; de schrijfactie is niet gebeurd (§7.5). */
+export class StorageFullError extends Error {
+  constructor(cause: unknown) {
+    super("Local storage is full", { cause });
+    this.name = "StorageFullError";
+  }
+}
+
+/** Zo melden browsers een volle opslag (Firefox heeft een eigen naam). */
+const FULL_ERROR_NAMES = ["QuotaExceededError", "NS_ERROR_DOM_QUOTA_REACHED"];
+
+/**
+ * Elke schrijfactie loopt hierlangs: een volle opslag wordt één herkenbare
+ * fout, elke andere fout gaat ongewijzigd door.
+ */
+function write(backend: StorageBackend, key: string, value: string): void {
+  try {
+    backend.setItem(key, value);
+  } catch (error) {
+    const name = (error as { name?: unknown } | null)?.name;
+    if (typeof name === "string" && FULL_ERROR_NAMES.includes(name)) {
+      throw new StorageFullError(error);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Voert `action` uit en zegt of de opslag vol was. Alleen die fout wordt hier
+ * gevangen; elke andere komt gewoon naar buiten.
+ */
+export function storageWasFull(action: () => void): boolean {
+  try {
+    action();
+    return false;
+  } catch (error) {
+    if (error instanceof StorageFullError) return true;
+    throw error;
+  }
+}
+
 const dataKey = (userId: string): string => `lijstjes:data:${userId}`;
 const queueKey = (userId: string): string => `lijstjes:queue:${userId}`;
 const syncMetaKey = (userId: string): string => `lijstjes:sync:${userId}`;
@@ -59,6 +100,8 @@ const taskSyncMetaKey = (userId: string): string =>
  */
 const todoListsKey = (userId: string): string =>
   `lijstjes:todo-lists:${userId}`;
+/** De versie waarvan "Wat is er nieuw" hier het laatst gezien is (LST-0082). */
+const whatsNewKey = (userId: string): string => `lijstjes:whats-new:${userId}`;
 
 export interface SyncMeta {
   /** ISO-tijdstip van de laatste succesvolle sync, of null als nog nooit. */
@@ -92,7 +135,7 @@ export function saveLists(
   lists: List[],
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(dataKey(userId), JSON.stringify(lists));
+  write(backend, dataKey(userId), JSON.stringify(lists));
 }
 
 /** Leest de outbox van één gebruiker. `[]` = leeg. */
@@ -109,7 +152,7 @@ export function saveQueue(
   queue: OutboxEntry[],
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(queueKey(userId), JSON.stringify(queue));
+  write(backend, queueKey(userId), JSON.stringify(queue));
 }
 
 /** Leest de taken-cache van één gebruiker. `null` = nog nooit opgeslagen. */
@@ -127,7 +170,7 @@ export function saveTasks(
   tasks: Task[],
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(tasksKey(userId), JSON.stringify(tasks));
+  write(backend, tasksKey(userId), JSON.stringify(tasks));
 }
 
 /** Is de taken-cache geschreven vóór de taken ooit zijn opgehaald? */
@@ -143,7 +186,7 @@ export function saveTasksPartial(
   partial: boolean,
   backend: StorageBackend = browserStorage,
 ): void {
-  if (partial) backend.setItem(tasksPartialKey(userId), "true");
+  if (partial) write(backend, tasksPartialKey(userId), "true");
   else backend.removeItem(tasksPartialKey(userId));
 }
 
@@ -162,7 +205,7 @@ export function saveTodoLists(
   todoLists: TodoList[],
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(todoListsKey(userId), JSON.stringify(todoLists));
+  write(backend, todoListsKey(userId), JSON.stringify(todoLists));
 }
 
 /** Leest de taak-outbox van één gebruiker. `[]` = leeg. */
@@ -179,7 +222,7 @@ export function saveTaskQueue(
   queue: OutboxEntry[],
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(taskQueueKey(userId), JSON.stringify(queue));
+  write(backend, taskQueueKey(userId), JSON.stringify(queue));
 }
 
 export function loadSyncMeta(
@@ -202,7 +245,7 @@ export function saveTaskSyncMeta(
   meta: SyncMeta,
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(taskSyncMetaKey(userId), JSON.stringify(meta));
+  write(backend, taskSyncMetaKey(userId), JSON.stringify(meta));
 }
 
 function readSyncMeta(key: string, backend: StorageBackend): SyncMeta {
@@ -224,7 +267,7 @@ export function saveSyncMeta(
   meta: SyncMeta,
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(syncMetaKey(userId), JSON.stringify(meta));
+  write(backend, syncMetaKey(userId), JSON.stringify(meta));
 }
 
 /** De twee secties van het beginscherm (LST-0041). */
@@ -281,11 +324,11 @@ export function saveView(
     const value = view.todoListId
       ? { section: "tasks", todoListId: view.todoListId }
       : { section: "tasks" };
-    backend.setItem(viewKey(userId), JSON.stringify(value));
+    write(backend, viewKey(userId), JSON.stringify(value));
   } else if (view.listId === null) {
     backend.removeItem(viewKey(userId));
   } else {
-    backend.setItem(viewKey(userId), JSON.stringify(view.listId));
+    write(backend, viewKey(userId), JSON.stringify(view.listId));
   }
 }
 
@@ -308,7 +351,7 @@ export function saveTodoTab(
   tab: TodoTab,
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(todoTabKey(userId), JSON.stringify(tab));
+  write(backend, todoTabKey(userId), JSON.stringify(tab));
 }
 
 /**
@@ -339,7 +382,7 @@ export function saveFlushLease(
   lease: FlushLease,
   backend: StorageBackend = browserStorage,
 ): void {
-  backend.setItem(flushLeaseKey(userId), JSON.stringify(lease));
+  write(backend, flushLeaseKey(userId), JSON.stringify(lease));
 }
 
 /** Geeft de lease vrij, maar alleen als `owner` hem nog heeft. */
@@ -353,10 +396,26 @@ export function releaseFlushLease(
   }
 }
 
+/** De laatst geziene versie zoals opgeslagen; `null` = nog nooit. */
+export function loadSeenVersion(
+  userId: string,
+  backend: StorageBackend = browserStorage,
+): string | null {
+  return backend.getItem(whatsNewKey(userId));
+}
+
+export function saveSeenVersion(
+  userId: string,
+  version: string,
+  backend: StorageBackend = browserStorage,
+): void {
+  write(backend, whatsNewKey(userId), version);
+}
+
 /**
  * Wist alle per-user keys (data + outbox + sync-meta + pagina + weergave van
- * een takenlijst + lease, de drie taakkeys en de takenlijsten). Wordt
- * aangeroepen bij uitloggen.
+ * een takenlijst + lease, de drie taakkeys, de takenlijsten en de laatst
+ * geziene versie). Wordt aangeroepen bij uitloggen.
  */
 export function clearUserData(
   userId: string,
@@ -373,6 +432,7 @@ export function clearUserData(
   backend.removeItem(taskQueueKey(userId));
   backend.removeItem(taskSyncMetaKey(userId));
   backend.removeItem(todoListsKey(userId));
+  backend.removeItem(whatsNewKey(userId));
 }
 
 export {
@@ -387,4 +447,5 @@ export {
   taskQueueKey,
   taskSyncMetaKey,
   todoListsKey,
+  whatsNewKey,
 };

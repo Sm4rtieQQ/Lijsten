@@ -43,12 +43,23 @@ vi.mock("./composables/useSync", () => ({
   registerPuller: vi.fn(),
   markDirty: vi.fn(),
 }));
+vi.mock("./lib/whatsNewData", () => ({
+  whatsNewData: {
+    version: "1.7.0",
+    release: { version: "1.7.0", lines: [{ lead: "Kop.", text: "Zin." }] },
+  },
+}));
 vi.mock("./composables/useDeepLink", () => ({
   useDeepLink: () => ({}),
   initDeepLink: vi.fn(),
 }));
 
 import App from "./App.vue";
+import ParkedChangesDialog from "./components/ParkedChangesDialog.vue";
+import { useParkedDialog } from "./composables/useParkedDialog";
+import { useWhatsNew } from "./composables/useWhatsNew";
+import { loadSeenVersion, saveLists, saveSeenVersion } from "./lib/storage";
+import { stubDialog } from "./lib/testing/dialogStub";
 
 const user = ref<{ id: string } | null>(null);
 const hydrate = vi.fn(() => Promise.resolve());
@@ -324,6 +335,94 @@ describe("App — wisselen van app/tabblad (AGENTS.md §7.3/§7.4)", () => {
   });
 });
 
+describe("App — Wat is er nieuw na een update (§8.21)", () => {
+  let wrapper: VueWrapper | undefined;
+  let restoreDialog: () => void;
+  const { open } = useWhatsNew();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    restoreDialog = stubDialog();
+    localStorage.clear();
+    saveSeenVersion("a", "1.6.0");
+  });
+  afterEach(() => {
+    wrapper?.unmount();
+    restoreDialog();
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  /** Alleen de popup echt; de schermen eromheen blijven stubs. */
+  function mountApp(): void {
+    wrapper = shallowMount(App, {
+      global: { stubs: { WhatsNewDialog: false } },
+    });
+  }
+
+  it("opent pas na het laadscherm", async () => {
+    mountApp();
+    user.value = { id: "a" };
+    await vi.advanceTimersByTimeAsync(300);
+    expect(open.value).toBe(false);
+    expect(loadSeenVersion("a")).toBe("1.6.0");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(open.value).toBe(true);
+    expect(loadSeenVersion("a")).toBe("1.7.0");
+  });
+
+  it("opent op de pagina waarmee de app opent, ook een open lijst", async () => {
+    (lists.activeListId as Ref<string | null>).value = "L1";
+    mountApp();
+    user.value = { id: "a" };
+    await vi.advanceTimersByTimeAsync(500);
+    expect(open.value).toBe(true);
+  });
+
+  it("opent nooit over inloggen of e-mailbevestiging, ook niet als er een klaarstaat", async () => {
+    // Het herstelscherm houdt de popup tegen; daarna eindigt de sessie.
+    const recovery = auth.recovery as Ref<boolean>;
+    recovery.value = true;
+    mountApp();
+    user.value = { id: "a" };
+    await vi.advanceTimersByTimeAsync(500);
+    user.value = null;
+    recovery.value = false;
+    await nextTick();
+    expect(open.value).toBe(false);
+    (auth.verificationEmail as Ref<string | null>).value = "piet@voorbeeld.nl";
+    await nextTick();
+    expect(open.value).toBe(false);
+    expect(loadSeenVersion("a")).toBe("1.6.0");
+  });
+
+  it("wacht op het herstelscherm en opent daarna", async () => {
+    const recovery = auth.recovery as Ref<boolean>;
+    recovery.value = true;
+    mountApp();
+    user.value = { id: "a" };
+    await vi.advanceTimersByTimeAsync(500);
+    expect(open.value).toBe(false);
+    expect(loadSeenVersion("a")).toBe("1.6.0");
+    recovery.value = false;
+    await nextTick();
+    expect(open.value).toBe(true);
+  });
+
+  it("kijkt naar de cache vóór de eerste pull: een nieuw toestel krijgt geen popup", async () => {
+    localStorage.clear();
+    hydrate.mockImplementationOnce(() => {
+      saveLists("a", []);
+      return Promise.resolve();
+    });
+    mountApp();
+    user.value = { id: "a" };
+    await vi.advanceTimersByTimeAsync(500);
+    expect(open.value).toBe(false);
+    expect(loadSeenVersion("a")).toBe("1.7.0");
+  });
+});
+
 describe("App — Weergave (LST-0053)", () => {
   afterEach(() => {
     localStorage.removeItem("lijstjes:theme");
@@ -334,6 +433,26 @@ describe("App — Weergave (LST-0053)", () => {
     localStorage.setItem("lijstjes:theme", "dark");
     const wrapper = shallowMount(App);
     expect(document.documentElement.dataset.theme).toBe("dark");
+    wrapper.unmount();
+  });
+});
+
+describe("App — venster met niet verstuurde wijzigingen (LST-0070)", () => {
+  it("staat los van de pagina's en sluit met `close`", async () => {
+    const { showParked } = useParkedDialog();
+    user.value = { id: "a" };
+    const wrapper = shallowMount(App);
+    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
+
+    showParked.value = true;
+    await nextTick();
+    const dialog = wrapper.findComponent(ParkedChangesDialog);
+    expect(dialog.exists()).toBe(true);
+
+    dialog.vm.$emit("close");
+    await nextTick();
+    expect(showParked.value).toBe(false);
+    expect(wrapper.findComponent(ParkedChangesDialog).exists()).toBe(false);
     wrapper.unmount();
   });
 });

@@ -123,6 +123,13 @@ export interface CreateTaskOp extends OutboxEntryBase {
 interface UpdateTaskOp extends OutboxEntryBase {
   type: "task.update";
   task: Task;
+  /**
+   * De takenlijst waar de taak vóór deze wijziging in stond, ook als hij daar
+   * blijft. Zo is een verhuizing te onderscheiden van een andere wijziging
+   * (LST-0093), en gaat de wijziging weg (LST-0070), dan staat hij op de server
+   * nog daar (`keepTasksOnServer`). Ontbreekt in oudere wachtrijen = onbekend.
+   */
+  fromTodoListId?: string | undefined;
 }
 
 interface DeleteTaskOp extends OutboxEntryBase {
@@ -161,7 +168,8 @@ interface DeleteTodoListOp extends OutboxEntryBase {
    * Taken met een wachtende create/update op het moment van verwijderen (bv.
    * een verhuizing uit deze lijst). Is er daarvan een geparkeerd, dan wacht
    * de delete erachter: anders verwijdert de cascade een taak die op de
-   * server nog in deze lijst staat. Ontbreekt = nergens op wachten.
+   * server nog in deze lijst staat. Een taak met een wachtende `task.delete`
+   * staat er niet bij (LST-0093). Ontbreekt = nergens op wachten.
    */
   waitForTaskIds?: string[];
 }
@@ -197,6 +205,16 @@ export type TaskOpPayload =
   | Omit<UpdateTodoListOp, keyof OutboxEntryBase>
   | Omit<DeleteTodoListOp, keyof OutboxEntryBase>
   | Omit<ReorderTodoListsOp, keyof OutboxEntryBase>;
+
+/**
+ * Een pull waarvan het antwoord is weggegooid (of niet eens gevraagd), omdat
+ * er intussen lokaal iets wijzigde (LST-0080). Geen fout, maar er is ook niets
+ * binnengekomen: `useSync` haalt het later alsnog op.
+ */
+export const PULL_DROPPED = Symbol("pull dropped");
+
+/** Een NL-foutmelding, `null` (binnen, of niets te halen) of weggegooid. */
+export type PullResult = string | null | typeof PULL_DROPPED;
 
 /** Bepaalt of een entry gefaald is en dus in de UI als "fout" telt. */
 export function hasFailed(entry: OutboxEntry): boolean {

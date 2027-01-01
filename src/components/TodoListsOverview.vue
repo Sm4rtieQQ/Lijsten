@@ -3,9 +3,11 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import { fieldResult, showStorageFull } from "../composables/useStorageNotice";
 import { useTasks } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
 import { countOpenTasks } from "../lib/openTasks";
+import { storageWasFull } from "../lib/storage";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import type { TodoList } from "../types/app";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
@@ -14,6 +16,7 @@ import OverviewEmpty from "./OverviewEmpty.vue";
 import TodoListCard from "./TodoListCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiInput from "./ui/UiInput.vue";
 
 /**
@@ -57,7 +60,7 @@ watch(newTitle, () => {
 });
 
 function onCreate(): void {
-  const result = createTodoList(newTitle.value);
+  const result = fieldResult(() => createTodoList(newTitle.value));
   if (!result.ok && result.error) {
     // Een lege of te lange naam: de dialoog blijft open met de melding.
     newError.value = result.error;
@@ -72,7 +75,9 @@ function onCreate(): void {
 const deleteTarget = ref<TodoList | null>(null);
 function onConfirmDelete(): void {
   const target = deleteTarget.value;
-  if (target) deleteTodoList(target.id);
+  // Volle opslag: de dialoog sluit, de lijst blijft en de rode balk zegt waarom.
+  if (target && storageWasFull(() => deleteTodoList(target.id)))
+    showStorageFull();
   deleteTarget.value = null;
 }
 
@@ -175,9 +180,9 @@ const draggedList = computed(() =>
         aria-label="Naam van de takenlijst"
         :aria-invalid="newError ? 'true' : undefined"
       />
-      <p v-if="newError" class="mt-2 text-sm text-negative" role="alert">
+      <UiFieldError v-if="newError" class="mt-2">
         {{ newError }}
-      </p>
+      </UiFieldError>
       <UiButton type="submit" block class="mt-[25px]">
         Maak takenlijst
         <template #trailing>&#8594;</template>

@@ -25,7 +25,7 @@ const email = computed(() => verificationEmail.value ?? "");
  */
 const notice = computed(
   () =>
-    `Er is een email verzonden naar ${email.value}. Klik op de link in de mail om uw account te accepteren.`,
+    `Er is een e-mail verzonden naar ${email.value}. Klik op de link in de mail om je account te accepteren.`,
 );
 
 function stopCooldown(): void {
