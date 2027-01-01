@@ -14,6 +14,7 @@ import { dropSide, type DropSide } from "../composables/useDragReorder";
 import { useTaskDay } from "../composables/useTaskDay";
 import { useTasks } from "../composables/useTasks";
 import { useToday } from "../composables/useToday";
+import { TASKS_LOADING } from "../lib/openTasks";
 import { planTaskDrop, type TaskDropZone } from "../lib/taskDrop";
 import { formatDayHeader, formatDayLabel } from "../lib/taskFormat";
 import type { Task } from "../types/app";
@@ -36,8 +37,8 @@ const ARROW_FLASH_MS = 300;
  * twee-staps knop (§8.6).
  *
  * `TodoListDetailView` geeft de terugknop door via `handleBack` (§8.13): eerst een open
- * veld, dan een gewapende knop, dan terug naar vandaag. Tikken op een taak
- * opent het detailvenster (`TaskDetailDialog`, LST-0042); dat sluit zelf
+ * veld, dan een gewapende knop, dan terug naar vandaag. Het potlood op een
+ * taak opent het detailvenster (`TaskDetailDialog`, LST-0042); dat sluit zelf
  * via `UiDialog`, dus de terugknop gaat eerst naar hem.
  *
  * Slepen (LST-0043, §8.15): het handvat van een rij start `useDragMove` met
@@ -62,6 +63,7 @@ const {
   reorderTasks,
   moveTask,
   moveTaskToDate,
+  tasksKnown,
 } = useTasks();
 const { startClock } = useToday();
 const {
@@ -71,6 +73,7 @@ const {
   goPrev,
   goNext,
   goToday,
+  showDate,
   dayTasks,
   unassigned,
   olderState,
@@ -96,6 +99,16 @@ const dayLabelEl = ref<HTMLElement | null>(null);
 function onToday(): void {
   goToday();
   void nextTick(() => dayLabelEl.value?.focus());
+}
+
+/**
+ * `Open deze dag` op het Overzicht (LST-0088): die knop verdwijnt met zijn
+ * weergave, dus ook hier gaat de focus naar de dagkop. Zonder scrollen: de
+ * pagina begint bovenaan (`App.vue`).
+ */
+function openDate(date: string): void {
+  showDate(date);
+  void nextTick(() => dayLabelEl.value?.focus({ preventScroll: true }));
 }
 
 /** De taak waarvan het detailvenster open is (LST-0042). */
@@ -169,7 +182,7 @@ function handleBack(): boolean {
   }
   return false;
 }
-defineExpose({ handleBack });
+defineExpose({ handleBack, openDate });
 
 // --- Slepen (LST-0043) ---
 
@@ -316,6 +329,12 @@ const zoneClasses =
   "rounded-md outline-offset-4 data-drop-active:outline-2 data-drop-active:outline-accent data-drop-active:outline-dashed";
 
 const dayLoading = computed(() => olderState.value === "loading");
+/** Zonder aantal tot de taken een keer zijn opgehaald (LST-0077). */
+const unassignedHeading = computed(() =>
+  tasksKnown.value
+    ? `NIET INGEPLAND (${unassigned.value.length})`
+    : "NIET INGEPLAND",
+);
 const showDayEmpty = computed(
   () =>
     dayTasks.value.length === 0 &&
@@ -364,7 +383,7 @@ const zones = computed(() => [
   >
     <!-- Dagkop over de volle breedte (LST-0051): pijlen aan de randen, de
          dag ertussen in twee regels (`Maandag`, klein `07-12`), de pijlen
-         verticaal gecentreerd op dat blok. Daaronder `Terug naar vandaag` (Martin, d15); op vandaag
+         verticaal gecentreerd op dat blok. Daaronder `Terug naar vandaag` (de eigenaar, d15); op vandaag
          is die onzichtbaar en onbereikbaar (`inert`), maar houdt hij zijn
          plek, zodat de taken eronder niet verspringen. -->
     <!-- Tijdens een sleep blijft de dagkop bovenaan (keuze A), zodat de
@@ -443,7 +462,7 @@ const zones = computed(() => [
         class="mb-3"
         data-testid="unassigned-heading"
       >
-        NIET INGEPLAND ({{ unassigned.length }})
+        {{ unassignedHeading }}
       </UiEyebrow>
       <ul
         class="m-0 list-none p-0"
@@ -485,6 +504,13 @@ const zones = computed(() => [
           {{ olderMessage }}
         </p>
         <p
+          v-else-if="showDayEmpty && !tasksKnown"
+          class="mx-1 my-3 text-center text-sm text-muted"
+          data-testid="day-fetching"
+        >
+          {{ TASKS_LOADING }}
+        </p>
+        <p
           v-else-if="showDayEmpty"
           class="mx-1 my-3 text-sm text-empty"
           data-testid="day-empty"
@@ -492,6 +518,13 @@ const zones = computed(() => [
           Niets gepland.
         </p>
       </template>
+      <p
+        v-else-if="unassigned.length === 0 && !tasksKnown"
+        class="mx-1 my-3 text-center text-sm text-muted"
+        data-testid="unassigned-fetching"
+      >
+        {{ TASKS_LOADING }}
+      </p>
       <p
         v-else-if="unassigned.length === 0"
         class="mx-1 my-3 text-sm text-empty"

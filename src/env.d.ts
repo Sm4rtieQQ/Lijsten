@@ -11,6 +11,9 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
+/** Versie en regels van "Wat is er nieuw", ingevuld door `vite.config.ts`. */
+declare const __WHATS_NEW__: import("./lib/whatsNew").WhatsNewData;
+
 declare module "*.vue" {
   import type { DefineComponent } from "vue";
 

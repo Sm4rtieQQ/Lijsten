@@ -19,6 +19,20 @@ function byPosition(a: Task, b: Task): number {
 const isOpen = (task: Task): boolean => task.completedAt === null;
 
 /**
+ * De dag waarop een taak staat: afgerond op de dag van afronden, open op de
+ * plandag. `null` = op geen dag; een open taak staat dan in Niet ingepland
+ * (geen datum, of met `today` erbij een datum vóór vandaag). Eén regel voor
+ * "Per dag" en de kalender (`dayMarks`, LST-0084).
+ */
+export function dayOfTask(task: Task, today?: string): string | null {
+  if (!isOpen(task)) return task.completedOn;
+  if (task.plannedDate === null) return null;
+  return today !== undefined && task.plannedDate < today
+    ? null
+    : task.plannedDate;
+}
+
+/**
  * De taken van één dag in één takenlijst: open taken met `plannedDate === date`, plus afgeronde
  * taken met `completedOn === date` (een afgeronde taak staat op de dag van
  * afronden, niet op zijn plandag).
@@ -36,10 +50,7 @@ export function tasksForDay(
   return tasks
     .filter(
       (task) =>
-        task.todoListId === todoListId &&
-        (isOpen(task)
-          ? task.plannedDate === date && (today === undefined || date >= today)
-          : task.completedOn === date),
+        task.todoListId === todoListId && dayOfTask(task, today) === date,
     )
     .sort(byPosition);
 }
@@ -59,7 +70,7 @@ export function unassignedTasks(
       (task) =>
         task.todoListId === todoListId &&
         isOpen(task) &&
-        (task.plannedDate === null || task.plannedDate < today),
+        dayOfTask(task, today) === null,
     )
     .sort(byPosition);
 }
