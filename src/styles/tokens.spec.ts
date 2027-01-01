@@ -281,8 +281,10 @@ describe("klikvlakken (§9, LST-0137)", () => {
   });
 
   it("de doorzichtige rand en zijn marge zijn één maat (LST-0140)", () => {
-    expect(token(tokensCss, "--spacing-touch-edge")).toBe("13px");
-    expect(token(tokensCss, "--border-width-touch-edge")).toBe(
+    // Alleen een token in `@theme` levert een utility op.
+    const theme = /^@theme \{[\s\S]*?^\}/m.exec(tokensCss)?.[0] ?? "";
+    expect(token(theme, "--spacing-touch-edge")).toBe("13px");
+    expect(token(theme, "--border-width-touch-edge")).toBe(
       "var(--spacing-touch-edge)",
     );
     expect(sources["components/SyncIndicator.vue"]).toMatch(
