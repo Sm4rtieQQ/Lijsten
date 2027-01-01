@@ -127,6 +127,12 @@
   --breakpoint-sm: 521px;
 
   --spacing-touch: 44px;
+
+  /* Ruimte voor het tijdstip in de sync-pill. In px, net als
+     de tekst (12px): de ruimte mag niet krimpen als iemand in de browser een
+     kleinere lettergrootte kiest. */
+  --spacing-sync-time: 120px;
+
   /* Waar de tekst van een itemrij begint (LST-0071), voor de rode regel
      eronder: handvat 22px, twee tussenruimtes van 11px en 2px marge van de
      tekst, plus het vinkje (`size-5`, dat met de browserletter meegroeit). */
