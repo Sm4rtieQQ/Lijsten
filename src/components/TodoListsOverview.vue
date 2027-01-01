@@ -3,9 +3,11 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import { fieldResult, showStorageFull } from "../composables/useStorageNotice";
 import { useTasks } from "../composables/useTasks";
 import { useTodoLists } from "../composables/useTodoLists";
 import { countOpenTasks } from "../lib/openTasks";
+import { storageWasFull } from "../lib/storage";
 import { MAX_TITLE_LENGTH } from "../lib/titleSize";
 import type { TodoList } from "../types/app";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog.vue";
@@ -14,6 +16,7 @@ import OverviewEmpty from "./OverviewEmpty.vue";
 import TodoListCard from "./TodoListCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiDialog from "./ui/UiDialog.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
 import UiInput from "./ui/UiInput.vue";
 
 /**
@@ -30,12 +33,15 @@ const {
   deleteTodoList,
   reorderTodoLists,
 } = useTodoLists();
-const { tasks } = useTasks();
+const { tasks, tasksKnown } = useTasks();
 const { setActiveTodoList } = useLists();
 
 /** Open taken per takenlijst; alle open taken staan op het apparaat (besluit 7). */
 const openCounts = computed(() => countOpenTasks(tasks.value));
 const openTasksOf = (id: string): number => openCounts.value.get(id) ?? 0;
+/** Op de kaart: onbekend tot de taken een keer zijn opgehaald (LST-0077). */
+const cardOpenTasks = (id: string): number | null =>
+  tasksKnown.value ? openTasksOf(id) : null;
 
 // --- Nieuwe takenlijst (dialoog, zoals Nieuw lijstje) ---
 const newOpen = ref(false);
@@ -54,7 +60,7 @@ watch(newTitle, () => {
 });
 
 function onCreate(): void {
-  const result = createTodoList(newTitle.value);
+  const result = fieldResult(() => createTodoList(newTitle.value));
   if (!result.ok && result.error) {
     // Een lege of te lange naam: de dialoog blijft open met de melding.
     newError.value = result.error;
@@ -69,7 +75,9 @@ function onCreate(): void {
 const deleteTarget = ref<TodoList | null>(null);
 function onConfirmDelete(): void {
   const target = deleteTarget.value;
-  if (target) deleteTodoList(target.id);
+  // Volle opslag: de dialoog sluit, de lijst blijft en de rode balk zegt waarom.
+  if (target && storageWasFull(() => deleteTodoList(target.id)))
+    showStorageFull();
   deleteTarget.value = null;
 }
 
@@ -100,7 +108,7 @@ const draggedList = computed(() =>
         v-for="list in todoLists"
         :key="list.id"
         :todo-list="list"
-        :open-tasks="openTasksOf(list.id)"
+        :open-tasks="cardOpenTasks(list.id)"
         :dragging="list.id === draggingId"
         :drop-side="list.id === overId ? side : null"
         @open="setActiveTodoList(list.id)"
@@ -123,7 +131,7 @@ const draggedList = computed(() =>
       >
         <TodoListCard
           :todo-list="draggedList"
-          :open-tasks="openTasksOf(draggedList.id)"
+          :open-tasks="cardOpenTasks(draggedList.id)"
           ghost
         />
       </div>
@@ -172,9 +180,9 @@ const draggedList = computed(() =>
         aria-label="Naam van de takenlijst"
         :aria-invalid="newError ? 'true' : undefined"
       />
-      <p v-if="newError" class="mt-2 text-sm text-negative" role="alert">
+      <UiFieldError v-if="newError" class="mt-2">
         {{ newError }}
-      </p>
+      </UiFieldError>
       <UiButton type="submit" block class="mt-[25px]">
         Maak takenlijst
         <template #trailing>&#8594;</template>

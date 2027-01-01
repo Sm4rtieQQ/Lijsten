@@ -84,8 +84,16 @@
   --text-3xl: 36px; /* h1 op mobiel, grote titel op mobiel */
   --text-4xl: 40px; /* h1 en titel op desktop */
 
-  /* Regelhoogte. */
+  /* Regelhoogtes van de kalender (LST-0087), naast de stappen van Tailwind
+     (`leading-tight` is 1.25). */
+  --leading-compact: 1.1; /* het nummer in een dagvak */
+  --leading-caption: 1.3; /* de regel onder een kop */
+
+  /* Regelhoogte van een lijstregel. */
   --leading-row: 1.35; /* regel in een lijst waarvan de naam mag afbreken */
+
+  /* Verloop van een overgang: de standaardcurve van CSS. */
+  --ease-standard: ease;
 
   /* Schaduwen: drie dieptes plus de focusring. */
   --shadow-*: initial;
@@ -124,6 +132,15 @@
      de tekst (12px): de ruimte mag niet krimpen als iemand in de browser een
      kleinere lettergrootte kiest. */
   --spacing-sync-time: 120px;
+
+  /* Waar de tekst van een itemrij begint (LST-0071), voor de rode regel
+     eronder: handvat 22px, twee tussenruimtes van 11px en 2px marge van de
+     tekst, plus het vinkje (`size-5`, dat met de browserletter meegroeit). */
+  --spacing-item-text: calc(46px + 1.25rem);
+
+  /* De melding boven in beeld (`UiBanner`, LST-0071): nooit breder dan het
+     scherm min 14px aan elke kant. */
+  --container-banner: calc(100% - 28px);
 }
 
 /*

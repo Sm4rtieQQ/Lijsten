@@ -1,5 +1,8 @@
 import { computed, ref } from "vue";
 
+import { storageWasFull } from "../lib/storage";
+import { showStorageFull } from "./useStorageNotice";
+
 /** Pas slepen na zoveel px beweging (een tik op het handvat is geen sleep). */
 export const DRAG_START_DISTANCE = 4;
 /** Binnen deze afstand van de schermrand scrolt de pagina mee. */
@@ -162,7 +165,11 @@ export function useDragMove(options: DragMoveOptions) {
     finish();
     if (!from) return; // alleen getikt, niet gesleept
     suppressNextClick();
-    if (to) options.onDrop(from, to);
+    // Dit is een listener op `window`, buiten Vue: `onErrorCaptured` in
+    // `App.vue` ziet een fout hier niet (LST-0071).
+    if (to && storageWasFull(() => options.onDrop(from, to))) {
+      showStorageFull();
+    }
   }
 
   /**
