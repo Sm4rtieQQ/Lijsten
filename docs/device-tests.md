@@ -19,7 +19,7 @@
 >
 > **De handmatige pass met de telefoon gebeurt één keer per release:** op de ondertekende
 > release-APK, vóór de merge van `development` naar `main`, plus de iOS-PWA. Gebruik daarvoor
-> deze checklist. §1 (Supabase-dashboard) blijft bij Martin.
+> deze checklist. §1 (Supabase-dashboard) blijft bij de eigenaar.
 
 > Samenvoeging van de open device-tests van **LST-0028** (deep link en wachtwoord herstellen
 > op Android) en **LST-0029** (navigatie, notch en home-indicator in de PWA en de Android-app).
@@ -92,7 +92,7 @@ levert hetzelfde artifact; zoek dan gewoon de laatste run op.
 ## 1. Supabase-dashboard (LST-0028 1.4 / 1.5 / 1.6)
 
 Alleen jij doet dit in het dashboard; deze regels beschrijven de stappen. §1.4 en §1.6 zijn
-op 2026-12-07 door Martin gecontroleerd.
+op 2026-12-07 door de eigenaar gecontroleerd.
 
 ### 1.4 URL-configuratie (Authentication → URL Configuration)
 

@@ -720,7 +720,7 @@ function withoutNewTodoList(
  * Een taak waarvan de verhuizing wegvalt, staat op de server nog in zijn oude
  * takenlijst. Wacht daar een delete op, dan zou de cascade de taak verwijderen;
  * die delete vervalt dus, en de lijst komt met de taak terug (LST-0070, keuze
- * van Martin). Andere deletes blijven staan. Is de oude lijst onbekend (een
+ * van de eigenaar). Andere deletes blijven staan. Is de oude lijst onbekend (een
  * wachtrij van een oudere versie), dan vervalt elke delete die op de taak
  * wacht: liever een lijst te veel terug dan een taak kwijt.
  */

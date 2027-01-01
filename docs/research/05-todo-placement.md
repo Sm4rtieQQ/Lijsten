@@ -2,7 +2,7 @@
 
 Navigator research, 2026-12-07. Repo `lijsten`, branch `development` at `44b3dc3`. Read-only study; nothing was built or run.
 
-**Status: decided (Martin, 2026-12-07).** Option B, with all suggested answers accepted; see sections 4 and 6.
+**Status: decided (the user, 2026-12-07).** Option B, with all suggested answers accepted; see sections 4 and 6.
 
 ## 1. Question
 
@@ -148,7 +148,7 @@ Tapping a task opens a detail dialog (name, description, date, created/updated/c
 
 ## 4. Recommendation
 
-> **Decision (Martin, 2026-12-07):** Option B is chosen, with the derived rollover rule. The answers to the former open questions are recorded in section 6.
+> **Decision (the user, 2026-12-07):** Option B is chosen, with the derived rollover rule. The answers to the former open questions are recorded in section 6.
 
 **Option B: build it inside Lijsten as its own section with its own `tasks` table, and make the rollover a derived view (rule 1).**
 
@@ -171,7 +171,7 @@ Tapping a task opens a detail dialog (name, description, date, created/updated/c
 - **Scope creep.** "Customizable" means the listed fields plus free ordering in v1 (decision 1). Recurring tasks, reminders and sharing are out of scope; each would be a sizeable addition.
 - **Test gaps.** `verify:data` covers lists only. Dragging between containers has no existing coverage.
 
-## 6. Decisions (Martin, 2026-12-07)
+## 6. Decisions (the user, 2026-12-07)
 
 The user chose Option B and accepted the suggested answer to all eleven open questions.
 

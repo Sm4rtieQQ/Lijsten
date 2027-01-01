@@ -19,7 +19,7 @@ Run with: `npx vitest run src/components/TodoListsOverview.spec.ts`
 
 ## Chosen Approach
 
-Martin chose an error, 2026-12-08 (a first provisional fix that defaulted to "Nieuwe takenlijst" like "Nieuw lijstje" was reverted). The dialog stays open, shows the error in `role="alert"` and sets `aria-invalid` on the field; both clear on typing. A valid name still creates and opens the list. Validation copy is the existing "Geef de takenlijst een naam.".
+The user chose an error, 2026-12-08 (a first provisional fix that defaulted to "Nieuwe takenlijst" like "Nieuw lijstje" was reverted). The dialog stays open, shows the error in `role="alert"` and sets `aria-invalid` on the field; both clear on typing. A valid name still creates and opens the list. Validation copy is the existing "Geef de takenlijst een naam.".
 
 ## Fix
 

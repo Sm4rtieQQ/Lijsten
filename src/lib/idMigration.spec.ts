@@ -79,7 +79,7 @@ const task = (id: string, todoListId: string): Task => ({
 const entry = (op: OutboxOpPayload, patch: Partial<OutboxEntry> = {}) =>
   ({ ...createOutboxEntry(op), ...patch }) as OutboxEntry;
 
-/** Zo stond Martins wachtrij: drie keer `22P02` geweigerd, dus geparkeerd. */
+/** Zo stond de wachtrij van de eigenaar: drie keer `22P02` geweigerd, dus geparkeerd. */
 const rejected = {
   attempts: 3,
   lastError: `invalid input syntax for type uuid: "${BAD_LIST}"`,
