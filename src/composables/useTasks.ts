@@ -1,10 +1,10 @@
 import { ref, shallowRef, type Ref } from "vue";
 
-import { NETWORK_ERROR } from "../lib/errorMessages";
+import { NETWORK_ERROR, SYNC_GENERIC_ERROR } from "../lib/errorMessages";
 import { isLocalDate, localDateString } from "../lib/localDate";
 import { createOutboxEntry, pinnedKeys } from "../lib/outbox";
 import { mergeTasks } from "../lib/pullMerge";
-import { replayTasks } from "../lib/replayQueue";
+import { isReadable, replayTasks } from "../lib/replayQueue";
 import {
   browserStorage,
   loadTaskQueue,
@@ -86,6 +86,8 @@ let boundUser: string | null = null;
 let bindToken = 0;
 /** Telt elke lokale mutatie (zie `useLists`): een pull gaat er nooit overheen. */
 let mutationCount = 0;
+/** Zo vaak vraagt `loadTasksForDay` een dag hooguit op (LST-0107). */
+const DAY_LOAD_TRIES = 3;
 /** `olderDays` toont mogelijk nog een weggegooide versie (LST-0070). */
 let olderDaysStale = false;
 
@@ -528,40 +530,71 @@ function dropTasksOfDiscardedList(todoListId: string): void {
 /**
  * Laadt de afgeronde taken van een dag buiten het venster (alleen online) in
  * `olderDays`. Een dag binnen het venster staat al op het apparaat.
+ *
+ * Is er tijdens het laden iets gewijzigd of verstuurd, dan is niet te zeggen of
+ * het antwoord van ervoor of erna is: het telt niet en de dag wordt opnieuw
+ * gevraagd, zolang `isShown` (LST-0107). Blijft er iets veranderen, dan blijft
+ * de dag zoals hij was, met een fout.
  */
 async function loadTasksForDay(
   date: string,
+  isShown: () => boolean = () => true,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const user = boundUser;
   if (!user || !isLocalDate(date))
     return { ok: false, error: TASK_DATE_INVALID };
   if (date >= taskWindowStart()) return { ok: true };
-  if (
-    !supabase ||
-    (typeof navigator !== "undefined" && navigator.onLine === false)
-  ) {
-    return { ok: false, error: NETWORK_ERROR };
-  }
   const token = bindToken;
-  const result = await pullTasksForDay(user, supabase, date);
-  if (token !== bindToken) return { ok: true }; // gebruiker gewisseld
-  if (result.error) return { ok: false, error: result.error };
-  // Wat nog in de taakwachtrij staat is leidend (§7.4): een taak met een
-  // wachtende operatie houdt zijn lokale stand (of blijft weg, als hij
-  // verwijderd is), en een uitgevinkte taak staat al in de cache.
-  const pending = new Set(
-    loadTaskQueue(user, browserStorage).flatMap(taskIdOf),
-  );
+  for (let tries = 0; tries < DAY_LOAD_TRIES; tries += 1) {
+    if (
+      !supabase ||
+      (typeof navigator !== "undefined" && navigator.onLine === false)
+    ) {
+      return { ok: false, error: NETWORK_ERROR };
+    }
+    const readQueue = (): OutboxEntry[] =>
+      loadTaskQueue(user, browserStorage).filter(isReadable);
+    const waitingBefore = readQueue();
+    const mutationsBefore = mutationCount;
+    const result = await pullTasksForDay(user, supabase, date);
+    if (token !== bindToken) return { ok: true }; // gebruiker gewisseld
+    if (result.error) return { ok: false, error: result.error };
+    const queue = readQueue();
+    const waiting = new Set(queue.map((entry) => entry.opId));
+    const waitingTasks = new Set(queue.flatMap(taskIdOf));
+    // Wacht er nog een latere operatie van dezelfde taak, dan is die leidend:
+    // de vorige kan er vlak voor het versturen mee zijn samengevoegd.
+    const nothingMissed = waitingBefore.every(
+      (entry) =>
+        waiting.has(entry.opId) ||
+        taskIdOf(entry).some((id) => waitingTasks.has(id)),
+    );
+    if (mutationsBefore === mutationCount && nothingMissed) {
+      showOlderDay(date, result.data, queue);
+      return { ok: true };
+    }
+    if (!isShown()) return { ok: true };
+  }
+  return { ok: false, error: SYNC_GENERIC_ERROR };
+}
+
+/**
+ * Wat nog in de taakwachtrij staat is leidend (§7.4) en draagt de hele taak,
+ * dus ook na opnieuw starten staat de wachtende stand op zijn dag (LST-0098).
+ */
+function showOlderDay(
+  date: string,
+  answer: readonly Task[],
+  queue: readonly OutboxEntry[],
+): void {
+  const onThisDay = (task: Task): boolean => task.completedOn === date;
   const inCache = new Set(tasks.value.map((t) => t.id));
-  const local = (olderDays.value[date] ?? []).filter((t) => pending.has(t.id));
   olderDays.value = {
     ...olderDays.value,
-    [date]: [
-      ...result.data.filter((t) => !pending.has(t.id) && !inCache.has(t.id)),
-      ...local,
-    ],
+    [date]: replayTasks(answer, queue, onThisDay).filter(
+      (t) => onThisDay(t) && !inCache.has(t.id),
+    ),
   };
-  return { ok: true };
 }
 
 /** De taak die een operatie schrijft (een reorder telt niet: alleen volgorde). */
@@ -623,7 +656,7 @@ async function pullFromServer(afterDiscard = false): Promise<PullResult> {
   saveCache(user);
   if (olderDaysStale) {
     const days = await Promise.all(
-      Object.keys(olderDays.value).map(loadTasksForDay),
+      Object.keys(olderDays.value).map((day) => loadTasksForDay(day)),
     );
     if (token !== bindToken) return PULL_DROPPED; // gebruiker gewisseld
     for (const day of days) if (!day.ok) return day.error;

@@ -23,6 +23,12 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   hetzelfde item of dezelfde taak nog eens aanpaste.
 - `Takenlijsten ophalen…` blijft bij een volle opslag niet meer staan als je nog geen takenlijsten
   hebt: je ziet `Nog geen takenlijsten` met de knop om er een te maken.
+- Wijzig je een taak die je meer dan 90 dagen geleden afvinkte, dan staat hij na het heropenen van
+  de app gewoon op zijn dag, ook als de wijziging nog niet verstuurd is. Eerder was de taak daar
+  weg tot de wijziging verstuurd was.
+- Wijzig je zo'n oude taak terwijl zijn dag nog laadt, dan zie je de nieuwe stand, ook als de
+  wijziging meteen verstuurd wordt. Eerder kon de oude stand terugkomen tot je de dag opnieuw
+  opende (LST-0107).
 - Een wijziging die al verstuurd is terwijl je opslag vol was, staat er na heropenen zonder internet
   nog steeds. Eerder kon je de oude stand zien, kwam iets wat je had verwijderd soms terug, en
   overschreef je volgende aanpassing wat al verstuurd was. Is er na het versturen nog steeds geen

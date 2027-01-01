@@ -33,7 +33,7 @@ const isIds = (value: unknown): value is string[] =>
  * onleesbare of onbekende operatie (bv. uit een nieuwere versie) wordt hier
  * overgeslagen en blijft gewoon in de wachtrij staan.
  */
-function isReadable(entry: OutboxEntry): boolean {
+export function isReadable(entry: OutboxEntry): boolean {
   switch (entry.type) {
     case "list.create":
     case "list.update":
