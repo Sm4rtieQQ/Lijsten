@@ -18,7 +18,13 @@ vi.mock("./useToday", () => ({
   useToday: () => ({ today: mocks.state!.today, startClock: () => () => {} }),
 }));
 vi.mock("../lib/sync", () => ({ TASK_WINDOW_DAYS: 90 }));
+// Echt, maar per spec te vervangen: met 90 dagen is de grens altijd -2.
+vi.mock("../lib/calendar", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/calendar")>();
+  return { ...actual, earliestPage: vi.fn(actual.earliestPage) };
+});
 
+import { earliestPage } from "../lib/calendar";
 import { useTaskCalendar } from "./useTaskCalendar";
 
 const TODAY = "2026-12-30";
@@ -60,7 +66,10 @@ function setup(tasks: Task[] = [], changedDays: string[] = []) {
 beforeEach(() => {
   mocks.state = { tasks: ref([]), today: ref(TODAY) };
 });
-afterEach(() => scope?.stop());
+afterEach(() => {
+  scope?.stop();
+  vi.mocked(earliestPage).mockReset(); // terug naar de echte
+});
 
 describe("useTaskCalendar — dagen (LST-0086)", () => {
   it("toont vijf weken vanaf maandag van deze week", () => {
@@ -193,5 +202,40 @@ describe("useTaskCalendar — middernacht", () => {
     mocks.state!.today.value = "2027-01-01";
     await nextTick();
     expect(calendar.selectedDay.value).toBeNull();
+  });
+
+  // Van zondag op maandag: de oudste pagina begint dan een week later.
+  it("een gekozen dag van vóór de oudste pagina: terug naar vandaag", async () => {
+    mocks.state!.today.value = "2027-01-03";
+    const { calendar } = setup();
+    calendar.goBack();
+    calendar.goBack();
+    expect(calendar.days.value[0]?.date).toBe("2026-10-19");
+    calendar.selectDay("2026-10-25");
+
+    mocks.state!.today.value = "2027-01-04";
+    await nextTick();
+    expect(calendar.days.value[0]?.date).toBe("2026-10-26");
+    expect(calendar.selectedDay.value).toBe("2027-01-04");
+  });
+
+  it("de eerste dag van de oudste pagina blijft gekozen", async () => {
+    mocks.state!.today.value = "2027-01-03";
+    const { calendar } = setup();
+    calendar.selectDay("2026-10-26");
+    mocks.state!.today.value = "2027-01-04";
+    await nextTick();
+    expect(calendar.selectedDay.value).toBe("2026-10-26");
+  });
+
+  it("een pagina ouder dan de grens schuift naar de oudste toegestane", async () => {
+    const { calendar } = setup();
+    calendar.goBack();
+    calendar.goBack();
+    vi.mocked(earliestPage).mockReturnValue(-1);
+    mocks.state!.today.value = "2026-12-31";
+    await nextTick();
+    expect(calendar.days.value[0]?.date).toBe("2026-11-23");
+    expect(calendar.canGoBack.value).toBe(false);
   });
 });

@@ -74,9 +74,17 @@ export function useTaskCalendar(
   const selectedDay = ref<string | null>(today.value);
 
   // Na middernacht schuift "vandaag" mee; een andere keuze blijft staan. De
-  // pagina telt vanzelf vanaf de nieuwe week.
+  // pagina telt vanzelf vanaf de nieuwe week. Wat daardoor voorbij de oudste
+  // toegestane pagina ligt, is niet meer te bereiken: de pagina gaat naar die
+  // oudste, een gekozen dag van ervoor naar vandaag.
   watch(today, (next, prev) => {
-    if (selectedDay.value === prev) selectedDay.value = next;
+    const oldest = earliestPage(next);
+    page.value = Math.max(page.value, oldest);
+    const day = selectedDay.value;
+    if (day === null) return;
+    if (day === prev || day < calendarDays(next, oldest)[0]!) {
+      selectedDay.value = next;
+    }
   });
 
   const marks = computed(() =>

@@ -10,8 +10,10 @@ import {
   loadLists,
   saveLists,
   loadQueue,
+  loadTodoTab,
   loadView,
   saveQueue,
+  saveTodoTab,
   saveView,
   clearUserData,
   browserStorage,
@@ -25,6 +27,7 @@ import {
   createListItem,
   type List,
   type ListItem,
+  type TodoTab,
 } from "../types/app";
 import { normalizeListTitle } from "../lib/taskValidation";
 import { reorderedBy } from "../lib/utils";
@@ -50,6 +53,8 @@ const activeListId: Ref<string | null> = ref(null);
 const activeSection: Ref<Section> = ref("lists");
 /** De open takenlijst (LST-0051); alleen bij de sectie Taken. */
 const activeTodoListId: Ref<string | null> = ref(null);
+/** De weergave van een open takenlijst (LST-0088); één keuze voor alle. */
+const activeTodoTab: Ref<TodoTab> = ref("day");
 /**
  * Zijn de lijstjes van deze gebruiker op dit apparaat bekend: er is een
  * cache, een pull is gelukt of er is lokaal een lijstje gemaakt? Een leeg
@@ -139,6 +144,7 @@ async function hydrate(userId: string): Promise<void> {
   activeSection.value = view.section;
   activeListId.value = view.listId;
   activeTodoListId.value = view.todoListId;
+  activeTodoTab.value = loadTodoTab(userId, browserStorage);
   ensureActiveListExists();
   ensureActiveTodoListExists();
 
@@ -214,6 +220,7 @@ function reset(options: { keepStoredData?: boolean } = {}): void {
   listsKnown.value = false;
   activeListId.value = null;
   activeTodoListId.value = null;
+  activeTodoTab.value = "day";
   activeSection.value = "lists";
 }
 
@@ -395,6 +402,12 @@ function setActiveSection(section: Section): void {
   saveCurrentView();
 }
 
+/** Kiest de weergave van een takenlijst en onthoudt die (LST-0088). */
+function setActiveTodoTab(tab: TodoTab): void {
+  activeTodoTab.value = tab;
+  if (boundUser) saveTodoTab(boundUser, tab, browserStorage);
+}
+
 function saveCurrentView(): void {
   if (!boundUser) return;
   saveView(
@@ -415,6 +428,7 @@ export function useLists() {
     activeListId,
     activeSection,
     activeTodoListId,
+    activeTodoTab,
     currentList,
     hydrate,
     refreshData,
@@ -432,5 +446,6 @@ export function useLists() {
     setActiveList,
     setActiveTodoList,
     setActiveSection,
+    setActiveTodoTab,
   };
 }
