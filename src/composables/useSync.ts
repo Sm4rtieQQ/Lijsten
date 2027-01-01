@@ -132,17 +132,19 @@ export const MAX_FLUSH_WAIT_MS = 120_000;
 export const AUTO_PULL_MIN_INTERVAL_MS = 30_000;
 
 let boundUser: string | null = null;
+/** Telt elke echte wissel van account, ook uitloggen (LST-0103). */
+let signIns = 0;
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 /** Tijdstip van de eerste wijziging die nog op verzending wacht. */
 let firstPendingAt: number | null = null;
 /** Start van de laatste volledige sync (voor de pull-begrenzing). */
 let lastFullSyncStartedAt: number | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
-/** Voor wie er nu verstuurd wordt. Per gebruiker: een ander account ziet de
- *  spinner van een nog lopende verzending niet (LST-0121). */
-let flushingFor: string | null = null;
-/** Voor wie er een volledige sync loopt, van begin tot eind (LST-0121). */
-let syncingFor: string | null = null;
+/** Er wordt nu verstuurd. Net als alles wat loopt van déze keer inloggen: een
+ *  ander account ziet er niets van en begint zelf (LST-0103, LST-0121). */
+let flushing = false;
+/** Er loopt een volledige sync, van begin tot eind (LST-0121). */
+let syncing = false;
 /** Het versturen liep vast op een onverwachte fout: rood tot de volgende poging (LST-0123). */
 let flushCrashed = false;
 /** Fout van een mislukte pull; houdt de pill rood tot alles binnen is. */
@@ -150,6 +152,8 @@ let pullError: string | null = null;
 let flushInFlight: Promise<FlushOutcome> | null = null;
 /** Probeert de lopende flush ook de geparkeerde operaties opnieuw (#10)? */
 let flushInFlightRetriesParked = false;
+/** Per account de lopende run van dit tabblad, ook van een vorige keer inloggen. */
+const running = new Map<string, Promise<unknown>>();
 let syncInFlight: Promise<void> | null = null;
 /** Wachtrijen waarvan een pull nog moet: weggegooid, mislukt of niet gestart. */
 const owedPulls = new Set<QueueKind>();
@@ -279,6 +283,16 @@ function loadAllQueues(userId: string): OutboxEntry[] {
   ];
 }
 
+/**
+ * Onthoudt deze keer inloggen. De functie geeft `false` zodra er uitgelogd of
+ * gewisseld is, ook als hetzelfde account daarna terugkomt: wat dan nog loopt,
+ * hoort bij niemand meer en raakt niets aan (LST-0103).
+ */
+function currentSignIn(): () => boolean {
+  const mine = signIns;
+  return () => signIns === mine;
+}
+
 /** Bindt de huidige gebruiker; bij wisselen wordt alle sync-state gereset. */
 export function bindSyncUser(userId: string | null): void {
   // Vóór alles wat de opslag leest: lokale ids die geen UUID zijn repareren
@@ -291,6 +305,15 @@ export function bindSyncUser(userId: string | null): void {
       // diagnoselog (`lijstjesAuthLog()`), anders blijft dit stil (LST-0058).
       appendAuthLog(ID_MIGRATION_FAILED, false);
     }
+  }
+  if (userId !== boundUser) {
+    // Wat nog loopt is van het vorige account; het nieuwe wacht er niet op.
+    signIns += 1;
+    flushInFlight = null;
+    flushInFlightRetriesParked = false;
+    syncInFlight = null;
+    flushing = false;
+    syncing = false;
   }
   boundUser = userId;
   // Leg 'offline' ook bij koud starten vast (het offline-event was dan al voorbij).
@@ -326,7 +349,7 @@ export function bindSyncUser(userId: string | null): void {
 
 /** Loopt er voor deze gebruiker een verzending of een volledige sync? */
 function isRunning(): boolean {
-  return boundUser !== null && [flushingFor, syncingFor].includes(boundUser);
+  return flushing || syncing;
 }
 
 function refreshStatus(): void {
@@ -437,11 +460,12 @@ export async function flushBeforeSignOut(): Promise<boolean> {
   if (!userId) return true;
   // Beide wachtrijen: uitloggen wist ook de taakwachtrij (LST-0039).
   if (loadAllQueues(userId).length === 0) return true;
+  const isCurrent = currentSignIn();
   // Laatste kans: ook de geparkeerde operaties nog één keer (#10). Blijven ze
   // geparkeerd, dan tellen ze als niet-verstuurde wijzigingen.
   await runFlush(true);
   // Gaat het uitloggen niet door, dan komt een open pull alsnog (LST-0080).
-  if (boundUser === userId) planOpenPull();
+  if (isCurrent()) planOpenPull();
   return loadAllQueues(userId).length === 0;
 }
 
@@ -473,12 +497,16 @@ export function syncWithServerIfStale(): Promise<void> {
  * er al een flush zonder, dan volgt er daarna nog één mét.
  */
 function runFlush(retryParked = false): Promise<FlushOutcome> {
+  const isCurrent = currentSignIn();
   if (flushInFlight) {
     if (!retryParked || flushInFlightRetriesParked) return flushInFlight;
-    return flushInFlight.then(() => runFlush(true));
+    return flushInFlight.then(() =>
+      isCurrent() ? runFlush(true) : NOT_FLUSHED,
+    );
   }
   flushInFlightRetriesParked = retryParked;
   flushInFlight = lockedFlush(retryParked).finally(() => {
+    if (!isCurrent()) return;
     flushInFlight = null;
     flushInFlightRetriesParked = false;
   });
@@ -488,10 +516,21 @@ function runFlush(retryParked = false): Promise<FlushOutcome> {
 function lockedFlush(retryParked: boolean): Promise<FlushOutcome> {
   const userId = boundUser;
   if (!userId || !supabase) return Promise.resolve(NOT_FLUSHED);
-  return withFlushLock(userId, () =>
-    // Gebruiker gewisseld terwijl we op het slot wachtten: niets versturen.
-    boundUser === userId ? doFlush(retryParked) : Promise.resolve(NOT_FLUSHED),
-  );
+  const isCurrent = currentSignIn();
+  const run = () =>
+    withFlushLock(userId, () =>
+      // Gebruiker gewisseld terwijl we op het slot wachtten: niets versturen.
+      isCurrent() ? doFlush(retryParked) : Promise.resolve(NOT_FLUSHED),
+    );
+  // Na A, B en terug naar A loopt de oude run van A misschien nog. De lease
+  // laat hetzelfde tabblad door, dus hier wachten: anders voegt de nieuwe run
+  // een wijziging in een create die al onderweg is (LST-0128).
+  const before = running.get(userId);
+  const mine = (before ? before.then(run, run) : run()).finally(() => {
+    if (running.get(userId) === mine) running.delete(userId);
+  });
+  running.set(userId, mine);
+  return mine;
 }
 
 /** Een lege taakwachtrij hoeft niet langs `flushOutbox`. */
@@ -521,35 +560,38 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     return SEND_FAILED;
   }
   const userId = boundUser;
-  flushingFor = userId;
+  const isCurrent = currentSignIn();
+  flushing = true;
   flushCrashed = false;
   refreshStatus();
 
   // `flushOutbox` mag nooit rejecten, maar dit is het vangnet (D3): mocht er
   // tóch een onverwerkte fout doorheen komen, dan krijgen we een leesbare
-  // NL-fout + error-status, en `flushingFor` komt in `finally` altijd vrij — de
+  // NL-fout + error-status, en `flushing` komt in `finally` altijd vrij — de
   // status blijft nooit hangen op `syncing`.
   try {
     // Eerst de lijsten, dan de taken (LST-0039), allebei binnen dit slot. Een
     // fout in de ene wachtrij houdt de andere niet op.
     const lists = await flushOutbox(userId, supabase, browserStorage, {
       retryParked,
+      isCurrent,
     });
     // Uitgelogd of gewisseld tijdens het versturen: dit resultaat hoort bij
     // een andere gebruiker. Niets aan de status, meta of retry van de nieuwe
     // gebruiker veranderen. Heeft een ander tabblad de opslag gewist, dan ook
     // niets meer voor deze gebruiker schrijven: geen meta, geen pull; de
     // status volgt in `finally` (LST-0058).
-    if (boundUser !== userId) return NOT_FLUSHED;
+    if (!isCurrent()) return NOT_FLUSHED;
     if (lists.cleared) return NOT_FLUSHED;
     const tasks =
       loadTaskQueue(userId, browserStorage).length > 0
         ? await flushOutbox(userId, supabase, browserStorage, {
             retryParked,
+            isCurrent,
             queue: "tasks",
           })
         : EMPTY_TASK_FLUSH;
-    if (boundUser !== userId) return NOT_FLUSHED;
+    if (!isCurrent()) return NOT_FLUSHED;
     if (tasks.cleared) return NOT_FLUSHED;
 
     queueLength.value = lists.queue.length + tasks.queue.length;
@@ -594,8 +636,16 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
       unsent,
     };
   } catch (err) {
-    if (boundUser !== userId) return NOT_FLUSHED;
+    if (!isCurrent()) return NOT_FLUSHED;
     // Onverwerkte fout (vangnet): status op error, leesbare tekst, retry.
+    // Alleen het soort fout in de console: in de melding kan inhoud van de
+    // gebruiker staan (LST-0126).
+    if (import.meta.env.DEV) {
+      console.warn(
+        "useSync: onverwachte fout bij het versturen",
+        err instanceof Error ? err.name : typeof err,
+      );
+    }
     lastError.value = toUserFacingError(err);
     flushCrashed = true;
     const queue = loadAllQueues(userId);
@@ -604,8 +654,10 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
   } finally {
     // Pas nu de status afleiden, voor elke uitgang: eerder telt deze
     // verzending nog als lopend en blijft de spinner staan (LST-0121).
-    flushingFor = null;
-    if (boundUser === userId) refreshStatus();
+    if (isCurrent()) {
+      flushing = false;
+      refreshStatus();
+    }
   }
 }
 
@@ -649,10 +701,10 @@ function scheduleRetry(attempts: number): void {
  * (`quiet`) de verbinding weg, dan blijft hij open zonder fout. Reject nooit.
  */
 async function runPulls(
-  userId: string,
   flushed: FlushOutcome,
   quiet = false,
 ): Promise<{ error: string | null; dropped: boolean }> {
+  const isCurrent = currentSignIn();
   const drops = connectionDrops;
   let error: string | null = null;
   let anyDropped = false;
@@ -670,7 +722,7 @@ async function runPulls(
         failed ??= toUserFacingError(err);
       }
       // Gebruiker gewisseld: niets bijhouden voor de nieuwe.
-      if (boundUser !== userId) return { error: null, dropped: false };
+      if (!isCurrent()) return { error: null, dropped: false };
     }
     if (failed !== null) {
       const lost = connectionDrops !== drops || offlineMode;
@@ -686,9 +738,9 @@ async function runPulls(
 
 /** Versturen, en daarna een nog open pull inhalen (LST-0080). */
 function flushAndCatchUp(): Promise<FlushOutcome> {
-  const userId = boundUser;
+  const isCurrent = currentSignIn();
   return runFlush().then((flushed) => {
-    if (boundUser === userId) catchUp(flushed);
+    if (isCurrent()) catchUp(flushed);
     return flushed;
   });
 }
@@ -723,10 +775,11 @@ function canCatchUp(flushed: FlushOutcome | null): boolean {
 }
 
 async function doCatchUp(userId: string, flushed: FlushOutcome): Promise<void> {
+  const isCurrent = currentSignIn();
   const drops = connectionDrops;
-  const { error, dropped } = await runPulls(userId, flushed, true);
+  const { error, dropped } = await runPulls(flushed, true);
   // Gewisseld, of er wacht een volledige sync: die doet alles opnieuw.
-  if (boundUser !== userId || syncInFlight) return;
+  if (!isCurrent() || syncInFlight) return;
   // Intussen verstuurd: die ronde haalt meteen op wat nog open staat.
   if (canCatchUp(flushedMeanwhile)) return;
   if (error) {
@@ -774,12 +827,14 @@ function planOpenPull(): void {
  */
 export function syncWithServer(): Promise<void> {
   if (!syncInFlight) {
+    const isCurrent = currentSignIn();
     syncInFlight = doSync().finally(() => {
+      if (!isCurrent()) return;
       syncInFlight = null;
       // De enige plek waar de spinner van een volledige sync stopt (LST-0121).
-      const userId = syncingFor;
-      syncingFor = null;
-      if (userId && boundUser === userId) refreshStatus();
+      if (!syncing) return;
+      syncing = false;
+      refreshStatus();
     });
   }
   return syncInFlight;
@@ -791,16 +846,17 @@ async function doSync(): Promise<void> {
   lastFullSyncStartedAt = Date.now();
   pullError = null;
   // Meteen de spinner, ook bij het wachten op de inhaalpull of het slot.
-  syncingFor = userId;
+  const isCurrent = currentSignIn();
+  syncing = true;
   refreshStatus();
   if (catchUpInFlight) {
     await catchUpInFlight;
-    if (boundUser !== userId) return;
+    if (!isCurrent()) return;
   }
 
   // Een volledige sync probeert ook de geparkeerde operaties opnieuw (#10).
   const flushed = await runFlush(true);
-  if (boundUser !== userId) return;
+  if (!isCurrent()) return;
 
   // Al tijdens het versturen ingehaald door een wijziging: die pull gaat nu
   // niet door en blijft dus ook open (LST-0080).
@@ -809,8 +865,8 @@ async function doSync(): Promise<void> {
   for (const kind of flushed.unsent) owedPulls.add(kind);
   let dropped = flushed.overtaken.length > 0;
   if (flushed.lists || flushed.tasks) {
-    const pulled = await runPulls(userId, flushed);
-    if (boundUser !== userId) return; // gebruiker gewisseld tijdens de pull
+    const pulled = await runPulls(flushed);
+    if (!isCurrent()) return; // gebruiker gewisseld tijdens de pull
     pullError = pulled.error;
     dropped ||= pulled.dropped;
   }
@@ -843,6 +899,7 @@ async function doSync(): Promise<void> {
 async function discardParked(opId: string): Promise<void> {
   const userId = boundUser;
   if (!userId) return;
+  const isCurrent = currentSignIn();
   const queues = [
     { kind: "lists", load: loadQueue, save: saveQueue },
     { kind: "tasks", load: loadTaskQueue, save: saveTaskQueue },
@@ -861,7 +918,7 @@ async function discardParked(opId: string): Promise<void> {
   // De pull van een lopende sync laat de sleutels van vóór het weggooien nog
   // staan: wacht hem af en begin een nieuwe.
   if (syncInFlight) await syncInFlight;
-  if (boundUser === userId) await syncWithServer();
+  if (isCurrent()) await syncWithServer();
 }
 
 export function useSync() {

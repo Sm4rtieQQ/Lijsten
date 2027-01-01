@@ -113,7 +113,7 @@ describe("useSync — geparkeerde operaties (#10)", () => {
     await vi.advanceTimersByTimeAsync(120_000);
 
     expect(mockFlushOutbox).toHaveBeenCalledTimes(1);
-    expect(optionsOf(0)).toEqual({ retryParked: false });
+    expect(optionsOf(0)).toMatchObject({ retryParked: false });
     expect(status.value).toBe("error");
   });
 
@@ -122,7 +122,7 @@ describe("useSync — geparkeerde operaties (#10)", () => {
 
     await syncWithServer();
 
-    expect(optionsOf(0)).toEqual({ retryParked: true });
+    expect(optionsOf(0)).toMatchObject({ retryParked: true });
   });
 
   it("met geparkeerde operaties wordt het sync-tijdstip niet bijgewerkt", async () => {
@@ -198,8 +198,8 @@ describe("useSync — geparkeerde operaties (#10)", () => {
     await Promise.all([auto, full]);
 
     expect(mockFlushOutbox).toHaveBeenCalledTimes(2);
-    expect(optionsOf(0)).toEqual({ retryParked: false });
-    expect(optionsOf(1)).toEqual({ retryParked: true });
+    expect(optionsOf(0)).toMatchObject({ retryParked: false });
+    expect(optionsOf(1)).toMatchObject({ retryParked: true });
   });
 
   it("uitloggen probeert ze opnieuw en telt ze als niet-verstuurde wijzigingen", async () => {
@@ -207,7 +207,7 @@ describe("useSync — geparkeerde operaties (#10)", () => {
 
     const safe = await flushBeforeSignOut();
 
-    expect(optionsOf(0)).toEqual({ retryParked: true });
+    expect(optionsOf(0)).toMatchObject({ retryParked: true });
     expect(safe).toBe(false); // → 'Toch uitloggen' (§7.3)
   });
 });

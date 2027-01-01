@@ -62,7 +62,7 @@ const T1 = "7f1e2d3c-4b5a-4968-8776-655443322110";
 const EARLIER = "2026-12-30T08:00:00.000Z";
 const START = new Date("2026-12-30T10:00:00.000Z");
 
-const { status, lastSyncedAt, queueLength } = useSync();
+const { status, lastSyncedAt, queueLength, lastError } = useSync();
 const L = useLists();
 const T = useTasks();
 const TL = useTodoLists();
@@ -1557,6 +1557,27 @@ describe("useSync — de spinner draait alleen zolang er iets loopt (LST-0121)",
     expect(seen).toEqual(["syncing", "error", "syncing", "synced"]);
   });
 
+  it.each([
+    ["in ontwikkeling: één waarschuwing met alleen het soort fout", true],
+    ["in productie: niets in de console", false],
+  ])("een onverwachte fout %s (LST-0126)", async (_name, dev) => {
+    vi.stubEnv("DEV", dev);
+    const logs = (["warn", "log", "error"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
+    await crashFullSync();
+    const lines = logs.flatMap((log) => log.mock.calls);
+    logs.forEach((log) => log.mockRestore());
+    vi.unstubAllEnvs();
+    // Niet de melding: daar kan inhoud van de gebruiker in staan.
+    expect(lines).toEqual(
+      dev ? [["useSync: onverwachte fout bij het versturen", "Error"]] : [],
+    );
+    expect(lastError.value).toBe(
+      "Synchronisatie mislukt. Probeer het opnieuw.",
+    );
+  });
+
   it("die fout blijft bij zijn eigen account (LST-0123)", async () => {
     await crashFullSync();
     expect(status.value).toBe("error");
@@ -1599,13 +1620,19 @@ describe("useSync — de spinner draait alleen zolang er iets loopt (LST-0121)",
       expect(seen).toEqual(["syncing", "synced"]);
     });
 
-    it("en weer terug: de spinner van het eerste account loopt door tot het eind", async () => {
+    it("en weer terug: de spinner is van de nieuwe sync, niet van de oude (LST-0103)", async () => {
+      let sync: Promise<void> | null = null;
+      let back = "";
       await switchDuringSend(() => {
         bindSyncUser(null);
         bindSyncUser(USER);
-        expect(status.value).toBe("syncing");
+        back = status.value;
+        sync = syncWithServer();
       });
-      expect(status.value).toBe("synced");
+      expect(back).toBe("pending");
+      await sync;
+      expect(seen.slice(-2)).toEqual(["syncing", "synced"]);
+      expect(loadQueue(USER)).toEqual([]);
     });
   });
 });

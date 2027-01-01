@@ -124,7 +124,15 @@ interface FlushOptions {
    * opslag verschilt, en bij taken telt een ontbrekende tabel als deploy-gat.
    */
   queue?: QueueKind;
+  /**
+   * Is dit nog dezelfde keer inloggen (LST-0128)? Zo niet, dan stopt de run
+   * zonder fout: een request zou met de sessie van een ander vertrekken, of
+   * zonder. Wat niet zeker aankwam blijft in de wachtrij.
+   */
+  isCurrent?: () => boolean;
 }
+
+const ALWAYS = (): boolean => true;
 
 /** Wat een mislukte poging aan een operatie verandert. */
 type FailureState = Pick<
@@ -164,6 +172,7 @@ export async function flushOutbox(
   options: FlushOptions = {},
 ): Promise<FlushResult> {
   const kind: QueueKind = options.queue ?? "lists";
+  const isCurrent = options.isCurrent ?? ALWAYS;
   const store = QUEUE_STORES[kind];
   const stored = store.load(userId, backend);
   // Wachtende operaties eerst samenvoegen (§7.3): minder requests. De
@@ -418,7 +427,9 @@ export async function flushOutbox(
           };
     // Best effort, zoals `markSynced` (§7.5), en pas na de kopie: een oud
     // tijdstip is minder erg dan een verstuurde wijziging die kwijtraakt.
-    storageWasFull(() => store.saveMeta(userId, meta, backend));
+    // Gestopt door een wissel van account: geen sync, en ook geen fout.
+    if (isCurrent())
+      storageWasFull(() => store.saveMeta(userId, meta, backend));
     return {
       ok: failure === null,
       error,
@@ -466,6 +477,26 @@ export async function flushOutbox(
     pending.splice(0, pending.length, ...left);
   };
 
+  /**
+   * Gewisseld of uitgelogd terwijl dit onderweg was (LST-0128)? Dan stopt de
+   * run en telt het antwoord niet, ook niet als het goed lijkt: zonder sessie
+   * raakt een update niets en geeft de server toch geen fout. Alleen een create
+   * die is aangekomen of dat kan zijn, telt wel, anders voegt `compactOutbox`
+   * er een latere wijziging in, die de server met de dubbele create negeert.
+   * Gelukt is zeker aangekomen: de server weigert hem zonder de eigen sessie.
+   */
+  const stopped = (
+    entries: readonly OutboxEntry[],
+    result: ApplyResult,
+  ): boolean => {
+    if (isCurrent()) return false;
+    if (entries.every((entry) => primaryKeyOf(entry) !== null)) {
+      if (result.ok || isAlreadyCreated(entries, result)) succeeded(entries);
+      else if (result.unanswered) markFailed(entries, result);
+    }
+    return true;
+  };
+
   for (;;) {
     dropDiscarded();
     // Opeenvolgende creates/deletes gaan samen in één request (§7.3); wat
@@ -478,7 +509,8 @@ export async function flushOutbox(
     }
 
     if (!prepare(batch)) return finish(null);
-    const result = await applyBatch(batch, userId, client);
+    const result = await applyBatch(batch, userId, client, isCurrent);
+    if (stopped(batch, result)) return finish(null);
     if (result.ok || isAlreadyCreated(batch, result)) {
       succeeded(batch);
       continue;
@@ -494,7 +526,8 @@ export async function flushOutbox(
       notArrived(batch);
       for (const entry of batch) {
         if (!prepare([entry])) return finish(null);
-        const single = await applyEntry(entry, userId, client);
+        const single = await applyEntry(entry, userId, client, isCurrent);
+        if (stopped([entry], single)) return finish(null);
         if (single.ok || isAlreadyCreated([entry], single)) {
           succeeded([entry]);
           continue;
@@ -594,6 +627,8 @@ interface ApplyResult {
   code: string | null;
   /** Ruwe servermelding, alleen om de constraint te herkennen; nooit tonen. */
   detail: string | null;
+  /** Verstuurd, maar de database gaf geen antwoord: kan zijn aangekomen. */
+  unanswered?: boolean;
 }
 
 /** Postgres: unique-constraint geschonden. */
@@ -659,8 +694,9 @@ async function applyEntry(
   entry: OutboxEntry,
   userId: string,
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
 ): Promise<ApplyResult> {
-  return guarded(client, (signal) =>
+  return guarded(client, isCurrent, (signal) =>
     applyToClient(entry, userId, client, signal),
   );
 }
@@ -709,12 +745,13 @@ async function applyBatch(
   batch: readonly OutboxEntry[],
   userId: string,
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
 ): Promise<ApplyResult> {
   const [first] = batch;
   if (!first) return { ok: true, error: null, code: null, detail: null };
-  if (batch.length === 1) return applyEntry(first, userId, client);
+  if (batch.length === 1) return applyEntry(first, userId, client, isCurrent);
 
-  return guarded(client, async (signal) => {
+  return guarded(client, isCurrent, async (signal) => {
     if (first.type === "item.create") {
       const rows = batch.flatMap((entry) =>
         entry.type === "item.create" ? [itemRow(entry)] : [],
@@ -777,6 +814,7 @@ async function applyBatch(
  */
 async function guarded(
   client: SupabaseClient<Database>,
+  isCurrent: () => boolean,
   run: (signal: AbortSignal) => PromiseLike<RawError>,
 ): Promise<ApplyResult> {
   // De plek in de rij meteen (synchroon) innemen, zodat een gelijktijdige
@@ -784,6 +822,7 @@ async function guarded(
   const previous = lastWrite.get(client);
   let markEnded!: () => void;
   lastWrite.set(client, new Promise<void>((resolve) => (markEnded = resolve)));
+  let sent = false;
   try {
     // Het vorige request kreeg bv. een timeout en is afgebroken, maar loopt
     // mogelijk nog (de server kan hem al verwerken). Niet een tweede kopie
@@ -795,11 +834,17 @@ async function guarded(
       void previous.then(markEnded);
       throw new Error("timeout");
     }
+    // Tijdens het wachten gewisseld van account: niet meer versturen (LST-0128).
+    if (!isCurrent()) {
+      markEnded();
+      throw new Error("timeout");
+    }
 
     // D2-fix (fase D): een hangende network-request mag de flush nooit kunnen
     // blokkeren (anders blijft `runFlush` op "syncing" hangen). Na de timeout
     // wordt het request afgebroken, de entry als mislukt gemarkeerd en gaat
     // de backoff-cyclus verder.
+    sent = true;
     const { result, ended } = withTimeout(run, REQUEST_TIMEOUT_MS);
     void ended.then(markEnded);
     const error = await result;
@@ -809,6 +854,8 @@ async function guarded(
           error: toUserFacingError(error),
           code: error.code ?? null,
           detail: error.message,
+          // Een fout zonder code komt van het netwerk of een tussenstation.
+          unanswered: !error.code,
         }
       : { ok: true, error: null, code: null, detail: null };
   } catch (err) {
@@ -820,6 +867,7 @@ async function guarded(
       error: toUserFacingError(err),
       code: null,
       detail: null,
+      unanswered: sent,
     };
   }
 }
