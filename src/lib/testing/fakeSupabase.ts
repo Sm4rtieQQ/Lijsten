@@ -52,6 +52,8 @@ export interface FakeSupabaseOptions {
   errorFor?: (request: FakeRequest) => PgError | null;
   /** Geen verbinding: elk request gooit `TypeError: Failed to fetch`. */
   offline?: () => boolean;
+  /** Het request komt aan, maar het antwoord niet: dezelfde fout als `offline`. */
+  answerLost?: () => boolean;
   /**
    * De rijlimiet van de server (PostgREST `db-max-rows`): een `select` geeft
    * er nooit meer, zonder fout. Geldt op elk niveau, dus ook per lijst voor de
@@ -338,7 +340,12 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
         }) => T,
         reject?: (reason: unknown) => T,
       ) {
-        return execute(request).then(resolve, reject);
+        return execute(request)
+          .then((answer) => {
+            if (options.answerLost?.()) throw new TypeError("Failed to fetch");
+            return answer;
+          })
+          .then(resolve, reject);
       },
     };
     return chain;

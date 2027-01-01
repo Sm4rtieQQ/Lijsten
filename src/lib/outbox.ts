@@ -1,6 +1,7 @@
 import {
   hasFailed,
   isParked,
+  mayHaveArrived,
   type OutboxEntry,
   type OutboxOpPayload,
 } from "../types/sync";
@@ -37,7 +38,8 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
  *
  * Alleen operaties die **nog nooit geprobeerd** zijn worden samengevoegd of
  * geschrapt. Een gefaalde operatie kan na een timeout tóch op de server zijn
- * aangekomen; die blijft daarom ongemoeid en niets wordt erin opgevouwen.
+ * aangekomen, en een create die verstuurd werd toen de app dichtging ook
+ * (LST-0109); die blijft daarom ongemoeid en niets wordt erin opgevouwen.
  * Alleen zijn plek kan veranderen: een `todo_list.delete` schuift ook dan mee
  * naar achteren (LST-0092).
  * Puur: de invoer wordt niet gewijzigd.
@@ -45,7 +47,7 @@ export const UNKNOWN_OPERATION_CODE = "LIJSTJES_UNKNOWN_OP";
 export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
   const out: (OutboxEntry | null)[] = [];
   const fresh = (entry: OutboxEntry | null | undefined): boolean =>
-    !!entry && !hasFailed(entry);
+    !!entry && !mayHaveArrived(entry);
   /** Index in `out` van de laatste nog niet geprobeerde operatie met deze sleutel. */
   const last = new Map<string, number>();
 
@@ -67,7 +69,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
 
   for (const entry of queue) {
     if (!fresh(entry)) {
-      out.push(entry); // gefaald: precies zo laten staan
+      out.push(entry); // misschien al aangekomen: precies zo laten staan
       continue;
     }
     switch (entry.type) {
@@ -353,8 +355,9 @@ export function pruneQueueForList(
  * - **Hierheen verhuisd door een wachtende wijziging:** op de server staat de
  *   taak mogelijk nog in zijn oude lijst, waar de cascade niet komt. Daarom
  *   komt er een `task.delete` achteraan (LST-0093). Een nog niet geprobeerde
- *   create blijft ervoor staan: die kan nu onderweg zijn. Is hij dat niet, dan
- *   haalt `compactOutbox` beide weg zonder request.
+ *   create blijft ervoor staan: bij een volle opslag ontbreekt `SENDING` en kan
+ *   hij toch onderweg zijn. Is hij dat niet, dan haalt `compactOutbox` beide
+ *   weg zonder request.
  * - **Oudere wachtrij zonder `fromTodoListId`:** de vorige wachtende operatie
  *   van de taak zegt waar hij stond. Is die er niet, dan is een verhuizing niet
  *   van een andere wijziging te onderscheiden en komt er geen `task.delete`:
@@ -409,7 +412,7 @@ export function pruneQueueForTodoList(
       case "task.create":
         return (
           !gone.has(entry.task.id) ||
-          (movedHere.has(entry.task.id) && !hasFailed(entry))
+          (movedHere.has(entry.task.id) && !mayHaveArrived(entry))
         );
       case "task.update":
         return !gone.has(entry.task.id);

@@ -6,7 +6,8 @@ import type { ListItem, Task, TodoList } from "./app";
  * De server wordt UITSLUITEND geschreven vanuit deze outbox, in FIFO-volgorde.
  * Deze types zijn ook de basis voor de sync-status: een entry met
  * `attempts > 0` of `lastError` is gefaald en wordt met backoff opnieuw
- * geprobeerd. Een entry met `parkedAt` is geparkeerd (#10): de server weigerde
+ * geprobeerd (`hasFailed`; een lege `lastError` is geen fout, zie `SENDING`).
+ * Een entry met `parkedAt` is geparkeerd (#10): de server weigerde
  * hem blijvend; hij blijft bewaard maar houdt de rest niet meer op. Zie
  * `src/lib/sync.ts`.
  */
@@ -50,6 +51,7 @@ interface OutboxEntryBase {
   opId: string;
   createdAt: string;
   attempts: number;
+  /** Ook het merkteken van een create die verstuurd wordt (`SENDING`). */
   lastError: string | null;
   /**
    * Postgres/PostgREST-foutcode van de laatste mislukte poging (bv. `23503`),
@@ -207,6 +209,18 @@ export type TaskOpPayload =
   | Omit<ReorderTodoListsOp, keyof OutboxEntryBase>;
 
 /**
+ * Een create die verstuurd wordt (LST-0109). Het staat in de opgeslagen
+ * wachtrij vóórdat het request weggaat: gaat de app dan dicht, dan is niet
+ * bekend of de create is aangekomen. Een lege `lastError`, omdat die korter is
+ * dan `null`: het merkteken past dus ook als de opslag vol is. Geen fout; lees
+ * het alleen via `hasFailed` en `mayHaveArrived`.
+ */
+export const SENDING: Pick<OutboxEntry, "lastError"> = { lastError: "" };
+
+/** Haalt `SENDING` weer weg: de server heeft de create zeker niet. */
+export const NOT_SENT: Pick<OutboxEntry, "lastError"> = { lastError: null };
+
+/**
  * Een pull waarvan het antwoord is weggegooid (of niet eens gevraagd), omdat
  * er intussen lokaal iets wijzigde (LST-0080). Geen fout, maar er is ook niets
  * binnengekomen: `useSync` haalt het later alsnog op.
@@ -218,7 +232,20 @@ export type PullResult = string | null | typeof PULL_DROPPED;
 
 /** Bepaalt of een entry gefaald is en dus in de UI als "fout" telt. */
 export function hasFailed(entry: OutboxEntry): boolean {
+  return mayHaveArrived(entry) && !isSending(entry);
+}
+
+/**
+ * Kan deze operatie al op de server staan: gefaald (bv. een timeout), of een
+ * create die verstuurd werd toen de app dichtging? Dan nooit samenvoegen of
+ * schrappen (§7.3).
+ */
+export function mayHaveArrived(entry: OutboxEntry): boolean {
   return entry.attempts > 0 || entry.lastError !== null;
+}
+
+function isSending(entry: OutboxEntry): boolean {
+  return entry.attempts === 0 && entry.lastError === SENDING.lastError;
 }
 
 /** Is deze operatie geparkeerd (blijvend geweigerd, #10)? */
