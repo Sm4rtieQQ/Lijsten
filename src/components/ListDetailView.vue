@@ -5,12 +5,12 @@ import { useArmedConfirm } from "../composables/useArmedConfirm";
 import { registerBackHandler } from "../composables/useBackNavigation";
 import { useDragReorder } from "../composables/useDragReorder";
 import { useLists } from "../composables/useLists";
+import AddInput from "./AddInput.vue";
 import EditableTitle from "./EditableTitle.vue";
 import ItemRow from "./ItemRow.vue";
 import SyncIndicator from "./SyncIndicator.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiIconButton from "./ui/UiIconButton.vue";
-import UiInput from "./ui/UiInput.vue";
 import type { ListItem } from "../types/app";
 
 const {
@@ -217,14 +217,9 @@ function onClearCompleted(): void {
         novalidate
         @submit.prevent="onAddItem"
       >
-        <UiInput
+        <AddInput
           v-model="newItemText"
-          variant="bare"
-          class="flex-1 px-3 placeholder:text-placeholder"
-          type="text"
-          maxlength="160"
-          placeholder="Wat wil je onthouden?"
-          autocomplete="off"
+          kind="item"
           aria-label="Nieuw item toevoegen"
         />
         <UiIconButton variant="solid" type="submit" label="Toevoegen">

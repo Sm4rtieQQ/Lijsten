@@ -149,6 +149,17 @@
   --container-pill-pending-time: calc(24px + 0.25rem + 11.54ch);
   --container-pill-pending: calc(19px + 0.25rem + 7.2ch);
   --container-pill-error: calc(19px + 0.25rem + 16.18ch);
+
+  /* Ruimte die een hint in een toevoegveld nodig heeft (`@max-hint-*:` in
+     AddInput): 2 × 12px naast de tekst, en de tekst in `ch`. Is er minder, dan
+     staat er een korte hint (LST-0138). `tokens.spec.ts` bewaakt de getallen. */
+  --container-hint-item: calc(24px + 15.04ch);
+  --container-hint-task: calc(24px + 15.95ch);
+
+  /* Ruimte die `Licht`, `Donker` en `Systeem` naast elkaar nodig hebben
+     (`@max-segments:` in UiSegmented): 36px aan rand en afstanden, en drie keer
+     het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
+  --container-segments: calc(36px + 18.2ch);
 }
 
 /*

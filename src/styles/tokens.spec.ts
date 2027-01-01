@@ -216,6 +216,57 @@ describe("ruimte in de sync-pill (LST-0115, LST-0124)", () => {
   });
 });
 
+/*
+ * Met een grote letter past de hint van een toevoegveld niet, en de keuze
+ * Licht, Donker, Systeem niet naast elkaar. Gemeten zoals bij de sync-pill,
+ * met DM Sans 400 (de hints) en 700 (de keuze), zonder afronding van letters.
+ */
+describe("ruimte voor hints en de keuze in het menu (LST-0138)", () => {
+  const add = sources["components/AddInput.vue"] ?? "";
+  const segmented = sources["components/ui/UiSegmented.vue"] ?? "";
+  const theme = sources["components/AccountMenu.vue"] ?? "";
+  const ITEM = 15.014; // Wat wil je onthouden?
+  const TASK = 15.928; // Wat moet er gebeuren?
+  const SYSTEM = 6.06; // Systeem
+
+  it.each([
+    ["--container-hint-item", 24, ITEM],
+    ["--container-hint-task", 24, TASK],
+    ["--container-segments", 36, 3 * SYSTEM],
+  ])("%s is net genoeg voor zijn tekst", (name, px, ch) => {
+    const value = /^calc\((\d+)px \+ ([\d.]+)ch\)$/.exec(
+      token(tokensCss, name) ?? "",
+    );
+    expect(Number(value?.[1])).toBe(px);
+    expect(Number(value?.[2])).toBeGreaterThanOrEqual(ch);
+    expect(Number(value?.[2])).toBeLessThan(ch + 0.05);
+  });
+
+  // De breedtes hierboven horen bij precies deze teksten.
+  it("de teksten zijn nog de gemeten teksten", () => {
+    expect(add).toContain('item: { long: "Wat wil je onthouden?"');
+    expect(add).toContain('task: { long: "Wat moet er gebeuren?"');
+    expect([...theme.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "Licht",
+      "Donker",
+      "Systeem",
+    ]);
+  });
+
+  it.each(["item", "task"])(
+    "%s: onder de grens maakt de lange hint plaats voor de korte",
+    (kind) => {
+      const at = `@max-hint-${kind}:`;
+      expect(add).toContain(`${at}placeholder:text-transparent`);
+      expect(add).toContain(`${at}peer-placeholder-shown:text-placeholder`);
+    },
+  );
+
+  it("onder de grens staat de keuze onder elkaar", () => {
+    expect(segmented).toContain("@max-segments:grid-flow-row");
+  });
+});
+
 /** De inhoud van het eerste blok `<selector> {` … `}` (zonder geneste blokken). */
 function block(css: string, selector: string): string {
   const start = css.indexOf(`${selector} {`);

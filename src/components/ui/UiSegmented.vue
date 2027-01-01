@@ -7,6 +7,11 @@ import { ref } from "vue";
  * `aria-checked="true"` en de stijl hangt aan dat attribuut. Toetsenbord
  * volgens het ARIA-radiopatroon: alleen de gekozen knop staat in de tabvolgorde
  * en pijltjes, Home en End kiezen en verplaatsen de focus.
+ *
+ * Past het langste label niet meer naast de andere, zoals met een grote letter
+ * op Android, dan staan de knoppen onder elkaar (LST-0138). De grens
+ * (`--container-segments`) is gemeten met `Systeem`: meet opnieuw bij andere
+ * opties.
  */
 const props = defineProps<{
   options: readonly { value: T; label: string }[];
@@ -42,28 +47,35 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 }
 
 const track =
-  "grid auto-cols-fr grid-flow-col gap-[2px] rounded-md border border-line bg-paper p-[3px]";
-/* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). */
+  "grid auto-cols-fr grid-flow-col gap-[2px] rounded-md border border-line bg-paper p-[3px] @max-segments:grid-flow-row";
+/* 36px hoog; het onzichtbare vlak maakt het klikvlak 44px (§9). Onder elkaar
+   vult het alleen de ruimte ertussen, anders valt het over de buurknop. */
 const segment =
-  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm";
+  "relative h-9 rounded-sm px-1 text-xs font-bold text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:text-ink aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-sm @max-segments:after:-inset-y-px";
 </script>
 
 <template>
-  <div role="radiogroup" :aria-label="label" :class="track">
-    <button
-      v-for="(option, index) in options"
-      :key="option.value"
-      ref="buttons"
-      type="button"
-      role="radio"
-      :class="segment"
-      :aria-checked="option.value === model ? 'true' : 'false'"
-      :tabindex="option.value === model ? 0 : -1"
-      :data-value="option.value"
-      @click="choose(index)"
-      @keydown="onKeydown($event, index)"
-    >
-      {{ option.label }}
-    </button>
+  <div
+    role="radiogroup"
+    :aria-label="label"
+    class="@container text-xs font-bold"
+  >
+    <div :class="track">
+      <button
+        v-for="(option, index) in options"
+        :key="option.value"
+        ref="buttons"
+        type="button"
+        role="radio"
+        :class="segment"
+        :aria-checked="option.value === model ? 'true' : 'false'"
+        :tabindex="option.value === model ? 0 : -1"
+        :data-value="option.value"
+        @click="choose(index)"
+        @keydown="onKeydown($event, index)"
+      >
+        {{ option.label }}
+      </button>
+    </div>
   </div>
 </template>
