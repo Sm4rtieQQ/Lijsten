@@ -110,12 +110,9 @@ const meta = computed(() => {
       :label="done ? 'Afvinken ongedaan maken' : 'Taak afvinken'"
       @click="emit('toggle')"
     />
-    <UiRowText
-      class="break-words"
-      data-testid="task-name"
-      @click="emit('toggle')"
-      >{{ task.name }}</UiRowText
-    >
+    <UiRowText data-testid="task-name" @click="emit('toggle')">{{
+      task.name
+    }}</UiRowText>
     <!-- Zichtbaar `was: 04-12`; een schermlezer krijgt de volle zin als
          sr-only tekst (een aria-label op een span wordt vaak overgeslagen). -->
     <span v-if="meta" class="flex-none text-xs text-muted">
