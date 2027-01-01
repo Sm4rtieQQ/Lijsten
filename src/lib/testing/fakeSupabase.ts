@@ -57,6 +57,8 @@ export interface FakeSupabaseOptions {
   hold?: (request: FakeRequest) => Promise<PgError | void> | null;
   /** Geen verbinding: elk request gooit `TypeError: Failed to fetch`. */
   offline?: () => boolean;
+  /** Het request komt aan, maar het antwoord niet: dezelfde fout als `offline`. */
+  answerLost?: () => boolean;
   /**
    * De rijlimiet van de server (PostgREST `db-max-rows`): een `select` geeft
    * er nooit meer, zonder fout. Geldt op elk niveau, dus ook per lijst voor de
@@ -155,7 +157,10 @@ function orderAndLimit(
   const orders = (request.orders ?? []).filter((o) => o.relation === relation);
   const sorted = [...rows].sort((a, b) => {
     for (const { column, ascending } of orders) {
-      const [x, y] = [a[column] as string, b[column] as string];
+      // Een ontbrekende `position` is 0, de default van de kolom.
+      const empty = column === "position" ? 0 : "";
+      const [x, y] = [a, b].map((row) => (row[column] ?? empty) as string);
+      if (x === undefined || y === undefined) continue;
       if (x < y) return ascending ? -1 : 1;
       if (x > y) return ascending ? 1 : -1;
     }
@@ -346,7 +351,12 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
           held
             ? held.then((error) => (error ? { data: null, error } : answer))
             : answer
-        ).then(resolve, reject);
+        )
+          .then((answer) => {
+            if (options.answerLost?.()) throw new TypeError("Failed to fetch");
+            return answer;
+          })
+          .then(resolve, reject);
       },
     };
     return chain;
