@@ -1,5 +1,6 @@
 import {
   hasFailed,
+  hasSendingMark,
   isParked,
   mayHaveArrived,
   type OutboxEntry,
@@ -84,12 +85,15 @@ export function withoutSent(
  * wordt erin opgevouwen.
  * Alleen zijn plek kan veranderen: een `todo_list.delete` schuift ook dan mee
  * naar achteren (LST-0092), en een `task.reorder` kan ook dan `SENT_PLACE`
- * krijgen (LST-0143). Twee uitzonderingen, allebei als het item of de
- * taak daarna verwijderd is; de delete zelf gaat dan altijd nog weg:
+ * krijgen (LST-0143). Uitzonderingen; een delete zelf gaat altijd nog weg:
  *
- * - een verhuizing die alleen het merkteken heeft, vervalt (LST-0118);
- * - een create vervalt ook als hij al geprobeerd is, met alles wat er van dat
- *   item of die taak nog achter wacht (LST-0106, LST-0129).
+ * - een verhuizing die alleen het merkteken heeft, vervalt als de taak daarna
+ *   verwijderd is (LST-0118);
+ * - een create vervalt ook als hij al geprobeerd is en het item of de taak
+ *   daarna verwijderd is, met alles wat er nog achter wacht (LST-0106, LST-0129);
+ * - een geweigerde `task.update` maakt plaats voor de volgende wijziging van die
+ *   taak, en een `task.create` waarvan de lijst niet bestond gaat als nieuwe
+ *   create met de stand van die wijziging (LST-0114).
  *
  * Puur: de invoer wordt niet gewijzigd.
  */
@@ -97,7 +101,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
   const out: (OutboxEntry | null)[] = [];
   const fresh = (entry: OutboxEntry | null | undefined): boolean =>
     !!entry && !mayHaveArrived(entry);
-  /** Index in `out` van de laatste nog niet geprobeerde operatie met deze sleutel. */
+  /** Index in `out` van de laatste operatie met deze sleutel die nog weg mag. */
   const last = new Map<string, number>();
 
   const remember = (key: string, entry: OutboxEntry): void => {
@@ -106,7 +110,8 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
   };
   const lookup = (key: string): number | undefined => {
     const index = last.get(key);
-    return index !== undefined && fresh(out[index]) ? index : undefined;
+    const entry = (index !== undefined && out[index]) || null;
+    return fresh(entry) || isReplaceable(entry) ? index : undefined;
   };
   /** Indexen in `out` van de `task.reorder`-operaties tot nu toe. */
   const taskReorders: number[] = [];
@@ -120,8 +125,7 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
    * De delete vervangt een al geprobeerde create van hetzelfde item of dezelfde
    * taak, met alles wat daar nog bij wacht (LST-0106, LST-0129). Weigert de
    * server de create blijvend, dan zou de delete er eeuwig achter wachten. De
-   * delete zelf gaat altijd weg: de create kan toch zijn aangekomen. Zonder
-   * create in de wachtrij verandert er niets (LST-0114).
+   * delete zelf gaat altijd weg: de create kan toch zijn aangekomen.
    */
   const replaceTriedCreate = (type: "item" | "task", id: string): void => {
     const own = (entry: OutboxEntry | null): boolean =>
@@ -135,7 +139,10 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
 
   for (const entry of queue) {
     if (!fresh(entry)) {
-      out.push(entry); // misschien al aangekomen: precies zo laten staan
+      // Misschien al aangekomen: precies zo laten staan.
+      if (isReplaceable(entry))
+        remember(`${entry.type}:${entry.task.id}`, entry);
+      else out.push(entry);
       continue;
     }
     switch (entry.type) {
@@ -192,7 +199,9 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
         const created = lookup(`task.create:${entry.task.id}`);
         const target = created !== undefined ? out[created] : null;
         if (target?.type === "task.create") {
-          const merged = { ...target, task: entry.task };
+          const merged: OutboxEntry = fresh(target)
+            ? { ...target, task: entry.task }
+            : createOutboxEntry({ type: "task.create", task: entry.task });
           const reordered = out
             .slice(created! + 1)
             .some(
@@ -256,16 +265,18 @@ export function compactOutbox(queue: readonly OutboxEntry[]): OutboxEntry[] {
       case "task.delete": {
         // Ook een verhuizing met alleen het merkteken (LST-0118): de delete
         // gaat op id, dus waar de server de taak nu heeft, maakt niet uit.
-        // Bleef ze staan en weigert de server haar, dan komt de delete nooit aan.
+        // Bleef ze staan en weigert de server haar, dan komt de delete nooit
+        // aan. Daarom vervalt ook een al geweigerde wijziging (LST-0114).
         out.forEach((earlier, index) => {
           if (
             earlier?.type === "task.update" &&
             earlier.task.id === entry.taskId &&
-            !hasFailed(earlier)
+            (!hasFailed(earlier) || wasRefused(earlier))
           )
             out[index] = null;
         });
-        if (lookup(`task.create:${entry.taskId}`) !== undefined) {
+        const created = lookup(`task.create:${entry.taskId}`);
+        if (created !== undefined && fresh(out[created])) {
           drop(`task.create:${entry.taskId}`);
           break; // nooit op de server geweest: niets te verwijderen
         }
@@ -534,6 +545,103 @@ export function pruneQueueForTodoList(
  */
 export function wasRefused(entry: OutboxEntry): boolean {
   return isParked(entry) || (entry.rejections ?? 0) > 0;
+}
+
+/**
+ * De lijst waarom de server dit nieuwe of verhuisde ding misschien weigerde: hij
+ * is er niet. De toegangsregels eisen die lijst en gaan vóór de foreign key, dus
+ * de code is `42501`; `23503` alleen als hij net daarna verdween. Geen bewijs:
+ * `42501` komt ook bij andere toegangsfouten (zie `reviveLists`).
+ */
+export function missingListOf(entry: OutboxEntry): string | null {
+  if (!wasRefused(entry)) return null;
+  if (entry.lastCode !== "42501" && entry.lastCode !== "23503") return null;
+  return targetOf(entry)?.listId ?? null;
+}
+
+/** Het nieuwe of verhuisde ding (`blockKeys`) en de lijst waar het heen gaat. */
+function targetOf(entry: OutboxEntry): { key: string; listId: string } | null {
+  if (entry.type === "item.create")
+    return { key: `item:${entry.item.id}`, listId: entry.item.listId };
+  if (entry.type !== "task.create" && entry.type !== "task.update") return null;
+  const { id, todoListId } = entry.task;
+  // Alleen een verhuizing: stond de taak al in die lijst, dan is hij mee weg.
+  if (entry.type === "task.update" && entry.fromTodoListId === todoListId)
+    return null;
+  return { key: `task:${id}`, listId: todoListId };
+}
+
+/**
+ * Mag een latere wijziging van dezelfde taak deze geweigerde vervangen
+ * (LST-0114)? Die schrijft de hele rij. Eindigde de laatste poging niet in een
+ * weigering, dan is die misschien toch aangekomen en blijft hij staan.
+ *
+ * Een create alleen als zijn lijst niet bestond (een andere lijst kan dat
+ * oplossen) en élke poging geweigerd is (`refusedOnly`). Kan een eerdere zijn
+ * aangekomen, dan zegt een weigering daarna niets: de toegangsregel gaat vóór
+ * het negeren van een dubbele. Een nieuwe create zou dan genegeerd worden, met
+ * de wijziging erin.
+ */
+function isReplaceable(
+  entry: OutboxEntry | null,
+): entry is Extract<OutboxEntry, { type: "task.create" | "task.update" }> {
+  if (!entry?.rejections || hasSendingMark(entry)) return false;
+  if (entry.type === "task.update") return true;
+  return (
+    entry.type === "task.create" &&
+    missingListOf(entry) !== null &&
+    entry.refusedOnly === true
+  );
+}
+
+/**
+ * Lijstjes of takenlijsten die elders verwijderd zijn terwijl hier iets nieuws
+ * voor ze wacht, komen terug met alleen dat nieuwe (LST-0114, LST-0146; keuze
+ * van de gebruiker). `ids`: welke. `queue`: hun creates staan voorop, en wat
+ * daarom geweigerd was mag weer weg. Een wijziging van wat al in de lijst stond
+ * weigert de server niet, dus die brengt hem niet terug. Kent `local` de lijst
+ * niet meer, dan is zijn titel onbekend en blijft alles wachten.
+ */
+export function reviveLists<T extends { id: string }>(
+  queue: readonly OutboxEntry[],
+  server: readonly T[],
+  local: readonly T[],
+  create: (list: T) => OutboxOpPayload,
+): { ids: Set<string>; queue: OutboxEntry[] } {
+  // Waar gaat wat geweigerd is nu heen? Na het samenvoegen: wat intussen
+  // verwijderd of verder verhuisd is, heeft zijn oude lijst niet meer nodig.
+  const refused = new Set(
+    queue.map((entry) => missingListOf(entry) && targetOf(entry)?.key),
+  );
+  const missing = new Set(
+    compactOutbox(queue).flatMap((entry) => {
+      const target = targetOf(entry);
+      return target && refused.has(target.key) ? [target.listId] : [];
+    }),
+  );
+  for (const { id } of server) missing.delete(id);
+  // Nog niet op de server, maar zijn create wacht al.
+  for (const entry of queue) {
+    if (entry.type === "list.create") missing.delete(entry.listId);
+    if (entry.type === "todo_list.create") missing.delete(entry.todoList.id);
+  }
+  const lists = local.filter(({ id }) => missing.has(id));
+  const ids = new Set(lists.map(({ id }) => id));
+  const waiting = queue.map((entry) => {
+    const id = missingListOf(entry);
+    if (id === null || !ids.has(id)) return entry;
+    const again = { ...entry };
+    delete again.parkedAt;
+    delete again.rejections;
+    return again;
+  });
+  return {
+    ids,
+    queue: [
+      ...lists.map((list) => createOutboxEntry(create(list))),
+      ...waiting,
+    ],
+  };
 }
 
 /** De taken waarvoor een `task.delete` wacht. */

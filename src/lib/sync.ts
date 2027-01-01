@@ -9,11 +9,13 @@ import {
   isPermanentError,
   nextBatch,
   readyEntries,
+  wasRefused,
   withoutSent,
 } from "./outbox";
 import {
   NOT_SENT,
   SENDING,
+  hasSendingMark,
   isParked,
   mayHaveArrived,
   type OutboxEntry,
@@ -138,8 +140,22 @@ const ALWAYS = (): boolean => true;
 /** Wat een mislukte poging aan een operatie verandert. */
 type FailureState = Pick<
   OutboxEntry,
-  "attempts" | "rejections" | "lastError" | "lastCode" | "parkedAt"
+  | "attempts"
+  | "rejections"
+  | "refusedOnly"
+  | "lastError"
+  | "lastCode"
+  | "parkedAt"
 >;
+
+/**
+ * Was deze operatie vóór dit request zeker niet aangekomen: nieuw, of alleen
+ * geweigerd (ook in een bundel: daar komt dan niets van aan)?
+ */
+function neverArrived(entry: OutboxEntry): boolean {
+  if (!mayHaveArrived(entry)) return true;
+  return entry.refusedOnly === true && !hasSendingMark(entry);
+}
 
 /**
  * De stand na een mislukte poging als de volledige niet past (LST-0119): nooit
@@ -302,7 +318,10 @@ export async function flushOutbox(
   const prepare = (batch: readonly OutboxEntry[]): boolean => {
     if (isCleared()) return false;
     const marked = batch.filter(
-      (entry) => needsMarker(entry) && !mayHaveArrived(entry),
+      (entry) =>
+        needsMarker(entry) &&
+        !hasSendingMark(entry) &&
+        (!mayHaveArrived(entry) || wasRefused(entry) || entry.refusedOnly),
     );
     for (const entry of marked) updated.set(entry.opId, SENDING);
     if (marked.length === 0 && takenOut === done.length) return true;
@@ -371,6 +390,8 @@ export async function flushOutbox(
         lastError: keepReason ? entry.lastError : lastError,
         lastCode: keepReason ? (entry.lastCode ?? null) : result.code,
       };
+      if (entry.type === "task.create")
+        next.refusedOnly = (permanent && neverArrived(entry)) || undefined;
       if (park) next.parkedAt = entry.parkedAt ?? new Date().toISOString();
       updated.set(entry.opId, next);
       if (park) block(entry);
@@ -419,7 +440,7 @@ export async function flushOutbox(
     const error =
       failure ??
       (parked.length > 0
-        ? (parked[0]!.lastError ?? "Onbekende synchronisatiefout")
+        ? parked[0]!.lastError || "Onbekende synchronisatiefout" // of SENDING
         : null);
     const meta: SyncMeta =
       kind === "tasks" && error === null && !missingTable
@@ -654,6 +675,9 @@ function primaryKeyOf(entry: OutboxEntry): string | null {
  * - Een taak die van lijst wisselt, of misschien (oudere wachtrij): na
  *   samenvoegen met de weg terug lijkt hij nooit weg geweest. Gaat die lijst
  *   dan weg, dan blijft de taak op de server in de andere staan (LST-0118).
+ *
+ * Ook bij een herhaling na een weigering: `compactOutbox` mag een geweigerde
+ * wijziging vervangen, een misschien aangekomen niet (LST-0114).
  *
  * Al het andere doet bij een tweede keer versturen gewoon zijn werk.
  */

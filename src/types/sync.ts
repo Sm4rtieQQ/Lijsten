@@ -65,6 +65,12 @@ interface OutboxEntryBase {
    */
   rejections?: number;
   /**
+   * Alleen bij een `task.create`: de server weigerde élke poging, dus de taak is
+   * zeker niet aangekomen (LST-0114). Ontbreekt = onbekend, ook in oudere
+   * wachtrijen.
+   */
+  refusedOnly?: true | undefined;
+  /**
    * ISO-tijdstip waarop de operatie geparkeerd werd (#10): de server weigerde
    * hem blijvend. Hij blijft bewaard (tot de gebruiker verwijdert waar hij over
    * gaat), gaat niet meer automatisch opnieuw en houdt de rest van de wachtrij
@@ -214,8 +220,8 @@ export type TaskOpPayload =
  * (LST-0109). Het staat in de opgeslagen wachtrij vóórdat het request weggaat:
  * gaat de app dan dicht, dan is niet bekend of de operatie is aangekomen. Een
  * lege `lastError`, omdat die korter is dan `null`: het merkteken past dus ook
- * als de opslag vol is. Geen fout; lees het alleen via `hasFailed` en
- * `mayHaveArrived`.
+ * als de opslag vol is. Geen fout; lees het alleen via `hasFailed`,
+ * `mayHaveArrived` en `hasSendingMark`.
  */
 export const SENDING: Pick<OutboxEntry, "lastError"> = { lastError: "" };
 
@@ -240,15 +246,21 @@ export function hasFailed(entry: OutboxEntry): boolean {
 /**
  * Kan deze operatie al op de server staan: gefaald (bv. een timeout), of een
  * create of verhuizing die verstuurd werd toen de app dichtging? Dan nooit
- * samenvoegen, en alleen schrappen als het item of de taak daarna verwijderd is
+ * samenvoegen, en alleen schrappen als het item of de taak daarna verwijderd is,
+ * of als de server een taak weigerde en er een latere wijziging van is
  * (`compactOutbox`, §7.3).
  */
 export function mayHaveArrived(entry: OutboxEntry): boolean {
   return entry.attempts > 0 || entry.lastError !== null;
 }
 
+/** Draagt deze operatie `SENDING`, ook bij een herhaling (`attempts` > 0)? */
+export function hasSendingMark(entry: OutboxEntry): boolean {
+  return entry.lastError === SENDING.lastError;
+}
+
 function isSending(entry: OutboxEntry): boolean {
-  return entry.attempts === 0 && entry.lastError === SENDING.lastError;
+  return entry.attempts === 0 && hasSendingMark(entry);
 }
 
 /** Is deze operatie geparkeerd (blijvend geweigerd, #10)? */
@@ -268,6 +280,7 @@ function isOutboxEntry(value: unknown): value is OutboxEntry {
       v.lastCode === null ||
       typeof v.lastCode === "string") &&
     (v.rejections === undefined || typeof v.rejections === "number") &&
+    (v.refusedOnly === undefined || v.refusedOnly === true) &&
     (v.parkedAt === undefined || typeof v.parkedAt === "string") &&
     typeof v.type === "string"
   );

@@ -3,6 +3,7 @@ import {
   deletedTaskIds,
   pinnedKeys,
   pruneQueueForTodoList,
+  reviveLists,
 } from "../lib/outbox";
 import { mergeTodoLists } from "../lib/pullMerge";
 import { replayTodoLists } from "../lib/replayQueue";
@@ -230,12 +231,24 @@ async function pullFromServer(): Promise<PullResult> {
     return PULL_DROPPED; // lokale state blijft leidend; `useSync` haalt later in
   }
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]); // zie useLists
+  const revived = reviveLists(
+    loadTaskQueue(user, browserStorage),
+    result.data,
+    todoLists.value,
+    (todoList) => ({ type: "todo_list.create", todoList }),
+  );
+  for (const id of revived.ids) pinned.add(`todo:${id}`);
   const merged = mergeTodoLists(result.data, todoLists.value, pinned);
   todoLists.value = merged;
   // Vóór het opslaan: dat gooit bij een volle opslag, en de lijsten zijn dan
   // wel binnen (LST-0090).
   todoListsKnown.value = true;
   saveTodoLists(user, merged, browserStorage);
+  if (revived.ids.size > 0) {
+    // De volgorde zet hem terug op zijn plek. Als laatste, om dezelfde reden.
+    const todoListIds = merged.map((list) => list.id);
+    enqueue({ type: "todo_list.reorder", todoListIds }, revived.queue);
+  }
   return null;
 }
 

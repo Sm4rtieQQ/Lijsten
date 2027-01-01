@@ -4,6 +4,7 @@ import {
   createOutboxEntry,
   pinnedKeys,
   pruneQueueForList,
+  reviveLists,
 } from "../lib/outbox";
 import { mergeLists } from "../lib/pullMerge";
 import { replayLists } from "../lib/replayQueue";
@@ -206,12 +207,25 @@ async function pullFromServer(): Promise<PullResult> {
   // Vóór én na: een ander tabblad kan een geparkeerde operatie intussen
   // verstuurd hebben, terwijl het antwoord nog van daarvoor is.
   const pinned = new Set([...pinnedBefore, ...pinnedAfter]);
+  const revived = reviveLists(
+    loadQueue(user, browserStorage),
+    data,
+    lists.value,
+    (list) => ({ type: "list.create", listId: list.id, title: list.title }),
+  );
+  for (const id of revived.ids) pinned.add(`list:${id}`);
   const merged = mergeLists(data, lists.value, pinned);
   lists.value = merged;
   listsKnown.value = true;
   saveLists(user, merged, browserStorage);
   // Op een ander apparaat verwijderd → terug naar het overzicht.
   ensureActiveListExists();
+  if (revived.ids.size > 0) {
+    // De volgorde zet hem terug op zijn plek. Als laatste: dit gooit bij een
+    // volle opslag, en de lijsten zijn dan wel binnen (LST-0090).
+    const listIds = merged.map((list) => list.id);
+    enqueue({ type: "list.reorder", listIds }, revived.queue);
+  }
   return null;
 }
 

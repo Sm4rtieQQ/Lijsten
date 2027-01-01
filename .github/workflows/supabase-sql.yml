@@ -161,8 +161,10 @@ jobs:
           rollback;
           SQL
       # RLS: als ingelogde gebruiker A (de rol `authenticated` met A in de
-      # JWT-claims) mag een taak alleen in een eigen lijst. Ook in één
-      # transactie die terugrolt.
+      # JWT-claims) mag een taak alleen in een eigen lijst. Bestaat de lijst niet
+      # (elders verwijderd), dan weigert de RLS (42501) vóór de foreign key
+      # (23503), ook een create die al aankwam; de app leest die code
+      # (`missingListOf`, LST-0114). Ook in één transactie die terugrolt.
       - name: Controleer de RLS van tasks per lijst
         run: |
           psql -U supabase_admin -v ON_ERROR_STOP=1 <<'SQL'
@@ -196,6 +198,41 @@ jobs:
               raise exception 'taak naar andermans lijst verplaatst';
             exception when insufficient_privilege then
               raise notice 'taak naar andermans lijst verplaatsen geweigerd';
+            end;
+            begin
+              insert into public.tasks (owner_id, todo_list_id, name) values
+                ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000f1', 'lijst weg');
+              raise exception 'taak in een verwijderde lijst is geaccepteerd';
+            exception when insufficient_privilege then
+              raise notice 'taak in een verwijderde lijst geweigerd';
+            end;
+            begin
+              insert into public.tasks (id, owner_id, todo_list_id, name)
+                select id, owner_id, '00000000-0000-0000-0000-0000000000f1', name
+                from public.tasks where name = 'eigen lijst'
+                on conflict (id) do nothing;
+              raise exception 'herhaalde taak in een verwijderde lijst is geaccepteerd';
+            exception when insufficient_privilege then
+              raise notice 'herhaalde taak in een verwijderde lijst geweigerd';
+            end;
+            begin
+              update public.tasks set todo_list_id = '00000000-0000-0000-0000-0000000000f1'
+                where name = 'eigen lijst';
+              raise exception 'taak naar een verwijderde lijst verplaatst';
+            exception when insufficient_privilege then
+              raise notice 'taak naar een verwijderde lijst verplaatsen geweigerd';
+            end;
+            -- In een eigen lijst mag het wel: de weigering hierna komt dus van RLS.
+            insert into public.lists (id, owner_id, title) values
+              ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-00000000000a', 'eigen lijst');
+            insert into public.list_items (list_id, text) values
+              ('00000000-0000-0000-0000-0000000000f2', 'mag wel');
+            begin
+              insert into public.list_items (list_id, text) values
+                ('00000000-0000-0000-0000-0000000000f1', 'lijst weg');
+              raise exception 'item in een verwijderde lijst is geaccepteerd';
+            exception when insufficient_privilege then
+              raise notice 'item in een verwijderde lijst geweigerd';
             end;
           end
           $$;

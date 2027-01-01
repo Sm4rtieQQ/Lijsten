@@ -66,6 +66,11 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 - Verwijder je een takenlijst met een taak die je meer dan 90 dagen geleden hebt afgerond, dan
   verdwijnt de lijst ook op je andere apparaten als de server een wijziging van die taak had
   geweigerd. Eerder kon de lijst daar blijven staan.
+- Zet je een taak of item in een lijst die je op een ander apparaat net verwijderde, dan komt die lijst na
+  ongeveer een minuut terug, met alleen het nieuwe erin. Eerder verdween de taak of het item van je
+  scherm en bleef de synchronisatie rood (LST-0114, LST-0146).
+- Verplaats of verwijder je een taak die de server weigerde, dan komt dat nu aan. Eerder bleef het wachten
+  en bleef de synchronisatie rood (LST-0114).
 
 ### Taken
 

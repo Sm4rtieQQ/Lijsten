@@ -156,10 +156,13 @@ describe("compactOutbox — verhuisde taak en de delete van zijn oude lijst (LST
     expect(after.tasks).toMatchObject([{ todo_list_id: B, name: "x" }]);
   });
 
-  it("een geparkeerde verhuizing: de delete en de wijziging wachten", async () => {
-    const queue = [parked(update(B)), deleteList(A), update(B, { name: "x" })];
-    const after = await flush(queue, [A]);
-    expect(after.left).toEqual(queue);
+  it("een geparkeerde verhuizing: de wijziging vervangt hem, de delete wacht (LST-0114)", async () => {
+    const [del, last] = [deleteList(A), update(B, { name: "x" })];
+    const after = await flush([parked(update(B)), del, last], [A]);
+    expect(after.left).toMatchObject([
+      { opId: last.opId, rejections: 1, lastCode: "23503" },
+      del,
+    ]);
     expect(after.lists).toEqual([A]);
     expect(after.tasks).toMatchObject([{ id: TASK, todo_list_id: A }]);
   });

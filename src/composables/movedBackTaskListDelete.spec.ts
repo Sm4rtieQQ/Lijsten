@@ -293,9 +293,8 @@ describe("de app ging dicht tijdens de verhuizing (LST-0118)", () => {
     expect(useSync().status.value).toBe("pending");
   });
 
-  // Bekende grens: zoals een mislukte poging met de app open.
   it.each(ENDINGS.filter(({ arrives }) => !arrives))(
-    "B intussen elders verwijderd, $name: de weg terug wacht",
+    "B intussen elders verwijderd, $name: de weg terug komt aan (LST-0114)",
     async (ending) => {
       const { A, B, taskId } = await movedToB(ending);
       server.tables.get("todo_lists")!.delete(B!);
@@ -303,11 +302,10 @@ describe("de app ging dicht tijdens de verhuizing (LST-0118)", () => {
       setOnline(true);
       offline = false;
       for (let i = 0; i < 4; i += 1) await syncWithServer();
-      expect(loadTaskQueue(USER)).toMatchObject([
-        { parkedAt: expect.any(String), task: { todoListId: B } },
-        { attempts: 0, task: { todoListId: A, name: "T2" } },
+      expect(loadTaskQueue(USER)).toEqual([]);
+      expect(server.rows("tasks")).toMatchObject([
+        { todo_list_id: A, name: "T2" },
       ]);
-      expect(server.rows("tasks")).toMatchObject([{ todo_list_id: A }]);
       expect(TASKS.tasks.value).toMatchObject([{ name: "T2", todoListId: A }]);
     },
   );

@@ -4,6 +4,7 @@ import {
   discardedCreations,
   discardEntry,
   discardsLater,
+  missingListOf,
   nextRetryAttempt,
   pinnedKeys,
 } from "../lib/outbox";
@@ -570,6 +571,9 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
   // NL-fout + error-status, en `flushing` komt in `finally` altijd vrij — de
   // status blijft nooit hangen op `syncing`.
   try {
+    const parkedBefore = new Set(
+      loadAllQueues(userId).flatMap((e) => (isParked(e) ? [e.opId] : [])),
+    );
     // Eerst de lijsten, dan de taken (LST-0039), allebei binnen dit slot. Een
     // fout in de ene wachtrij houdt de andere niet op.
     const lists = await flushOutbox(userId, supabase, browserStorage, {
@@ -622,6 +626,14 @@ async function doFlush(retryParked: boolean): Promise<FlushOutcome> {
     // wacht) over: wel pullen, rond hun sleutels (LST-0059).
     const listsDone = pinnedKeys(lists.queue) !== null;
     const tasksDone = pinnedKeys(tasks.queue) !== null;
+    // Nu geparkeerd, misschien omdat zijn lijst elders verwijderd is: alleen
+    // een pull weet dat, en brengt hem dan terug (`reviveLists`, LST-0114).
+    const lostList = (entry: OutboxEntry): boolean =>
+      isParked(entry) &&
+      !parkedBefore.has(entry.opId) &&
+      missingListOf(entry) !== null;
+    if (lists.queue.some(lostList)) owedPulls.add("lists");
+    if (tasks.queue.some(lostList)) owedPulls.add("tasks");
     const overtaken: QueueKind[] = [];
     if (lists.ok && !listsDone) overtaken.push("lists");
     if (tasks.ok && !tasksDone && !tasks.missingTable) overtaken.push("tasks");
