@@ -170,7 +170,7 @@ function shortState(
 ): OutboxEntry {
   const { attempts, rejections = 0 } = next;
   if (attempts === undefined)
-    return next.lastError === "" ? { ...stored, ...SENDING } : stored;
+    return hasSendingMark(next) ? { ...stored, ...SENDING } : stored;
   const longer = String(attempts).length > String(stored.attempts).length;
   const short: OutboxEntry = {
     ...stored,
