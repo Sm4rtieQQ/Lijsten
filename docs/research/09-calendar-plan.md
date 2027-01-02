@@ -6,6 +6,9 @@ Navigator: calendar · 2026-12-30 · read-only research, nothing is built.
 Page for the user to approve: <https://claude.ai/artifact/B7CbDjYun57Twf4r7ofqxi#lst-0075-plan>
 Code read: worktree `Lijsten-lst-0079`, branch `feat/lst-0079-task-pencil`, HEAD `2dee70b` (has LST-0074 and LST-0079; the build stacks on it). All `file:line` below are in that worktree.
 
+> **Changed later (2027-01-02):** the calendar is part of 1.6.0. Where this plan says its changelog lines
+> go under `Nog niet uitgebracht` and not under 1.6.0, that no longer holds.
+
 ## 1. Question
 
 The user chose option C of LST-0075, the calendar overview of a task list (d4, 2026-12-30). Wanted: a plan a crewmate can build without choosing anything, a split into a short stack of PRs, and every point the drawing leaves open that the person using the app would see.

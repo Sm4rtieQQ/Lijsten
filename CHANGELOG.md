@@ -86,7 +86,7 @@ korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
   een kleine letter in de browser.
 - Wacht een verwijderknop op je bevestiging, dan annuleert de terugknop van Android eerst dat. Daarna
   ga je terug naar het overzicht.
-- Een schermlezer leest bij elke verwijderknop voor welk lijstje of item je verwijdert.
+- Een schermlezer leest bij de verwijderknop van een lijstje of item om welk lijstje of item het gaat.
 
 ### Synchroniseren
 

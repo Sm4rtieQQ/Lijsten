@@ -424,6 +424,9 @@ contrast is not raised again. Later drawings use the existing tokens as they are
 
 ## Choice 5 · Report 27: "Wat is er nieuw" after an update
 
+> **Changed later (2027-01-02):** the popup is part of 1.6.0 after all, with its own three lines. The
+> timing below was right on 2026-12-30 and no longer holds.
+
 Drawing: https://claude.ai/artifact/B7CbDjYun57Twf4r7ofqxi#report-27
 
 ### The decision
