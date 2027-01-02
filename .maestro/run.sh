@@ -416,10 +416,11 @@ summary "| Stap | Resultaat |"
 summary "| --- | --- |"
 
 adb install -r "$APK" > /dev/null
-# LST-0155: op een trage runner laat een tik soms pas na de grens van Android
-# (400 ms) los. Dan telt hij als lang indrukken: tekst geselecteerd, geen klik.
-# Dit is een grens, geen wachttijd; geen flow drukt met opzet lang in. Zet hem
-# vóór de eerste start van de app: een draaiende app neemt hem niet over.
+# LST-0155: reageert de app traag op een tik, dan kan Android die als lang
+# indrukken zien (grens: 400 ms): tekst geselecteerd, geen klik. Dit is een
+# grens, geen wachttijd; geen flow drukt met opzet lang in. Zet hem vóór de
+# eerste start van de app: een draaiende app neemt hem niet over. De controle
+# toont alleen dat de waarde is opgeslagen, niet dat de app hem volgt.
 adb shell settings put secure long_press_timeout 10000
 PRESS_LIMIT="$(adb shell settings get secure long_press_timeout)"
 if [ "$PRESS_LIMIT" != 10000 ]; then

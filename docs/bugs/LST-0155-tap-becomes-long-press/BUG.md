@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-02
 **Issue:** LST-0155 (Kendo, project LST)
-**Status:** Fixing
+**Status:** Fix in place, checked without an emulator run; the Android run after the merge is open
 
 ## Problem
 
@@ -69,16 +69,47 @@ Rejected:
 
 ## Fix
 
-`.maestro/run.sh`, device setup, right after the install and before the app starts for the first time: `settings put secure long_press_timeout 10000`. The script reads the value back and stops with an error when it is not 10000, so an emulator image that ignores the setting does not go unnoticed. No app code and no flow changed.
+`.maestro/run.sh`, device setup, right after the install and before the app starts for the first time: `settings put secure long_press_timeout 10000`. The script reads the value back and stops with an error when it is not 10000. That catches a write that fails or is refused. It does not show that the app uses the value: an image that stores it and ignores it would pass. No app code and no flow changed.
 
 Not proven:
 
 - That the delay between press and release happened on the GitHub runner (see Root Cause).
+- That an app on the API 35 image follows the setting. Measured on API 36 only.
 - That Maestro's tap on the API 35 image behaves like `adb shell input tap` on API 36. The flows themselves were not run locally: they need the live Supabase project.
 - That the drag flows are unaffected. Expected from reading the script (`input swipe` moves at once); the Android run after the merge checks it.
-- An app that stalls for about 5 s or more still fails, as "not responding".
+
+Known limit: an app that stalls too long still fails, as "not responding". Measured at 8 s; 4 s still gave a click. Android's own boundary is about 5 s.
 
 ## Verification
+
+**Verified:** 2027-01-02 by bug-fix-verifier
+**Reviewed against commit:** 24fc246
+**Score:** 8 / 10
+**Verdict:** PASS (requires developer confirmation)
+
+The confirmation is the Android run after the merge. The original failure was not reproduced again here: no emulator, Supabase project or GitHub job was used.
+
+### Reproduction
+
+**Manual repro (3c):** static verification against the post-fix code.
+
+- `.maestro/run.sh`: the setting comes right after `adb install` and before every start of the app (the first one is the `launchApp` with `clearState` in `layout-logged-out`). Clearing app data does not reset a secure setting, and no flow or script line changes it again.
+- The new lines were run on their own under `set -euo pipefail` with a stand-in `adb` function and an `EXIT` trap. Read-back `10000`: the script goes on. Read-back `400` or `null`, or a failing `put` or `get`: exit code 1, and the trap runs. `bash -n` passes. `shellcheck` is not installed here; the workflow runs it before the flows.
+- No flow uses `longPress`. The drags are `adb shell input swipe` over 2000 ms, which moves from the start, and the swipes in the flows are moving gestures too. A higher limit gives these more room, not less. No long-press handling was found in `src`.
+- The flow facts in Reproduction Steps and Root Cause match the YAML files and the order in `run.sh`.
+- The measurements in the table support the choice: at 400 ms a slow app turns a tap into a long press, at 10 s it does not, and raising the limit while the app runs has no effect. These measurements were read, not repeated.
+
+### Regression scan
+
+| File | Change | Note |
+|------|--------|------|
+| `.maestro/run.sh` (device setup) | OK | Ten added lines; no other behaviour changed, no error handling removed. |
+| `.maestro/run.sh` (new comment) | MINOR, fixed | It said as a fact that on a slow runner a tap sometimes lets go after 400 ms. For the runner this is an inference, as Root Cause says. Reworded after the review. |
+| `docs/bugs/LST-0155-tap-becomes-long-press/BUG.md` | OK | Proven, likely and not proven are kept apart. The 5 s "not responding" boundary is Android's; locally 4 s and 8 s were measured, nothing in between. |
+
+### Required fixes before PR
+
+None. Open until the Android run after the merge: that the API 35 image takes the setting and that the flows, drags included, pass. One green run does not prove the failure is gone (see Notes).
 
 ## Notes / Follow-ups
 
