@@ -167,9 +167,9 @@ describe("findWhatsNewProblem — elke release kiest (AGENTS.md §10.2)", () => 
     expect(problem(block + block)).toContain("6 regels");
   });
 
-  it("geldt pas na 1.6.0", () => {
-    expect(findWhatsNewProblem(changelog, "1.6.0")).toBeNull();
+  it("geldt vanaf 1.6.0", () => {
     expect(findWhatsNewProblem(changelog, "1.5.1")).toBeNull();
+    expect(findWhatsNewProblem(changelog, "1.6.0")).toContain("geen blok");
     expect(findWhatsNewProblem(changelog, "1.7.0")).toContain("geen blok");
   });
 

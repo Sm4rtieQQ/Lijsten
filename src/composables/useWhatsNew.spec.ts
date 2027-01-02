@@ -51,6 +51,34 @@ describe("useWhatsNew — wanneer de popup vanzelf opent (§8.21)", () => {
     expect(start()).toBe(true);
   });
 
+  it("van 1.5.1 naar 1.6.0: wie al lijstjes op het toestel heeft ziet hem één keer, een nieuwe gebruiker niet", () => {
+    run("1.6.0", "1.6.0");
+    // Letterlijk wat 1.5.1 bewaarde; een geziene versie kende die nog niet.
+    localStorage.setItem(
+      "lijstjes:data:a",
+      JSON.stringify([
+        {
+          id: "0b9f7c1e-5a52-4d0e-9a0c-3f1d2b7c8e90",
+          title: "Boodschappen",
+          createdAt: "2026-11-18T09:00:00.000Z",
+          items: [
+            {
+              id: "6d1f0a34-2c8b-4f7e-8b1d-9e5a4c3b2f10",
+              listId: "0b9f7c1e-5a52-4d0e-9a0c-3f1d2b7c8e90",
+              text: "Melk",
+              done: false,
+              position: 0,
+              createdAt: "2026-11-18T09:01:00.000Z",
+            },
+          ],
+        },
+      ]),
+    );
+    expect(start("a")).toBe(true);
+    expect(start("a")).toBe(false);
+    expect(start("nieuw")).toBe(false);
+  });
+
   it("een nieuwe installatie, nieuw toestel of opnieuw inloggen krijgt geen popup", () => {
     expect(start()).toBe(false);
     expect(loadSeenVersion("a")).toBe("1.7.0");
