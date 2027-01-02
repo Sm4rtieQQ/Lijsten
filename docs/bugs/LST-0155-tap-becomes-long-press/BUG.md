@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-02
 **Issue:** LST-0155 (Kendo, project LST)
-**Status:** Diagnosed (fix not chosen, not approved)
+**Status:** Diagnosed (fix proposed, not approved)
 
 ## Problem
 
@@ -25,7 +25,21 @@ Path 3c. It happens by chance on a slow GitHub runner. Evidence from the report 
 | Tap "Maak lijstje" (sync-overview, list A) | 2.7 s | 11.5 s |
 | Type an item in an open list, no dialog | 0.6 to 0.8 s | not reached |
 
-Local check, API 36 emulator, Chrome, a static page with one button, press timeout at the default 400 ms: a press held for 2 s selects the word on the button and opens the same text menu. Seen in one screenshot.
+Local measurement (API 36 emulator, 2 cores, software GPU, WebView 133): a small offline test app with one WebView, a dialog with a blurred backdrop and a button "Maak lijstje". The page logs click, selection and text menu. "Slow app" means the app's UI thread stalls for that time on the press; the tap itself is a normal `adb shell input tap`.
+
+| Press limit | Press | Result |
+| --- | --- | --- |
+| 400 ms (default) | normal tap | click, 3 of 3 |
+| 400 ms | normal tap, app slow for 1.5 s | "lijstje" selected, text menu, no click, 3 of 3 |
+| 400 ms | normal tap, app slow for 4 s | the same, 1 of 1 |
+| 400 ms | held for 2 s | the same, 3 of 3 |
+| 10 s | normal tap, app slow for 1.5 s | click, 3 of 3 |
+| 10 s | normal tap, app slow for 4 s | click, 3 of 3 |
+| 10 s | held for 2 s | click, 3 of 3 |
+| 10 s | held for 12 s | "lijstje" selected, text menu, 1 of 1 |
+| 10 s | normal tap, app slow for 8 s | no click, Android reports "not responding" (ANR), 2 of 2 |
+| 400 ms, raised to 10 s while the app runs | held for 2 s | "lijstje" selected, text menu, 2 of 2 |
+| 400 ms, `user-select: none` on the button | held for 2 s, or app slow for 1.5 s | no selection, but also no click, 4 of 4 |
 
 ## Root Cause
 
@@ -33,9 +47,9 @@ Local check, API 36 emulator, Chrome, a static page with one button, press timeo
 
 **Later flows:** Terugkeren en opstarten, Swipe in een lijst and Taken show the same open dialog with the text menu at their failing step. They start without a restart of the app (`stopApp: false`). Lijst elders verwijderd starts cold, which clears the dialog, and passed. §6 donker bekijken failed because the task list that Taken should have made did not exist ("Nog geen takenlijsten").
 
-**Likely, not proven:** the release came late because the emulator was slow while the dialog was open. Android's limit for a long press is 400 ms. The time between press and release is not in the report.
+**Shown locally, not measured on GitHub:** a normal tap becomes a long press when the app is slow to handle the press. The release then arrives after Android's limit of 400 ms. This gives exactly the state of the failed run. The report does not hold the time between press and release, so that this delay happened on the runner is an inference from the slow steps.
 
-**Likely, not proven:** the blurred backdrop of the dialog (`backdrop:backdrop-blur-scrim` in `src/components/ui/UiDialog.vue`) makes drawing slow without a GPU. Typing in the dialog is about 10 times slower than typing in an open list, also in the passing run. Nothing was measured without the blur.
+**Likely, not proven:** the blurred backdrop of the dialog (`backdrop:backdrop-blur-scrim` in `src/components/ui/UiDialog.vue`) adds to the slowness without a GPU. Typing 8 characters in the test app took 421 to 739 ms with the blur and 282 to 472 ms without it (3 times each). That is less than the difference in the real runs, so it is not the whole explanation.
 
 **Ruled out:** an old screen seen by Maestro; typing that had no effect; case 2b (the back button while editing an item).
 
@@ -43,10 +57,15 @@ No app fault found. A long press on a button that does not click is normal on An
 
 ## Chosen Approach
 
-None yet. Candidates:
+Proposed, not approved: raise Android's press limit on the test emulator to 10 s, in `.maestro/run.sh`, before the app starts for the first time (a running app does not take it on). 10 s is above the 5 s after which Android calls an app "not responding": a slower app then fails as that, not as a long press.
 
-1. Raise Android's own press limit on the test emulator, before the app starts: `adb shell settings put secure long_press_timeout <ms>` in `.maestro/run.sh`. No flow uses a long press (`longPress` does not occur in `.maestro`). It is a limit, not a wait, so no step gets slower and a real failure still fails. **Not tested:** whether the WebView follows this setting, and whether it needs a restart of the app.
-2. `user-select: none` on buttons in the app. Changes the app, and it is not known whether a long press then gives a click.
+It is a limit, not a wait: no step gets slower, nothing is repeated. No flow uses a long press (`longPress` does not occur in `.maestro`), and the drags move at once.
+
+Rejected:
+
+- `user-select: none` on the buttons: removes the selection, but there is still no click.
+- A second tap when the dialog is still open: hides a button that does not work.
+- A longer wait for "Alle lijstjes": the click never comes.
 
 ## Fix
 
@@ -54,6 +73,7 @@ None yet. Candidates:
 
 ## Notes / Follow-ups
 
-- The local series with the raised limit gave no usable result: the text readout of the script stayed empty in Chrome. Repeat it with a screenshot per press.
+- Run 53212811585 on fe15470 passed all flows without a fix. The failure comes and goes, so one green run after the fix proves nothing.
+- With the raised limit the flows no longer notice it when a slow app turns a user's tap into a long press. No flow tests that on purpose.
 - Maestro's own code was not read; how it times press and release is unknown.
 - `new-todo-list.yaml` has the same shape (dialog, type, tap) and the same risk.
