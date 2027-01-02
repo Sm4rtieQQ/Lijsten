@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-02
 **Issue:** LST-0155 (Kendo, project LST)
-**Status:** Fix in place, checked without an emulator run; the Android run after the merge is open
+**Status:** Fix merged (#171); the Android run after the merge passed. One green run does not prove that the failure is gone
 
 ## Problem
 
@@ -76,9 +76,14 @@ Not proven:
 - That the delay between press and release happened on the GitHub runner (see Root Cause).
 - That an app on the API 35 image follows the setting. Measured on API 36 only.
 - That Maestro's tap on the API 35 image behaves like `adb shell input tap` on API 36. The flows themselves were not run locally: they need the live Supabase project.
-- That the drag flows are unaffected. Expected from reading the script (`input swipe` moves at once); the Android run after the merge checks it.
 
 Known limit: an app that stalls too long still fails, as "not responding". Measured at 8 s; 4 s still gave a click. Android's own boundary is about 5 s.
+
+## Result after the merge
+
+Android run 53280337866 on 2601ae1 (2027-01-02) passed all flows, the three drag flows included (Lijst slepen, Item slepen, Taak slepen). The script went past the read-back, so the API 35 image stores the value.
+
+Still not shown: that the app on that image follows the setting, and that the failure is gone. It comes and goes, and runs without the fix passed too.
 
 ## Verification
 
@@ -109,7 +114,7 @@ The confirmation is the Android run after the merge. The original failure was no
 
 ### Required fixes before PR
 
-None. Open until the Android run after the merge: that the API 35 image takes the setting and that the flows, drags included, pass. One green run does not prove the failure is gone (see Notes).
+None. Open at the time of this review, until the Android run after the merge (see Result after the merge): that the API 35 image takes the setting and that the flows, drags included, pass. One green run does not prove the failure is gone (see Notes).
 
 ## Notes / Follow-ups
 
