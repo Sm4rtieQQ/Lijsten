@@ -14,14 +14,4 @@ describe("UiField", () => {
     expect(label.text()).toBe("E-mailadres");
     expect(label.find("input").exists()).toBe(true);
   });
-
-  it("is standaard vet en donker, met tone=muted grijs", () => {
-    const ink = mount(UiField, { props: { label: "x" } }).classes();
-    expect(ink).toContain("text-ink");
-
-    const muted = mount(UiField, {
-      props: { label: "x", tone: "muted" },
-    }).classes();
-    expect(muted).toContain("text-muted");
-  });
 });

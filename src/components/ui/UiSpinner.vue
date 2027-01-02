@@ -5,15 +5,15 @@
 withDefaults(defineProps<{ size?: "sm" | "lg" }>(), { size: "sm" });
 
 const sizes = {
-  sm: "size-[11px] border-[1.5px]",
-  lg: "size-[26px] border-[3px]",
+  sm: "size-3 border-spinner",
+  lg: "size-6.5 border-3",
 } as const;
 </script>
 
 <template>
   <span
     :class="[
-      'inline-block animate-spin-fast rounded-full border-accent/28 border-t-accent motion-reduce:animate-none',
+      'inline-block animate-spin-fast rounded-pill border-accent/28 border-t-accent motion-reduce:animate-none',
       sizes[size],
     ]"
     :data-size="size"

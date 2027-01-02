@@ -9,7 +9,16 @@ import {
   toAuthErrorMessage,
 } from "../lib/errorMessages";
 import { emailRedirectTo } from "../lib/platform";
-import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import type { AuthLinkKind } from "../lib/urlParams";
+
+/** Waarom een e-maillink niet werkte: het soort link, of een verbindingsfout. */
+export type DeepLinkProblem = AuthLinkKind | "network";
+import {
+  endSession,
+  isSupabaseConfigured,
+  storedUser,
+  supabase,
+} from "../lib/supabase";
 import { EMAIL_REQUIRED, passwordLengthError } from "../lib/validation";
 
 /**
@@ -42,6 +51,12 @@ const verificationEmail: Ref<string | null> = ref(null);
  */
 const justVerified: Ref<boolean> = ref(false);
 
+/**
+ * Soort e-maillink die niet bruikbaar was (verlopen, al gebruikt of kapot), zodat
+ * het inlogscherm dat kan melden (AGENTS.md §8.11). `null` = geen probleem.
+ */
+const deepLinkProblem: Ref<DeepLinkProblem | null> = ref(null);
+
 const NOT_CONFIGURED = "Supabase is nog niet geconfigureerd.";
 
 /**
@@ -64,6 +79,12 @@ const RESET_REQUESTED =
 let signOutRequested = false;
 let lastSignOutUserInitiated = false;
 
+/**
+ * Komt de gebruiker alleen nog uit de opslag (`storedUser`)? Tot supabase-js een
+ * geldige sessie geeft, kan het inlogscherm nog volgen (LST-0132).
+ */
+let onlyStored = false;
+
 /** `true` als de laatst beëindigde sessie door de gebruiker zelf is afgesloten. */
 export function wasLastSignOutUserInitiated(): boolean {
   return lastSignOutUserInitiated;
@@ -80,6 +101,15 @@ export function setRecovery(value: boolean): void {
 /** Idem, voor de bevestiging na een e-mailverificatie. */
 export function setJustVerified(value: boolean): void {
   justVerified.value = value;
+}
+
+/** Idem, voor een e-maillink die niet bruikbaar was. */
+export function setDeepLinkProblem(value: DeepLinkProblem | null): void {
+  // Een ingelogde gebruiker ziet het inlogscherm niet: een melding zou blijven
+  // hangen tot een latere uitlog. Is de sessie nog niet bevestigd, dan blijft de
+  // melding bewaard: wordt ze geweigerd, dan volgt het inlogscherm alsnog.
+  if (value && user.value && !onlyStored) return;
+  deepLinkProblem.value = value;
 }
 
 /** Idem, voor het adres van de verificatiepagina. */
@@ -144,11 +174,13 @@ export function useAuth() {
   const configured = isSupabaseConfigured;
 
   // Eénmalige init-guard: zolang de sessie nog niet bekend is, blijft
-  // `initialized` false zodat App.vue het laadscherm toont (§8.7/C3). De
-  // splash verdwijnt dus pas zodra `getSession()` antwoord heeft.
+  // `initialized` false zodat App.vue het laadscherm toont (§8.7/C3). Staat er
+  // een sessie op dit apparaat, dan is de gebruiker meteen bekend; anders
+  // verdwijnt de splash pas zodra `getSession()` antwoord heeft.
   let initStarted = false;
 
-  async function init() {
+  /** `onRenewed`: de sessie is ververst, requests kunnen weer (LST-0132). */
+  async function init(onRenewed?: () => void) {
     if (initStarted) return;
     initStarted = true;
     exposeAuthLog();
@@ -156,29 +188,45 @@ export function useAuth() {
       initialized.value = true;
       return;
     }
+    // Niet wachten op het verversen van een verlopen sessie: dat duurt zonder
+    // inlogserver zo'n 25 s (LST-0132, §7.1).
+    user.value = storedUser();
+    onlyStored = user.value !== null;
+    if (onlyStored) initialized.value = true;
     try {
       supabase.auth.onAuthStateChange((event, session) => {
         // Diagnose voor onverwacht uitloggen: alleen eventnaam, tijdstip en
         // of de gebruiker het zelf deed (geen tokens/e-mail, zie lib/authLog).
-        appendAuthLog(event, signOutRequested);
-        if (!session) lastSignOutUserInitiated = signOutRequested;
-        if (
-          import.meta.env?.DEV &&
-          event === "SIGNED_OUT" &&
-          !signOutRequested
-        ) {
+        // Een laat `SIGNED_OUT` hoort bij het uitloggen dat al klaar is.
+        const byUser =
+          signOutRequested ||
+          (event === "SIGNED_OUT" && !user.value && lastSignOutUserInitiated);
+        appendAuthLog(event, byUser);
+        // Geen sessie gekregen, maar ze staat er nog: verversen lukte even niet.
+        // Alleen `SIGNED_OUT` of een lege opslag is uitgelogd (§7.1).
+        const next =
+          session?.user ?? (event === "SIGNED_OUT" ? null : storedUser());
+        // Een laat event na het uitloggen verandert dit oordeel niet meer.
+        if (user.value && !next) lastSignOutUserInitiated = signOutRequested;
+        user.value = next;
+        if (import.meta.env?.DEV && event === "SIGNED_OUT" && !byUser) {
           // Dev-only diagnose (AGENTS.md §7.5/§9): onvrijwillig uitloggen.
           console.warn(
             "[auth] onvrijwillig SIGNED_OUT",
             readAuthLog().slice(-5),
           );
         }
-        user.value = session?.user ?? null;
+        if (session) {
+          onlyStored = false;
+          deepLinkProblem.value = null;
+        }
+        // Niet op wachten: supabase-js wacht op deze listener.
+        if (event === "TOKEN_REFRESHED") onRenewed?.();
       });
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      user.value = session?.user ?? null;
+      user.value = session?.user ?? storedUser();
     } finally {
       initialized.value = true;
     }
@@ -274,7 +322,8 @@ export function useAuth() {
     signOutRequested = true;
     lastSignOutUserInitiated = true;
     try {
-      await supabase?.auth.signOut();
+      // Wiste supabase-js de sessie niet zelf, dan kwam er ook geen event.
+      if (await endSession()) appendAuthLog("SIGNED_OUT", true);
     } finally {
       signOutRequested = false;
     }
@@ -282,6 +331,7 @@ export function useAuth() {
     setRecovery(false);
     setJustVerified(false);
     setVerificationEmail(null);
+    setDeepLinkProblem(null);
   }
 
   // `onMounted` staat bewust NIET in deze composable: buiten een
@@ -296,6 +346,7 @@ export function useAuth() {
     recovery,
     verificationEmail,
     justVerified,
+    deepLinkProblem,
     init,
     signIn,
     register,
@@ -305,6 +356,7 @@ export function useAuth() {
     signOut,
     setRecovery,
     setJustVerified,
+    setDeepLinkProblem,
     setVerificationEmail,
   };
 }

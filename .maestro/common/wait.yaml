@@ -1,0 +1,8 @@
+# Wacht ${MS} ms: Maestro heeft geen sleep, dus wacht (optioneel) op iets dat
+# nooit verschijnt.
+appId: com.lijstjes.app.debug
+---
+- extendedWaitUntil:
+    visible: "e2e-wacht-op-niets"
+    timeout: ${MS}
+    optional: true

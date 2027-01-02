@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from "vue";
 
 import AuthCard from "./AuthCard.vue";
 import UiButton from "./ui/UiButton.vue";
+import UiFormMessage from "./ui/UiFormMessage.vue";
 import { useAuth } from "../composables/useAuth";
 
 const emit = defineEmits<{ back: [] }>();
@@ -25,7 +26,7 @@ const email = computed(() => verificationEmail.value ?? "");
  */
 const notice = computed(
   () =>
-    `Er is een email verzonden naar ${email.value}. Klik op de link in de mail om uw account te accepteren.`,
+    `Er is een e-mail verzonden naar ${email.value}. Klik op de link in de mail om je account te accepteren.`,
 );
 
 function stopCooldown(): void {
@@ -66,10 +67,10 @@ onBeforeUnmount(stopCooldown);
 </script>
 
 <template>
-  <AuthCard eyebrow="BEVESTIG JE E-MAIL">
-    <p class="mb-6 leading-[1.5] text-muted">{{ notice }}</p>
+  <AuthCard eyebrow="Bevestig je e-mail">
+    <p class="mb-6 leading-normal text-muted">{{ notice }}</p>
 
-    <p class="mt-[19px] text-[12px] leading-[1.5] text-muted">
+    <p class="mt-5 text-xs leading-normal text-muted">
       De mail kan even op zich laten wachten of in de spam belanden. Komt er
       niets aan? Vraag hieronder een nieuwe link aan.
     </p>
@@ -77,7 +78,7 @@ onBeforeUnmount(stopCooldown);
     <UiButton
       variant="secondary"
       block
-      class="mt-[18px]"
+      class="mt-4.5"
       :disabled="busy || cooldown > 0"
       @click="onResend"
     >
@@ -88,19 +89,12 @@ onBeforeUnmount(stopCooldown);
       }}
     </UiButton>
 
-    <p
-      data-testid="auth-message"
-      role="status"
-      aria-live="polite"
-      class="min-h-[18px] text-[13px] text-accent"
-    >
-      {{ message }}
-    </p>
+    <UiFormMessage>{{ message }}</UiFormMessage>
 
     <UiButton
       variant="text"
       size="sm"
-      class="-mt-1 justify-self-start"
+      class="mt-3 justify-self-start"
       @click="emit('back')"
     >
       Terug naar inloggen

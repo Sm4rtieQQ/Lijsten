@@ -4,14 +4,14 @@ import { nextTick } from "vue";
 
 import UiDialog from "./UiDialog.vue";
 import { handleBack } from "../../composables/useBackNavigation";
-import { stubDialog } from "./dialogStub";
+import { stubDialog } from "../../lib/testing/dialogStub";
 
 function mountDialog(props: Record<string, unknown> = {}): VueWrapper {
   return mount(UiDialog, {
     attachTo: document.body,
     props: { open: true, ...props },
     slots: {
-      eyebrow: "NIEUW LIJSTJE",
+      eyebrow: "Nieuw lijstje",
       title: "Hoe heet het lijstje?",
       default: '<input autofocus /><button type="submit">Ok</button>',
     },
@@ -41,7 +41,7 @@ describe("UiDialog (native <dialog>, GitHub-issue #18)", () => {
     const title = wrapper.get("h2");
     expect(title.text()).toBe("Hoe heet het lijstje?");
     expect(dialog.attributes("aria-labelledby")).toBe(title.attributes("id"));
-    expect(wrapper.get("p").text()).toBe("NIEUW LIJSTJE");
+    expect(wrapper.get("p").text()).toBe("Nieuw lijstje");
   });
 
   it("zet de focus op het veld met autofocus (§8.3)", async () => {
@@ -109,7 +109,9 @@ describe("UiDialog (native <dialog>, GitHub-issue #18)", () => {
 
     wrapper = mountDialog({ closable: true });
     await nextTick();
-    await wrapper.get('button[aria-label="Sluiten"]').trigger("click");
+    const close = wrapper.get('button[aria-label="Sluiten"]');
+    expect(close.find("svg[aria-hidden=true]").exists()).toBe(true);
+    await close.trigger("click");
     expect(wrapper.emitted("cancel")).toHaveLength(1);
     expect(wrapper.emitted("submit")).toBeUndefined();
   });

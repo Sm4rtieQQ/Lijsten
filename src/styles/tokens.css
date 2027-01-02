@@ -1,8 +1,9 @@
 /*
- * Designtokens: de enige plek met losse kleur-, radius- en schaduwwaarden.
- * Elk token wordt een Tailwind-utility (`bg-paper`, `text-accent`,
- * `rounded-card`, `shadow-dialog`, ...). De waarden zijn exact het uiterlijk
- * van vóór de Tailwind-migratie (GitHub-issues #13–#24).
+ * Designtokens: de enige plek met losse waarden (kleur, maat, afstand, radius,
+ * lettergrootte, regelhoogte, lijndikte, schaduw, beweging). Elk token wordt een
+ * Tailwind-utility (`bg-paper`, `text-accent`, `rounded-md`, `shadow-lg`,
+ * `text-sm`, ...). Kleuren zijn exact het uiterlijk van vóór de Tailwind-migratie (GitHub-issues #13–#24); radii,
+ * lettergroottes en schaduwen zijn een kleinere schaal (LST-0031, AGENTS.md §9).
  */
 @theme {
   /* Geen standaardpalet: alleen deze kleuren bestaan, dus `bg-orange-500`
@@ -28,7 +29,7 @@
   --color-negative-soft: #f6dddd;
   /* Knoppen (GitHub-issue #15): tekst op de accentkleur, de hoverrand van
      de accountknop, de iconen op een item en de uitgeschakelde tekstknop. */
-  --color-white: #fff;
+  --color-on-accent: #fff;
   --color-accent-line: #e7b69d;
   --color-icon: #aa9e91;
   --color-disabled: #c6bdb3;
@@ -63,28 +64,100 @@
   --font-sans: "DM Sans", sans-serif;
   --font-display: "Playfair Display", serif;
 
-  /* Exact de huidige radii; samenvoegen is een latere beslissing. */
-  --radius-check: 5px;
-  --radius-control: 10px;
-  --radius-button: 11px;
-  --radius-icon: 12px;
-  --radius-row: 13px;
-  --radius-popover: 14px;
-  --radius-form: 15px;
-  --radius-card: 18px;
-  --radius-dialog: 20px;
-  --radius-panel: 22px;
+  /* Radii: vier stappen en de pil. Geen standaardschaal van Tailwind. */
+  --radius-*: initial;
+  --radius-sm: 6px; /* vinkje, accentstreepjes, kleine iconknop */
+  --radius-md: 12px; /* knoppen, velden, iconen, itemrij */
+  --radius-lg: 16px; /* kaart, popover, invoerformulier */
+  --radius-xl: 20px; /* dialoog, paneel, lege staat */
   --radius-pill: 999px;
 
-  --shadow-card-hover: 0 11px 25px #51382312;
-  --shadow-dialog: 0 22px 60px #3322143b;
-  --shadow-popover: 0 13px 28px rgba(68, 45, 27, 0.14);
-  --shadow-panel: 0 15px 42px rgba(75, 50, 29, 0.08);
-  --shadow-ghost: 0 14px 30px rgba(52, 46, 42, 0.18);
+  /* Lettergroottes: acht stappen, zonder regelhoogte (die erft van `html`). */
+  --text-*: initial;
+  --text-xs: 12px; /* bijschriften, eyebrows, synchronisatiestatus */
+  --text-sm: 14px; /* knoppen, labels, meta */
+  --text-base: 16px; /* itemtekst, invoer */
+  --text-lg: 20px; /* kleine titel */
+  --text-xl: 24px; /* kaarttitel, dialoogtitel */
+  --text-2xl: 28px; /* h2, middelgrote titel */
+  --text-3xl: 36px; /* h1 op mobiel, grote titel op mobiel */
+  --text-4xl: 40px; /* h1 en titel op desktop */
+
+  /* Regelhoogtes van de kalender (LST-0087), naast de stappen van Tailwind
+     (`leading-tight` is 1.25). */
+  --leading-compact: 1.1; /* het nummer in een dagvak */
+  --leading-caption: 1.3; /* de regel onder een kop */
+
+  /* Letterafstand: kleiner naarmate de letter groter is. */
+  --tracking-tighter: -0.05em; /* koppen en titels vanaf 28px */
+  --tracking-tight: -0.025em; /* titels van 24px */
+  --tracking-wide: 0.025em; /* kleine kopjes */
+
+  /* Regelhoogtes van titels en langere tekst. */
+  --leading-title: 1.12; /* h1, ruimer dan 1: de staart van de 'j' blijft heel (§8.10) */
+  --leading-heading: 1.2; /* titel van een kleine dialoog */
+  --leading-text: 1.4; /* tekst over meer regels, bv. een notitie */
+  --leading-lead: 1.55; /* de uitleg in een lege staat */
+
+  /* Regelhoogte van een lijstregel. */
+  --leading-row: 1.35; /* regel in een lijst waarvan de naam mag afbreken */
+
+  /* Verloop van een overgang: de standaardcurve van CSS. */
+  --ease-standard: ease;
+
+  /* Duur van een overgang. */
+  --transition-duration-quick: 180ms; /* hover, aan en uit */
+  --transition-duration-calm: 200ms; /* iets dat van plek of maat verandert */
+  --transition-duration-slow: 300ms; /* een tekst in de sync-pill die in- of uitschuift */
+  /* De sync-pill: de vier maten langzaam, de twee kleuren snel, in de volgorde
+     van `--transition-property-pill`. */
+  --transition-duration-pill: 300ms, 300ms, 300ms, 300ms, 180ms, 180ms;
+
+  /* Wat er in een overgang beweegt, genoemd naar wat er verandert. */
+  --transition-property-surface: background-color, border-color;
+  --transition-property-armed: background-color, color, opacity, padding;
+  --transition-property-width: width;
+  --transition-property-row:
+    background-color, border-color, border-width, opacity;
+  --transition-property-card: border-color, border-width, box-shadow, opacity;
+  --transition-property-drop-target:
+    background-color, border-color, color, box-shadow;
+  --transition-property-pill:
+    min-width, min-height, max-width, padding, background-color, color;
+  --transition-property-pill-text: max-width, margin-left, opacity;
+  --transition-property-pull: transform, opacity;
+
+  /* De zwevende kopie bij het slepen (`UiDragGhost`): licht gekanteld en iets
+     groter, om het punt waar het handvat zit. */
+  --transform-origin-ghost: 24px 50%;
+  --rotate-ghost: 1.5deg;
+  --scale-ghost: 1.03;
+
+  /* Naam en waarde naast elkaar: de namen zo breed als de langste. */
+  --grid-template-columns-label: auto 1fr;
+
+  /* Lijndikte van iconen, naast `stroke-2`: dunne en vette
+     iconen. Niet `icon` of `line`: zo heten al kleuren. */
+  --stroke-width-thin: 1.7;
+  --stroke-width-bold: 2.4;
+
+  /* Randen die geen hele pixel zijn: het vinkje en de kleine spinner. */
+  --border-width-check: 1.6px;
+  --border-width-spinner: 1.5px;
+
+  /* De focusring (main.css). */
+  --outline-width-focus: 2px;
+  --outline-offset-focus: 2px;
+
+  /* Vervaging achter een modale dialoog. */
+  --blur-scrim: 2px;
+
+  /* Schaduwen: drie dieptes plus de focusring. */
+  --shadow-*: initial;
+  --shadow-sm: 0 4px 14px rgba(52, 46, 42, 0.12); /* formulier, indicator */
+  --shadow-md: 0 12px 30px rgba(68, 45, 27, 0.14); /* zwevend: kaart-hover, popover, paneel, sleepkopie, banner */
+  --shadow-lg: 0 22px 60px #3322143b; /* dialoog */
   --shadow-focus: 0 0 0 3px #e66d351a;
-  --shadow-form: 0 5px 13px #5d412109;
-  --shadow-banner: 0 10px 26px rgba(46, 92, 63, 0.16);
-  --shadow-indicator: 0 4px 14px rgba(52, 46, 42, 0.16);
 
   --animate-fade: fade 0.22s ease both;
   --animate-spin-fast: spin 0.7s linear infinite;
@@ -111,6 +184,263 @@
   --breakpoint-sm: 521px;
 
   --spacing-touch: 44px;
+
+  /* Klikvlak dat nooit kleiner is dan 44px, en groter als iemand in de browser
+     een grotere lettergrootte kiest: de sync-pill (LST-0125), het vinkje en de
+     ronde knop op een kaart (LST-0137). Andere knoppen gebruiken `touch`. */
+  --spacing-touch-grow: max(var(--spacing-touch), 2.75rem);
+
+  /* Doorzichtige rand die een klikvlak groter maakt, met een even grote
+     negatieve marge zodat de lay-out gelijk blijft: de sync-pill en het
+     bewerkveld van een item (LST-0140). Eén maat voor marge en rand. */
+  --spacing-touch-edge: 13px;
+  --border-width-touch-edge: var(--spacing-touch-edge);
+  /* Dezelfde rand links en rechts van de sync-pill, en de focusring die daardoor
+     naar binnen moet, tot aan de zichtbare pill. */
+  --spacing-touch-pill: 14px;
+  --border-width-touch-pill: var(--spacing-touch-pill);
+  --outline-offset-touch-edge: var(--spacing-touch-edge);
+
+  /* Zoveel lager ligt het tweede klikvlak van de sync-pill, zodat het onder de
+     accountknop begint. Minstens 4,5px: die knop krimpt niet mee met een kleine
+     letter in de browser (LST-0149). */
+  --spacing-touch-drop: max(4.5px, 0.375rem);
+
+  /* Ruimte onder de kop van de overzichten. Minstens 26px: met een heel kleine
+     letter in de browser past het klikvlak van de sync-pill er anders niet, en
+     pakt hij tikken van de eerste kaart af (LST-0149). */
+  --spacing-header-gap: max(26px, 2.25rem);
+
+  /* Hoogte van de regel onder het nummer in een dagvak (UiDayCell): 14px, en met
+     een grote letter op Android zoveel als het getal hoger wordt (1,65ch van
+     `text-xs` is 14px, LST-0150). */
+  --spacing-day-count: calc(0.875rem + max(0px, 1.65ch - 14px));
+
+  /* Zo ver loopt het klikvlak van het sleephandvat van een item of taak naar
+     links door (LST-0152): op een telefoon tot de schermrand (18px pagina, 1px
+     rand, 7px `row-start`). Met de 22px tot het klikvlak van het vinkje is het
+     minstens 44px breed. */
+  --spacing-handle-edge: 26px;
+  --spacing-row-start: 7px;
+
+  /* Het sleephandvat, en de ruimte tussen de delen van een item- of taakrij: met
+     12px raken de klikvlakken van twee icoonknoppen elkaar nooit. */
+  --spacing-handle: 22px;
+  --spacing-row-gap: 12px;
+
+  /* Kleine icoonknop en de ruimte om zijn icoon. In px, net als zijn klikvlak van
+     44px: met een tussenruimte van 12px raken twee klikvlakken elkaar nooit, ook
+     niet met een kleine letter in de browser. */
+  --spacing-icon-button: 32px;
+  --spacing-icon-button-pad: 8px;
+
+  /* Ruimte in een knop en boven en onder de tekst van een veld met een streep. In
+     px, want de tekst erin is dat ook: met een kleine letter in de browser blijven
+     ze 44px hoog om op te tikken. */
+  --spacing-button: 14px;
+  --spacing-button-sm: 12px;
+  --spacing-button-gap: 10px;
+  --spacing-field-line: 12px;
+
+  /* De accountknop. In px: het klikvlak van de sync-pill rekent erop (LST-0149). */
+  --spacing-icon-button-lg: 38px;
+
+  /* De oranje streep onder een titel. */
+  --spacing-accent-line: 3px;
+
+  /* Ruimte onder een titel: `title-tail` houdt de staart van de 'j' heel
+     (§8.10), `title-line` zet de streep van de overzichten op de hoogte van die op
+     een lijstpagina. In px: het klikvlak van de sync-pill rekent erop (LST-0149). */
+  --spacing-title-tail: 9px;
+  --spacing-title-line: 5px;
+
+  /* De minste hoogte van een item- en een taakrij, en de hoogte van een
+     toevoegveld (LST-0113). Met `add-field-pad` en een rand van 1px blijft er in
+     dat veld 44px over om op te tikken. `snug` is de krappe ruimte naast of onder
+     tekst: rechts in een rij, onder de telling van een lijst, en
+     boven en onder een regel in het accountmenu. In px: zo ligt het klikvlak van
+     44px ook bij een kleine letter in de browser niet over dat van de buur, en
+     houdt de tekst bij een grote letter evenveel plek. */
+  --spacing-row: 56px;
+  --spacing-add-field-pad: 5px;
+  --spacing-snug: 10px;
+
+  /* De kaart van een overzicht; `card-title-end` houdt de naam weg van de
+     prullenbak. In px, net als de tekst erin: met een grote letter in de browser
+     houdt de naam evenveel plek. */
+  --spacing-card: 158px;
+  --spacing-card-sm: 136px;
+  --spacing-card-pad: 20px;
+  --spacing-card-gap: 8px;
+  --spacing-card-title-end: 36px;
+
+  /* De auth-kaart begint iets onder de bovenkant van het scherm. De ruimte erin
+     is in px, zodat een knoptekst op één regel blijft staan. */
+  --spacing-auth-top: 8vh;
+  --spacing-auth-x: 30px;
+  --spacing-auth-y: 34px;
+
+  /* De melding in een auth-formulier houdt ook leeg de hoogte van één regel, en
+     de lege staat van een overzicht de ruimte links en rechts van de tekst. */
+  --spacing-form-message: 18px;
+  --spacing-empty-x: 24px;
+
+  /* Ruimte rechts in een wachtwoordveld voor de oog-knop. In px, net als de
+     knop: in `rem` zou een lang wachtwoord er met een kleine lettergrootte in
+     de browser onder verdwijnen. */
+  --spacing-field-eye: 43px;
+
+  /* Grootste breedte van het tijdstip, van de woorden en van de hele
+     sync-pill. In `ch` (de `0` van de letter die er echt staat): zo groeit de
+     ruimte mee met een minimale lettergrootte in de browser en met de
+     lettergrootte van Android, en wordt er niets afgeknipt (LST-0115). Bij 12px
+     is dat 120, 260 en 328px. */
+  --spacing-sync-time: 14.327ch;
+  --spacing-sync-label: 31.04ch;
+  --spacing-sync-pill: 39.16ch;
+
+  /* Ruimte links en rechts in de sync-pill, en vóór elke tekst erin. De
+     grenzen hieronder tellen ze mee (19px is 2 × 7 + 5, 24px is 2 × 7 + 2 × 5). */
+  --spacing-pill: 7px;
+  --spacing-pill-mark: 5px;
+
+  /* De ingeklapte sync-pill, met zijn doorzichtige rand. */
+  --container-pill-collapsed: 46px;
+
+  /* Ruimte die elke vorm van de sync-pill nodig heeft (`@max-pill-*:` in
+     SyncIndicator): de rand en de afstanden in px, de dot in `rem`, de breedste
+     tekst in `ch`. Achter elke naam hoort zijn tekst: `synced` is
+     `Gesynchroniseerd`, `pending` is `In wachtrij`. Is er minder, dan toont de pill
+     minder (§7.4, LST-0115, LST-0124). `tokens.spec.ts` bewaakt de getallen:
+     meet opnieuw als een tekst wijzigt. */
+  --container-pill-synced-time: calc(24px + 0.25rem + 17.05ch);
+  --container-pill-synced-never: calc(24px + 0.25rem + 14.01ch);
+  --container-pill-synced: calc(19px + 0.25rem + 12.72ch);
+  --container-pill-time: calc(19px + 0.25rem + 4.36ch);
+  --container-pill-date-time: calc(19px + 0.25rem + 13.68ch);
+  --container-pill-date: calc(19px + 0.25rem + 8.7ch);
+  --container-pill-pending-time: calc(24px + 0.25rem + 11.54ch);
+  --container-pill-pending: calc(19px + 0.25rem + 7.2ch);
+  --container-pill-error: calc(19px + 0.25rem + 16.18ch);
+
+  /* Waar de tekst van een itemrij begint (LST-0071), voor de rode regel
+     eronder: handvat 22px, twee tussenruimtes van 12px en 2px marge van de
+     tekst, plus het vinkje (`size-5`, dat met de browserletter meegroeit). */
+  --spacing-item-text: calc(48px + 1.25rem);
+
+  /* Smalste scherm waarvoor de app gemaakt is. */
+  --container-app-min: 320px;
+
+  /* De pagina: nooit breder dan het scherm. */
+  --container-page: min(100%, 760px);
+
+  /* Het menu achter de accountknop, de auth-kaart en de uitleg in een lege staat.
+     In px, net als de tekst erin. */
+  --container-menu: 232px;
+  --container-auth: 430px;
+  --container-empty: 300px;
+
+  /* Dialogen: nooit breder dan het scherm min 18px aan elke kant. */
+  --container-dialog: min(calc(100% - 36px), 440px);
+  --container-dialog-sm: min(calc(100% - 36px), 420px);
+
+  /* De melding boven in beeld (`UiBanner`, LST-0071): nooit breder dan het
+     scherm min 14px aan elke kant. */
+  --container-banner: calc(100% - 28px);
+
+  /* Ruimte die een hint in een toevoegveld nodig heeft (`@max-hint-*:` in
+     AddInput): de padding in `rem` en de tekst in `ch`. Is er minder, dan staat
+     er een korte hint (LST-0138). `tokens.spec.ts` bewaakt de getallen. */
+  --container-hint-item: calc(1.5rem + 15.04ch);
+  --container-hint-task: calc(1.5rem + 15.95ch);
+
+  /* Hetzelfde voor `Minimaal 6 tekens` in PasswordInput: de rand en de
+     oog-knop in px, de padding links in `rem` en de tekst in `ch`. */
+  --container-hint-password: calc(45px + 0.75rem + 12.57ch);
+
+  /* Hetzelfde voor het voorbeeld in NameInput, een veld zonder padding opzij:
+     `Bijvoorbeeld: Boodschappen` en `Bijvoorbeeld: Werk` (LST-0147). */
+  --container-hint-list: 19.36ch;
+  --container-hint-todo-list: 12.57ch;
+
+  /* Ruimte die `Licht`, `Donker` en `Systeem` naast elkaar nodig hebben
+     (`@max-segments:` in UiSegmented): de rand in px, de afstanden in `rem`, en
+     drie keer het breedste label in `ch`. Is er minder, dan staan ze onder elkaar. */
+  --container-segments: calc(2px + 2.125rem + 18.2ch);
+
+  /* Hetzelfde voor twee opties (`@max-segments-two:`), `Overzicht` en `Per dag`:
+     twee keer het breedste label (LST-0151). */
+  --container-segments-two: calc(2px + 1.5rem + 13.54ch);
+
+  /* Ruimte die `1 jan` in een dagvak nodig heeft (`@max-day-month:` in
+     UiDayCell), gemeten met de breedste maand, `1 dec`. Is er minder, dan staat er
+     alleen `1` (LST-0150). */
+  --container-day-month: 3.56ch;
+}
+
+/*
+ * Donker thema (LST-0053): `<html data-theme="dark">` (index.html en
+ * `useTheme` zetten het opgeloste thema: Licht, Donker of Systeem). Elk
+ * kleurtoken en elke schaduw krijgt hier een donkere waarde, in de familie van
+ * het Casita-thema van Home Assistant; de utilities lezen de custom properties,
+ * dus componenten wisselen geen klassen. `color-scheme` laat velden,
+ * scrollbalken en de native datumkiezer meedoen. Contrast: WCAG AA voor tekst
+ * en bedieningselementen (docs/plans/LST-0053/PLAN.md §3).
+ */
+@layer theme {
+  :root {
+    color-scheme: light;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-paper: #1b1815;
+    --color-surface: #25211d;
+    --color-ink: #f3ece2;
+    --color-muted: #a69b8e;
+    --color-subtle: #857a6e;
+    --color-line: #3a332c;
+    --color-line-strong: #453d35;
+    --color-focus: #a4603f;
+    --color-accent: #f0804a;
+    /* Hover en ingedrukt: in het donker lichter, niet donkerder. */
+    --color-accent-dark: #f59b6e;
+    --color-accent-soft: #40271a;
+    --color-positive: #8cc7a1;
+    --color-positive-soft: #1f3327;
+    --color-warning: #e9b04e;
+    --color-warning-soft: #3a2f16;
+    --color-warning-dot: #e9b04e;
+    --color-negative: #f2928c;
+    --color-negative-soft: #4a2220;
+    /* Donkere tekst op de accentkleur, zoals Casita (wit haalt geen AA). */
+    --color-on-accent: #1b1815;
+    --color-accent-line: #7a4a33;
+    --color-icon: #958a7e;
+    --color-disabled: #5c544b;
+    --color-line-hover: #7a4a33;
+    --color-line-dashed: #4a4037;
+    --color-scrim: #000000a0;
+    --color-check-line: #7a6f63;
+    --color-row-line: #332d27;
+    --color-row-line-hover: #3d362f;
+    --color-row: rgba(37, 33, 29, 0.6);
+    --color-row-hover: #2b2621;
+    --color-form-line: #3f3730;
+    --color-placeholder: #958a7e;
+    --color-done: #958a7e;
+    --color-empty: #958a7e;
+    --color-field: fieldtext;
+    --color-field-placeholder: #8f877e;
+    --color-success: #8fd1a6;
+    --color-success-soft: #1d3325;
+    --color-success-line: #2f5a3e;
+
+    --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 22px 60px rgba(0, 0, 0, 0.6);
+    --shadow-focus: 0 0 0 3px #f0804a33;
+  }
 }
 
 @theme inline {
@@ -118,4 +448,18 @@
   --spacing-safe-right: env(safe-area-inset-right, 0px);
   --spacing-safe-bottom: env(safe-area-inset-bottom, 0px);
   --spacing-safe-left: env(safe-area-inset-left, 0px);
+
+  /* Ruimte om de pagina, buiten de veilige zones; `-sm` op een telefoon. */
+  --spacing-page-top: calc(48px + --theme(--spacing-safe-top));
+  --spacing-page-right: calc(28px + --theme(--spacing-safe-right));
+  --spacing-page-bottom: calc(64px + --theme(--spacing-safe-bottom));
+  --spacing-page-left: calc(28px + --theme(--spacing-safe-left));
+  --spacing-page-top-sm: calc(32px + --theme(--spacing-safe-top));
+  --spacing-page-right-sm: calc(18px + --theme(--spacing-safe-right));
+  --spacing-page-bottom-sm: calc(48px + --theme(--spacing-safe-bottom));
+  --spacing-page-left-sm: calc(18px + --theme(--spacing-safe-left));
+
+  /* De spinner in de hoek van het laadscherm. */
+  --spacing-splash-right: calc(24px + --theme(--spacing-safe-right));
+  --spacing-splash-bottom: calc(24px + --theme(--spacing-safe-bottom));
 }

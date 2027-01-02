@@ -4,16 +4,19 @@ import {
   CONNECTION_DROPPED,
   DUPLICATE_ERROR,
   NETWORK_ERROR,
+  SYNC_GENERIC_ERROR,
 } from "./errorMessages";
 import { createListItem } from "../types/app";
 import type { OutboxEntry, OutboxOpPayload } from "../types/sync";
 import {
   MAX_BATCH_SIZE,
+  UNKNOWN_OPERATION_CODE,
   compactOutbox,
   createOutboxEntry,
   nextBatch,
   nextRetryAttempt,
   pruneQueueForList,
+  wasRefused,
 } from "./outbox";
 
 const entry = (op: OutboxOpPayload): OutboxEntry => createOutboxEntry(op);
@@ -54,6 +57,50 @@ describe("pruneQueueForList", () => {
     const pruned = pruneQueueForList(queue, "gone");
     expect(pruned.map((e) => e.type)).toEqual(["list.create", "item.create"]);
     expect(queue).toHaveLength(9);
+  });
+
+  it("haalt alleen de lijst zelf uit een wachtende volgorde (LST-0097)", () => {
+    const order = {
+      ...entry({ type: "list.reorder", listIds: ["c", "gone", "a"] }),
+      attempts: 3,
+      rejections: 3,
+      parkedAt: "2026-12-31T09:00:00.000Z",
+    };
+    expect(pruneQueueForList([order], "gone")).toEqual([
+      { ...order, listIds: ["c", "a"] },
+    ]);
+    expect(order).toMatchObject({ listIds: ["c", "gone", "a"] });
+    expect(pruneQueueForList([order], "elders")).toEqual([order]);
+  });
+
+  it.each([[["gone"]], [["gone", "a"]]])(
+    "een volgorde van %j vervalt: er blijft niets te ordenen",
+    (listIds) => {
+      const order = entry({ type: "list.reorder", listIds });
+      expect(pruneQueueForList([order], "gone")).toEqual([]);
+    },
+  );
+});
+
+describe("wasRefused (LST-0111)", () => {
+  const entry = createOutboxEntry({ type: "list.delete", listId: "A" });
+
+  it.each<[string, Partial<OutboxEntry>, boolean]>([
+    ["nooit geprobeerd", {}, false],
+    ["wordt verstuurd", { attempts: 0, lastError: "" }, false],
+    [
+      "tijdelijke fout, ook na een eerdere weigering",
+      { attempts: 2, lastError: "x", rejections: 0 },
+      false,
+    ],
+    ["één keer geweigerd", { attempts: 1, rejections: 1 }, true],
+    [
+      "geparkeerd, daarna een tijdelijke fout",
+      { attempts: 4, rejections: 0, parkedAt: "2026-12-31T10:00:00.000Z" },
+      true,
+    ],
+  ])("%s", (_, state, expected) => {
+    expect(wasRefused({ ...entry, ...state } as OutboxEntry)).toBe(expected);
   });
 });
 
@@ -168,9 +215,10 @@ describe("compactOutbox — wachtende operaties samenvoegen (AGENTS.md §7.3)", 
       item: { ...item, done: true },
     });
     const del = entry({ type: "item.delete", itemId: item.id, listId: "L1" });
-    const out = compactOutbox([create, update, del]);
-    // De create kan na een timeout tóch op de server staan: de delete blijft.
-    expect(out).toEqual([create, del]);
+    expect(compactOutbox([create, update])).toEqual([create, update]);
+    // De create kan na een timeout tóch op de server staan: de delete blijft,
+    // en vervangt hem (LST-0129).
+    expect(compactOutbox([create, update, del])).toEqual([del]);
   });
 
   it("is idempotent", () => {
@@ -196,10 +244,15 @@ describe("nextBatch — gebundelde requests (AGENTS.md §7.3)", () => {
       itemId: createListItem({ listId, text: "x" }).id,
       listId,
     });
-  const withError = (e: OutboxEntry, lastError: string): OutboxEntry => ({
+  const withError = (
+    e: OutboxEntry,
+    lastError: string,
+    lastCode: string | null,
+  ): OutboxEntry => ({
     ...e,
     attempts: 1,
     lastError,
+    lastCode,
   });
 
   it("opeenvolgende creates samen; stopt bij een ander type", () => {
@@ -228,13 +281,26 @@ describe("nextBatch — gebundelde requests (AGENTS.md §7.3)", () => {
   });
 
   it("door de server geweigerd → alleen; na een netwerkfout → weer bundelbaar", () => {
-    const rejected = withError(create("dubbel"), DUPLICATE_ERROR);
+    const rejected = withError(create("dubbel"), DUPLICATE_ERROR, "23505");
     expect(nextBatch([rejected, create("b")])).toEqual([rejected]);
     expect(nextBatch([create("a"), rejected])).toHaveLength(1);
 
-    const offline = withError(create("a"), NETWORK_ERROR);
-    const timedOut = withError(create("b"), CONNECTION_DROPPED);
+    const offline = withError(create("a"), NETWORK_ERROR, null);
+    const timedOut = withError(create("b"), CONNECTION_DROPPED, null);
     expect(nextBatch([offline, timedOut, create("c")])).toHaveLength(3);
+  });
+
+  // S3: de code beslist, niet de opgeslagen tekst. Een verlopen JWT
+  // (PGRST3xx) is tijdelijk, en een andere tekst verandert niets.
+  it("bundelbaar volgt de foutcode, niet de tekst (LST-0058)", () => {
+    const jwt = withError(create("a"), SYNC_GENERIC_ERROR, "PGRST301");
+    expect(nextBatch([jwt, create("b")])).toHaveLength(2);
+
+    const reworded = withError(create("a"), "Een andere tekst.", "42501");
+    expect(nextBatch([reworded, create("b")])).toEqual([reworded]);
+
+    const unknownOp = withError(create("a"), "x", UNKNOWN_OPERATION_CODE);
+    expect(nextBatch([unknownOp, create("b")])).toEqual([unknownOp]);
   });
 
   it(`hooguit ${MAX_BATCH_SIZE} per bundel`, () => {

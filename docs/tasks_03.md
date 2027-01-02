@@ -81,14 +81,16 @@
   (`disable_signup: true`, besluit gebruiker 2026-11-02: voorlopig geen nieuwe accounts).
   Een registratiepoging toont `Nieuwe accounts aanmaken is op dit moment niet mogelijk.`
 
-- [ ] **1.4** URL-configuratie: Site URL en Redirect URLs blijven `com.lijstjes.app://`.
+- [ ] **1.4** URL-configuratie: Site URL en Redirect URLs blijven `com.lijstjes.app://`
+      (zie `docs/device-tests.md`).
       Voor webtesten (`npm run dev`) ook `http://localhost:5173` aan de Redirect URLs toevoegen.
 
-- [ ] **1.5** Template **"Confirm signup"** stylen (Authentication → Email Templates):
+- [ ] **1.5** Template **"Confirm signup"** stylen (Authentication → Email Templates;
+      zie `docs/device-tests.md`):
       onderwerp + HTML-body met inline CSS in de app-kleuren
       (`--orange: #e66d35`, `--paper: #f7f1e8`), met `{{ .ConfirmationURL }}`.
 
-- [ ] **1.6** Verifiëren dat het SQL-script is uitgevoerd: een testgebruiker aanmaken op een
+- [ ] **1.6** Verifiëren (zie `docs/device-tests.md`) dat het SQL-script is uitgevoerd: een testgebruiker aanmaken op een
       eigen adres moet lukken (geen `no_active_invite` meer), en `select * from public.invites`
       bestaat niet meer.
 
@@ -356,7 +358,7 @@ account te accepteren.`** (met het werkelijke adres uit `verificationEmail`).
 
 - [x] **8.1** Versie opgehoogd naar **1.3** (`package.json` `1.3.0`; `android/app/build.gradle`
       `versionName "1.3"` + `versionCode 3`, consistent conform AGENTS.md §10.2).
-- [x] **8.2** Eigen **release-keystore** aangemaakt in `Documenten/Projecten/code_26/.keys/`
+- [x] **8.2** Eigen **release-keystore** aangemaakt in `<map buiten de repo>/.keys/`
       (`lijstjes-release.jks`, alias `lijstjes`, PKCS12, RSA 2048, 10.000 dagen) met een
       willekeurig wachtwoord. Wiring via `android/keystore.properties` (in `.gitignore`);
       `signingConfigs.release` in `android/app/build.gradle`. Eén back-up-map `.keys/`.

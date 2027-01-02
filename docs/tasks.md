@@ -58,7 +58,7 @@ Voortgang per taak. Zet een taak pas op `[x]` nadat deze aantoonbaar is afgerond
 
 ## Fase 4 — Android-export (alleen na akkoord)
 
-- [x] Omgeving controleren: `ANDROID_HOME`/`ANDROID_SDK_ROOT` of `android/local.properties` met `sdk.dir=/home/martin_legtenberg/Android/Sdk` (local.properties aangemaakt)
+- [x] Omgeving controleren: `ANDROID_HOME`/`ANDROID_SDK_ROOT` of `android/local.properties` met `sdk.dir=<pad naar de Android SDK>` (local.properties aangemaakt)
 - [x] Controleren SDK: platform `android-36`+, build-tools >= 36.0.0 aanwezig (android-36/36.1, build-tools 36.0.0/36.1.0/37.0.0)
 - [x] `npm run build` (typecheck clean) + `npm run preview` korte controle
 - [x] **Keuze signing met gebruiker bespreken** (zie AGENTS.md 10.2): debug-APK (snel testen) vs release-APK (eigen keystore, niet kwijtraken!). Geen keystore automatisch genereren — **gebruiker koos debug-APK**
@@ -112,4 +112,4 @@ Voortgang per taak. Zet een taak pas op `[x]` nadat deze aantoonbaar is afgerond
   - [x] #22 lijstdetail, item-rij, `UiCheck`
   - [x] #23 pull-to-refresh
   - [x] #24 `src/styles.css` en de laag `legacy` verwijderd; app-shell en schermwissel als utilities (`v-show` + `animate-fade`); stijlregels in `AGENTS.md` §9; `CACHE_VERSION` naar `lijstjes-v3`; alle schermen pixelgelijk aan `master` (desktop, 360px en met gesimuleerde safe-area)
-  - [ ] #24 op een apparaat: notch en home-indicator in de PWA (iOS) en de Android-app
+  - [ ] #24 op een apparaat: notch en home-indicator in de PWA (iOS) en de Android-app (zie [device-tests.md](device-tests.md))

@@ -2,6 +2,149 @@
 
 Alle noemenswaardige wijzigingen aan Lijstjes, nieuwste bovenaan.
 Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
+Elke release vanaf 1.6.0 heeft een blok `### In het kort` voor de popup in de app: drie tot vijf
+korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
+
+## [1.6.0] — 2027-01-02
+
+**Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)
+**Nieuw:** 1.6.0 — `versionName "1.6.0"` (`versionCode 7`)
+
+### In het kort
+
+- **Taken.** Naast je lijstjes maak je nu takenlijsten, met een kalender en een weergave per dag.
+- **Donkere modus.** Kies in het menu voor `Licht`, `Donker` of `Systeem`.
+- **Grote letters.** Staat de letter op je telefoon groot, dan past de tekst beter op je scherm.
+
+### Taken (nieuw)
+
+- Naast `Mijn lijstjes` is er nu `Mijn taken`. Wissel met de knop onder de titel:
+  `Mijn taken >` of `Mijn lijstjes >`.
+- Maak takenlijsten aan, hernoem, sleep en verwijder ze, net als lijstjes. Elke kaart toont
+  hoeveel taken er nog open staan, en de pagina van de takenlijst ook.
+- Een takenlijst heeft twee weergaven: `Overzicht` en `Per dag`.
+  - `Overzicht` is een kalender van vijf weken met per dag hoeveel taken er open staan. Tik op een
+    dag voor de taken van die dag, en op `Open deze dag` om hem in `Per dag` te openen.
+  - `Per dag` toont één dag tegelijk, met `<` en `>` naar de vorige of volgende dag en
+    `Terug naar vandaag`. Daaronder staat `Niet ingepland` voor taken zonder datum.
+- Tik op een taak om hem af te vinken, en nog eens om dat ongedaan te maken. Met het potlood wijzig
+  je naam, beschrijving, datum en takenlijst.
+- Een open taak van een eerdere dag schuift vanzelf door naar `Niet ingepland`, met `was:` en
+  de oude datum erbij. Een afgevinkte taak blijft op de dag waarop je hem afvinkte, met het
+  tijdstip.
+- Sleep een taak om de volgorde te wijzigen, naar `Niet ingepland` of terug, of op `<` of `>`
+  naar een andere dag.
+- Taken werken offline en synchroniseren zoals lijstjes. Afgeronde taken van de laatste 90
+  dagen staan op je apparaat; oudere dagen zijn online te bekijken.
+- De app onthoudt of je bij je lijstjes of je taken was, welke takenlijst open stond en welke
+  weergave je het laatst gebruikte.
+
+### Wat is er nieuw (nieuw)
+
+- Na een update toont de app één keer een korte popup `Wat is er nieuw`, met de belangrijkste
+  wijzigingen van die versie. Je leest hem altijd terug via `Wat is er nieuw` in het menu.
+
+### Weergave
+
+- Donkere modus: kies in het menu onder `Weergave` voor `Licht`, `Donker` of `Systeem`. Op
+  `Systeem` volgt de app je telefoon, ook als die onderweg wisselt. De keuze geldt per apparaat.
+- Heb je een grote letter ingesteld op je telefoon, dan wordt tekst niet meer afgeknipt in de titel
+  van het overzicht, in het veld voor een nieuw item, in een wachtwoordveld en in het veld voor de
+  naam van een nieuw lijstje. Past een tekst niet, dan gaat hij naar een tweede regel of staat er een
+  kortere. Alleen op een heel smal scherm met de grootste letter past nog niet alles.
+- Staat er een heel lang woord in een item, dan breekt het nu af. Eerder liep de tekst onder het
+  potlood en het prullenbakje door, tot buiten de rij.
+- `+ Nieuw lijstje` staat niet meer in het menu, maar onder de laatste kaart van het overzicht.
+- Een andere pagina opent bovenaan, ook als je de vorige pagina had weggescrold.
+- Op een lijstje past meer op je scherm: de items staan dichter op elkaar.
+- Knoppen, velden, titels, kaarten en schaduwen hebben overal dezelfde maten en zien er daardoor
+  iets anders uit. De knoppen met een potlood, prullenbak of kruisje zijn iets groter.
+- De pijl op een kaart, het kruis in een venster en de plus zijn nu getekend, net als de andere
+  iconen.
+- Een kaart schuift niet meer omhoog als je er met de muis overheen gaat. De rand en de schaduw
+  veranderen nog wel.
+- Het kleine oranje opschrift boven een titel staat niet meer in hoofdletters: `Nieuw lijstje` in
+  plaats van `NIEUW LIJSTJE`.
+- Op een lege startpagina staat nu `Maak je eerste lijstje en houd alles bij.`
+- Het opstartscherm van de Android-app is beige, net als het app-icoon. Staat je telefoon in
+  donkere modus, dan is het opstartscherm donker.
+
+### Lijstjes
+
+- Een item leegmaken en bevestigen verwijdert het niet meer: de oude tekst blijft staan.
+  Verwijderen doe je met de prullenbak.
+- Een nieuw lijstje zonder naam heet niet meer vanzelf `Nieuw lijstje`: de app vraagt je om een naam.
+- Op een leeg toestel staat er `Lijstjes ophalen…` tot je lijstjes binnen zijn, in plaats van
+  `Nog geen lijstjes`.
+
+### Bediening
+
+- Slepen heeft geen dode plekken meer: laat je een item of kaart tussen twee andere los, dan landt
+  hij waar de oranje lijn staat. Eerder gebeurde er dan niets.
+- Het sleephandvat van een item pak je op je telefoon nu vanaf de rand van het scherm.
+- Kleine knoppen, het vinkje, de tekst van een item en `Uitloggen` zijn makkelijker te raken, ook met
+  een kleine letter in de browser.
+- Wacht een verwijderknop op je bevestiging, dan annuleert de terugknop van Android eerst dat. Daarna
+  ga je terug naar het overzicht.
+- Een schermlezer leest bij de verwijderknop van een lijstje of item om welk lijstje of item het gaat.
+
+### Synchroniseren
+
+- Weigert de server een wijziging, dan opent een tik op de rode sync-pill het venster
+  `Niet verstuurd`. Daar zie je welke wijzigingen niet verstuurd zijn, probeer je het opnieuw of
+  gooi je een wijziging weg. Na `Weggooien` staat de versie van de server er weer.
+- Een geweigerde wijziging houdt het ophalen van wijzigingen van je andere apparaten niet meer
+  tegen.
+- Is de opslag op je apparaat vol, dan zegt de app dat nu:
+  `Opslag op dit apparaat is vol. Je wijziging is niet bewaard.` Wat je typte blijft staan. Eerder
+  kreeg je geen melding en leek de wijziging bewaard.
+- Wie heel veel lijstjes of items heeft, krijgt ze nu allemaal op elk apparaat. Eerder kon een deel
+  ontbreken zonder melding.
+- Sluit je de app terwijl hij een nieuw item verstuurt, dan komt wat je daarna aan dat item wijzigt
+  ook aan. Eerder kon die wijziging verloren gaan, of kwam een verwijderd item terug.
+- Zet je je lijstjes in een andere volgorde en verwijder je er daarna een, dan houden de andere de
+  nieuwe volgorde.
+- Verwijder je een nieuw item dat de server weigert, dan is daarmee ook de fout weg. Eerder bleef de
+  synchronisatie rood.
+- Zet je een item of taak in een lijst die je op een ander apparaat net verwijderde, dan komt die
+  lijst na ongeveer een minuut terug, met alleen het nieuwe erin. Eerder bleef de synchronisatie rood.
+- Het tijdstip in de sync-pill verspringt alleen nog als alles is verstuurd en opgehaald. Wijzig je
+  iets terwijl de app gegevens ophaalt, dan komen de wijzigingen van je andere apparaten daarna
+  vanzelf alsnog binnen.
+- De spinner in de pill draait alleen nog zolang er iets loopt, en na een onverwachte fout blijft de
+  pill rood tot de volgende poging.
+- De sync-pill is beter leesbaar: de tekst is groter, en het tijdstip is `08/12/2026, 14:05`, of
+  alleen `14:05` als het vandaag was. Op een smal scherm of met een grote letter toont de pill minder,
+  zodat hij niet over de knop ernaast valt.
+- Lijstjes die je in een browser op een niet-beveiligd adres (http) maakt, synchroniseren nu.
+  Wijzigingen die daardoor bleven hangen, worden bij de volgende start hersteld.
+
+### Inloggen
+
+- Open je de app zonder verbinding nadat je sessie is verlopen, dan zie je meteen je lijstjes. Eerder
+  kwam na zo'n 25 seconden laden het inlogscherm.
+- Eindigt je sessie tijdens het versturen, of kan de app haar even niet verlengen, dan blijven je
+  wijzigingen bewaard en gaan ze later alsnog weg. Eerder kon er een kwijtraken.
+- Is het te druk op de server, of antwoordt een wifi-netwerk met een eigen webpagina, dan word je niet
+  meer uitgelogd en blijft alles staan. De app probeert het later opnieuw.
+- Log je uit zonder verbinding, dan ben je op dit apparaat ook echt uitgelogd. Eerder was je bij de
+  volgende start weer ingelogd.
+- Log je in met een ander account terwijl er nog een sync loopt, dan zie je meteen de gegevens van dat
+  account, en niets van het vorige.
+- Een verlopen of al gebruikte link uit een e-mail toont nu een melding:
+  `Deze link is verlopen of al gebruikt. Vraag een nieuwe aan.` Een herstellink kun je
+  daar meteen opnieuw aanvragen.
+- Op het scherm `Nieuw wachtwoord` heeft ook het veld `Wachtwoord herhalen` een oog-knop om het
+  wachtwoord te tonen.
+- De schermen voor inloggen en registreren zijn rustiger: onder `Lijstjes` staat een oranje streep in
+  plaats van het oranje vlak met het vinkje.
+- Het scherm na het registreren zegt nu `je account` en `e-mail` in plaats van `uw account` en
+  `email`, net als de rest van de app.
+
+### Android
+
+- De Android-app vraagt nu minimaal Android 8.0. Op Android 7.x kun je deze versie niet meer
+  installeren; een eerder geïnstalleerde versie blijft werken.
 
 ## [1.5.1] — 2026-11-18
 

@@ -1,0 +1,19 @@
+# device-tests.md §6, deel 3: terug naar Systeem, zodat de flows hierna weer op
+# de emulator-stand lopen. Draait ook als deel 1 of 2 halverwege mislukte: is het
+# menu dicht, dan opent deze flow het.
+appId: com.lijstjes.app.debug
+name: "§6 Weergave terug naar Systeem"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Mijn lijstjes|Mijn taken|Account en acties"
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible: "Systeem"
+    commands:
+      - tapOn: "Account en acties"
+- tapOn: "Systeem"
+- tapOn: "Account en acties"
+- takeScreenshot: weergave-04-systeem

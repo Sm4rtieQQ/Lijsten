@@ -500,7 +500,7 @@ blijven bestaan.
       `Als dit e-mailadres bekend is, ontvang je een herstelmail. Die kan door de afleverbeperking van Supabase wel eens uitblijven of in de spam belanden — vraag dan de beheerder om een nieuw wachtwoord.` Geen technische termen als "rate limit" of "SMTP" in de UI.
 - [ ] **A6.7** Testen op het apparaat: herstelmail aanvragen, de link openen, de app moet
       het scherm voor een nieuw wachtwoord tonen in plaats van de inlogpagina.
-      **Dit kan niet in `npm run dev`** — daar is geen recovery-link.
+      **Dit kan niet in `npm run dev`** — daar is geen recovery-link. (Zie `docs/device-tests.md`.)
 
   **Overgeslagen op verzoek van de gebruiker.** Blijft open tot fase H.
 
@@ -881,7 +881,7 @@ zoals `flushOutbox` dat doet), dan is dat een kleine losse wijziging buiten fase
       registratie **bewust pas op het apparaat nà de Android-build** (browser-deep-link is niet
       representatief). Daarom blijven de vijf registratie-bullets hierboven open tot H3a.
 - [ ] **H3a** Device-test van het deep link (kan niet in de browser) — **uit te voeren met de
-      gebouwde debug-APK van fase H**:
+      gebouwde debug-APK van fase H** (zie `docs/device-tests.md`):
   - [x] _Vervallen — uitnodigingssysteem verwijderd in fase 6 (`claim_invite` bestaat niet meer, gecontroleerd 2026-11-02):_ `com.lijstjes.app://invite?token=<echt token>` opent de app op het `RegisterView`;
   - [x] _Vervallen — uitnodigingssysteem verwijderd in fase 6 (`claim_invite` bestaat niet meer, gecontroleerd 2026-11-02):_ een link zonder of met een ongeldig token opent de inlogpagina met NL-melding;
   - [ ] de app cold starten via de link (`getLaunchUrl`) én al draaiend (`appUrlOpen`) werken allebei;

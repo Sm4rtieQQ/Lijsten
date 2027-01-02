@@ -1,0 +1,18 @@
+# device-tests.md §2 "Wachtwoord vergeten": de melding over de herstelmail
+# verschijnt (of, bij de Supabase-limiet, de vriendelijke melding), zonder
+# woorden als "rate limit" of "SMTP". Het adres wordt gewist vóór de
+# screenshot: de artifacts van deze publieke repo tonen het niet.
+appId: com.lijstjes.app.debug
+name: "§2 Wachtwoord vergeten (melding)"
+---
+- tapOn: "Wachtwoord vergeten\\?"
+- extendedWaitUntil:
+    visible: "(?s)(Als dit e-mailadres bekend is|Er zijn te veel verzoeken verstuurd).*"
+    timeout: 30000
+- runFlow: common/no-raw-error.yaml
+# Het ingevulde adres (niet de placeholder jij@voorbeeld.nl).
+- tapOn: "(?!jij@voorbeeld\\.nl$).*@.*"
+- eraseText: 120
+- runFlow: common/close-keyboard.yaml
+- assertNotVisible: "(?!jij@voorbeeld\\.nl$).*@.*"
+- takeScreenshot: herstelmail-01-melding

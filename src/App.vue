@@ -1,14 +1,26 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onErrorCaptured,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from "vue";
 
 import HomeView from "./components/HomeView.vue";
 import ListDetailView from "./components/ListDetailView.vue";
 import LoginView from "./components/LoginView.vue";
+import ParkedChangesDialog from "./components/ParkedChangesDialog.vue";
 import PullToRefresh from "./components/PullToRefresh.vue";
 import RegisterView from "./components/RegisterView.vue";
 import ResetPasswordView from "./components/ResetPasswordView.vue";
 import SplashView from "./components/SplashView.vue";
+import TodoListDetailView from "./components/TodoListDetailView.vue";
+import UiBanner from "./components/ui/UiBanner.vue";
 import VerifyEmailView from "./components/VerifyEmailView.vue";
+import WhatsNewDialog from "./components/WhatsNewDialog.vue";
 import { useAuth, wasLastSignOutUserInitiated } from "./composables/useAuth";
 import {
   disposeBackButton,
@@ -16,11 +28,23 @@ import {
 } from "./composables/useBackNavigation";
 import { initDeepLink, useDeepLink } from "./composables/useDeepLink";
 import { useLists } from "./composables/useLists";
+import { useParkedDialog } from "./composables/useParkedDialog";
+import { useSplash } from "./composables/useSplash";
+import {
+  hideStorageFull,
+  showStorageFull,
+  storageFullVisible,
+} from "./composables/useStorageNotice";
+import { startTheme } from "./composables/useTheme";
 import {
   bindSyncUser,
   flushNow,
+  resumeSync,
   syncWithServerIfStale,
 } from "./composables/useSync";
+import { STORAGE_FULL } from "./lib/errorMessages";
+import { StorageFullError } from "./lib/storage";
+import { prepareWhatsNew } from "./composables/useWhatsNew";
 
 const {
   user,
@@ -31,7 +55,16 @@ const {
   init,
   setJustVerified,
 } = useAuth();
-const { activeListId, hydrate, reset } = useLists();
+const {
+  activeListId,
+  activeSection,
+  activeTodoListId,
+  activeTodoTab,
+  hydrate,
+  reset,
+} = useLists();
+
+const { showParked } = useParkedDialog();
 
 // Registratie is een eigen scherm naast het inlogscherm (AGENTS.md §8.9).
 const registerOpen = ref(false);
@@ -41,51 +74,18 @@ const sessionKey = ref(0);
 // Laadscherm (§8.7): tonen zolang auth niet geïnitialiseerd is én tijdens de
 // eerste hydrate van een ingelogde gebruiker — met 3 s als vangnet, zodat het
 // overzicht nooit lang leeg flitst en een trage server de app niet blokkeert.
-const hydrating = ref(false);
-let hydrateTimer: ReturnType<typeof setTimeout> | null = null;
-
-// Minimumtoonduur van het laadscherm (AGENTS.md §8.7: "altijd eerst het
-// laadscherm, ook als de sessie meteen bekend is"). Zonder sessie is
-// `getSession()` puur lokaal en resolved binnen een microtask; zonder deze
-// vloer zou de splash geen enkele frame zichtbaar zijn.
-const MIN_SPLASH_MS = 400;
-const minSplashDone = ref(false);
-let minSplashTimer: ReturnType<typeof setTimeout> | null = null;
-
-function startMinSplashTimer(): void {
-  minSplashTimer = setTimeout(() => {
-    minSplashTimer = null;
-    minSplashDone.value = true;
-  }, MIN_SPLASH_MS);
-}
+const {
+  hydrating,
+  minSplashDone,
+  startMinSplash,
+  beginHydrate,
+  stopHydrating,
+  dispose,
+} = useSplash();
 
 const showSplash = computed(
   () => !initialized.value || hydrating.value || !minSplashDone.value,
 );
-
-function beginHydrate(userId: string): void {
-  hydrating.value = true;
-  if (hydrateTimer) clearTimeout(hydrateTimer);
-  hydrateTimer = setTimeout(() => {
-    hydrateTimer = null;
-    hydrating.value = false;
-  }, 3000);
-  void hydrate(userId).finally(() => {
-    if (hydrateTimer) {
-      clearTimeout(hydrateTimer);
-      hydrateTimer = null;
-    }
-    hydrating.value = false;
-  });
-}
-
-function stopHydrating(): void {
-  if (hydrateTimer) {
-    clearTimeout(hydrateTimer);
-    hydrateTimer = null;
-  }
-  hydrating.value = false;
-}
 
 // Zodra er een verificatiemail is verstuurd, is het registratiescherm niet meer
 // nodig: App.vue toont dan de verificatiepagina. Zo komt de gebruiker na
@@ -118,6 +118,15 @@ watch(
   { immediate: true },
 );
 
+// Volle opslag (§7.5): een wijziging zonder eigen veld (afvinken, verwijderen)
+// gooit uit een klik-handler ergens onder deze component. Alleen die fout wordt
+// hier een melding; elke andere gaat door naar Vue.
+onErrorCaptured((error) => {
+  if (!(error instanceof StorageFullError)) return;
+  showStorageFull();
+  return false;
+});
+
 // Zolang het laadscherm dekt, het body-scrollen uitschakelen (C2): de vaste,
 // `overflow: hidden`-splash dekt weliswaar het scherm, maar scroll-input zou
 // anders nog bij de onderliggende pagina terechtkomen.
@@ -127,6 +136,20 @@ watch(
     document.body.classList.toggle("overflow-hidden", show);
   },
   { immediate: true },
+);
+
+// Een andere pagina of sectie begint bovenaan (LST-0073). De pagina's staan met
+// `v-show` in hetzelfde document, dus de scrollstand van de vorige pagina bleef
+// staan: in liggend stond het overzicht dan voorbij zijn kop en deed de swipe
+// omlaag (§8.14, alleen bij `scrollY === 0`) niets. Dat geldt ook voor de twee
+// weergaven van een takenlijst (LST-0088). Alleen deze vier keuzes tellen, een
+// update binnen de pagina (sync, item toevoegen) scrolt niet.
+watch(
+  [activeListId, activeTodoListId, activeSection, activeTodoTab],
+  () => {
+    window.scrollTo(0, 0);
+  },
+  { flush: "post" },
 );
 
 // Bij wisselen van gebruiker: volledig opnieuw hydrateren (of legen).
@@ -154,9 +177,11 @@ watch(
       reset();
       bindSyncUser(null);
     }
+    // Vóór de pull van hydrate: die vult de cache waar dit naar kijkt (§8.21).
+    prepareWhatsNew(nextId);
     // Eerst de sync binden: hydrate synchroniseert via useSync (§7.4).
     bindSyncUser(nextId);
-    beginHydrate(nextId);
+    beginHydrate(hydrate(nextId));
     sessionKey.value += 1;
   },
   { immediate: true },
@@ -204,18 +229,24 @@ function onUnhandledBack(): boolean {
   return false;
 }
 
+// Weergave (LST-0053): index.html zette het thema al; dit volgt het toestel
+// live en zet de Android-systeembalken.
+let stopTheme: (() => void) | null = null;
+
 onMounted(() => {
+  stopTheme = startTheme();
   // Eén plek die de auth initialiseert (A2.2): de composable blijft testbaar.
-  void init();
+  void init(() => void resumeSync());
   void initBackButton(onUnhandledBack);
   // Deep link + webvariant van bevestiging en herstel (AGENTS.md §8.11).
   // `useDeepLink()` registreert de opruiming van de `appUrlOpen`-listener.
   useDeepLink();
   initDeepLink();
   document.addEventListener("visibilitychange", onVisibilityChange);
-  startMinSplashTimer();
+  startMinSplash();
 });
 onBeforeUnmount(() => {
+  stopTheme?.();
   disposeBackButton();
   document.removeEventListener("visibilitychange", onVisibilityChange);
   if (pullTimer) clearTimeout(pullTimer);
@@ -223,28 +254,31 @@ onBeforeUnmount(() => {
     clearTimeout(verifiedTimer);
     verifiedTimer = null;
   }
-  stopHydrating();
-  if (minSplashTimer) {
-    clearTimeout(minSplashTimer);
-    minSplashTimer = null;
-  }
+  dispose();
 });
+// Na de onderliggende pagina's: een naamveld kan bij het sluiten de balk nog
+// aanzetten.
+onUnmounted(hideStorageFull);
 </script>
 
 <template>
-  <!-- App-shell: veilige zones (notch + home-indicator) via de
-       safe-area-tokens, AGENTS.md §8.12. -->
+  <!-- App-shell: de veilige zones (notch + home-indicator) zitten in de
+       `page`-tokens, AGENTS.md §8.12. -->
   <div
-    class="m-auto min-h-dvh w-[min(100%,760px)] pt-[calc(48px+--theme(--spacing-safe-top))] pr-[calc(28px+--theme(--spacing-safe-right))] pb-[calc(64px+--theme(--spacing-safe-bottom))] pl-[calc(28px+--theme(--spacing-safe-left))] max-sm:pt-[calc(32px+--theme(--spacing-safe-top))] max-sm:pr-[calc(18px+--theme(--spacing-safe-right))] max-sm:pb-[calc(48px+--theme(--spacing-safe-bottom))] max-sm:pl-[calc(18px+--theme(--spacing-safe-left))]"
+    class="m-auto min-h-dvh w-page pt-page-top pr-page-right pb-page-bottom pl-page-left max-sm:pt-page-top-sm max-sm:pr-page-right-sm max-sm:pb-page-bottom-sm max-sm:pl-page-left-sm"
   >
-    <!-- Groene bevestiging na e-mailverificatie (AGENTS.md §7.6). -->
-    <p
-      v-if="justVerified && !showSplash"
-      class="fixed top-3.5 left-1/2 z-30 m-0 max-w-[calc(100%-28px)] -translate-x-1/2 rounded-pill border border-success-line bg-success-soft px-[18px] py-2.5 text-[13px] font-bold text-success shadow-banner"
-      role="status"
+    <!-- Eén balk tegelijk: volle opslag (§7.5) gaat voor de groene
+         bevestiging na e-mailverificatie (§7.6). -->
+    <UiBanner
+      v-if="storageFullVisible"
+      tone="negative"
+      data-testid="storage-banner"
     >
+      {{ STORAGE_FULL }}
+    </UiBanner>
+    <UiBanner v-else-if="justVerified && !showSplash" tone="success">
       Je account is bevestigd.
-    </p>
+    </UiBanner>
 
     <!-- View-keuze zonder router (A4.2): de volgorde is Splash → herstel →
          ingelogd → verificatie → registratie → inloggen. Herstel gaat vóór
@@ -255,12 +289,16 @@ onBeforeUnmount(() => {
     <SplashView v-if="showSplash" />
     <ResetPasswordView v-else-if="recovery" @cancel="recovery = false" />
     <template v-else-if="user">
-      <!-- Beide views blijven gemonteerd; v-show bepaalt welke zichtbaar is
-           (en start de fade-animatie opnieuw bij elke wissel). -->
-      <HomeView v-show="!activeListId" />
+      <!-- De views blijven gemonteerd; v-show bepaalt welke zichtbaar is
+           (en start de fade-animatie opnieuw bij elke wissel). Een open
+           takenlijst heeft een eigen pagina, zoals een lijst (LST-0051). -->
+      <HomeView v-show="!activeListId && !activeTodoListId" />
       <ListDetailView v-show="!!activeListId" />
-      <!-- Swipe omlaag synchroniseert, op beide schermen (§8.14). -->
+      <TodoListDetailView v-show="!!activeTodoListId" />
+      <!-- Swipe omlaag synchroniseert, op elk scherm (§8.14). -->
       <PullToRefresh />
+      <!-- Buiten de views: in een verborgen view toont een dialoog niets (§8.21). -->
+      <WhatsNewDialog />
     </template>
     <VerifyEmailView
       v-else-if="verificationEmail"
@@ -268,5 +306,8 @@ onBeforeUnmount(() => {
     />
     <RegisterView v-else-if="registerOpen" @cancel="registerOpen = false" />
     <LoginView v-else :key="sessionKey" @register="registerOpen = true" />
+    <!-- Niet verstuurde wijzigingen, achter elke sync-pill (§7.4). Uitloggen
+         leegt ze, en dan sluit het venster zichzelf. -->
+    <ParkedChangesDialog v-if="showParked" @close="showParked = false" />
   </div>
 </template>

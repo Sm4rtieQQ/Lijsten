@@ -1,0 +1,15 @@
+# device-tests.md §3 "Synchroniseren en slepen", deel 2 (AGENTS.md §8.15):
+# run.sh heeft lijst B net aan zijn handvat onder lijst A gesleept (het handvat
+# is geen eigen element in de toegankelijkheidsboom). Hier: de nieuwe volgorde
+# controleren. Geen launchApp: de app moet blijven zoals run.sh hem achterliet.
+appId: com.lijstjes.app.debug
+name: "§3 Lijst slepen"
+---
+- assertVisible: "Mijn lijstjes"
+# Loslaten boven een kaart opent hem niet (SUPPRESS_CLICK_MS).
+- assertNotVisible: "Alle lijstjes"
+- assertVisible:
+    text: "Lijstje ${LIST_A} openen"
+    above:
+      text: "Lijstje ${LIST_B} openen"
+- takeScreenshot: slepen-01-lijst-verplaatst

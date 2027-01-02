@@ -31,7 +31,7 @@ describe("UiIconButton", () => {
     });
     const classes = wrapper.classes();
     expect(classes).toContain("aria-pressed:bg-accent");
-    expect(classes).toContain("aria-pressed:text-white");
+    expect(classes).toContain("aria-pressed:text-on-accent");
     // Een verborgen (reveal) knop wordt zichtbaar zodra hij gewapend is.
     const revealed = mount(UiIconButton, {
       props: { label: "x", variant: "ghost", armed: true, reveal: true },
@@ -47,6 +47,85 @@ describe("UiIconButton", () => {
     expect(wrapper.attributes("aria-expanded")).toBe("true");
     expect(wrapper.attributes("aria-controls")).toBe("account-panel");
     expect(wrapper.classes()).toContain("aria-expanded:bg-accent");
+  });
+
+  it("disabled: grijs en zonder hover, geen klik (LST-0085)", async () => {
+    const wrapper = mount(UiIconButton, {
+      props: { label: "Vijf weken eerder" },
+      attrs: { disabled: true },
+    });
+    expect(wrapper.attributes("disabled")).toBeDefined();
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining([
+        "disabled:text-disabled",
+        "disabled:border-line",
+        "disabled:cursor-default",
+      ]),
+    );
+    await wrapper.trigger("click");
+    expect(wrapper.emitted("click")).toBeUndefined();
+  });
+
+  it("kan de focus krijgen via focus()", () => {
+    const wrapper = mount(UiIconButton, {
+      props: { label: "Account" },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { focus: () => void }).focus();
+    expect(document.activeElement).toBe(wrapper.element);
+    wrapper.unmount();
+  });
+
+  it("outline: het klikvlak eindigt op de onderrand en ligt boven (LST-0140)", () => {
+    const wrapper = mount(UiIconButton, { props: { label: "Account" } });
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining(["z-1", "after:size-touch", "after:-bottom-px"]),
+    );
+  });
+
+  it("outline, open: alleen het klikvlak ligt boven het menu (LST-0144)", () => {
+    const wrapper = mount(UiIconButton, {
+      props: { label: "Account" },
+      attrs: { "aria-expanded": true },
+    });
+    // `z-auto`: met een eigen laag bleef het klikvlak onder het menu (`z-5`).
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining([
+        "aria-expanded:z-auto",
+        "aria-expanded:after:z-10",
+      ]),
+    );
+  });
+
+  it.each(["ghost", "close", "field"] as const)(
+    "%s: het klikvlak van 44px ligt midden op de knop van 32px (§9, LST-0091)",
+    (variant) => {
+      const classes = mount(UiIconButton, {
+        props: { label: "x", variant },
+      }).classes();
+      expect(classes).toEqual(
+        expect.arrayContaining(["after:absolute", "after:size-touch"]),
+      );
+    },
+  );
+
+  it("ghost-round: het klikvlak is nooit kleiner dan 44px (§9, LST-0137)", () => {
+    const classes = mount(UiIconButton, {
+      props: { label: "x", variant: "ghost-round" },
+    }).classes();
+    expect(classes).toEqual(
+      expect.arrayContaining(["after:absolute", "after:size-touch-grow"]),
+    );
+  });
+
+  // Erboven ligt het klikvlak van de sync-pill.
+  it("ghost-round: het klikvlak steekt niet boven de knop uit (LST-0149)", () => {
+    const classes = mount(UiIconButton, {
+      props: { label: "x", variant: "ghost-round" },
+    }).classes();
+    expect(classes).toContain("after:top-px");
+    expect(classes).toContain("after:-translate-x-1/2");
+    expect(classes).not.toContain("after:-translate-1/2");
   });
 
   it("reveal: verborgen tot hover of focus, maar altijd zichtbaar op smal en touch", () => {
@@ -66,15 +145,5 @@ describe("UiIconButton", () => {
       props: { label: "x", variant: "ghost" },
     }).classes();
     expect(shown).not.toContain("opacity-0");
-  });
-
-  it("kan de focus krijgen via focus()", () => {
-    const wrapper = mount(UiIconButton, {
-      props: { label: "Account" },
-      attachTo: document.body,
-    });
-    (wrapper.vm as unknown as { focus: () => void }).focus();
-    expect(document.activeElement).toBe(wrapper.element);
-    wrapper.unmount();
   });
 });

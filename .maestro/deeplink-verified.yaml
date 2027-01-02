@@ -1,0 +1,13 @@
+# device-tests.md §2 (bevestigingslink) en §4: de groene bevestiging staat onder
+# de notch/statusbalk. run.sh opent een `type=signup`-link met echte tokens; de
+# app is daarna ingelogd voor de volgende flows.
+appId: com.lijstjes.app.debug
+name: "§2 Bevestigingslink"
+---
+# run.sh start deze flow vóór de link (de melding staat er 5 seconden).
+- extendedWaitUntil:
+    visible: "Je account is bevestigd."
+    timeout: 45000
+- takeScreenshot: deeplink-bevestigd-01-groene-melding
+- assertVisible: "Mijn lijstjes"
+- runFlow: common/no-raw-error.yaml

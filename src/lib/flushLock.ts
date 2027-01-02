@@ -28,11 +28,11 @@ import {
 /** Zo lang geldt een lease zonder verlenging. */
 export const LEASE_TTL_MS = 15_000;
 /** Zo vaak verlengt de houder de lease tijdens het versturen. */
-export const LEASE_RENEW_MS = 5_000;
+const LEASE_RENEW_MS = 5_000;
 /** Zo vaak kijkt een wachtende instantie of de lease vrij is. */
 export const LEASE_POLL_MS = 250;
 /** Wachttijd tussen schrijven en teruglezen: wie het laatst schreef, wint. */
-export const LEASE_SETTLE_MS = 50;
+const LEASE_SETTLE_MS = 50;
 /**
  * Hooguit zo lang wachten op het slot van een ander tabblad. Daarna toch
  * versturen, zonder slot (zoals vroeger): een bevroren of gepauzeerd tabblad

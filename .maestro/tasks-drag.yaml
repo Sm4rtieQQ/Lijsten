@@ -1,0 +1,43 @@
+# device-tests.md §5 "Taken", deel 2 (LST-0043, AGENTS.md §8.15): run.sh heeft
+# "Drie" (derde handvat) net naar de plek van "Een" gesleept. Hier: de nieuwe
+# volgorde controleren, na een koude start nog eens, en terug naar het
+# overzicht. Geen launchApp bij de eerste controle.
+appId: com.lijstjes.app.debug
+name: "§5 Taak slepen"
+---
+- assertVisible: "Mijn taken"
+- assertNotVisible: "Takenlijst .* openen"
+- assertVisible:
+    text: "Drie"
+    above:
+      text: "Een"
+- assertVisible:
+    text: "Een"
+    above:
+      text: "Twee"
+- takeScreenshot: taken-08-taak-verplaatst
+
+# De volgorde blijft staan na een koude start (offline-first bewaren).
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Takenlijst ${TASK_LIST} openen|Drie"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Takenlijst ${TASK_LIST} openen"
+    commands:
+      - tapOn: "Takenlijst ${TASK_LIST} openen"
+- extendedWaitUntil:
+    notVisible: "Takenlijst .* openen"
+    timeout: 10000
+- assertVisible: "Mijn taken"
+- assertVisible:
+    text: "Drie"
+    above:
+      text: "Een"
+- takeScreenshot: taken-09-volgorde-na-koude-start
+- tapOn: "Mijn taken"
+- extendedWaitUntil:
+    visible: "Takenlijst ${TASK_LIST} openen"
+    timeout: 10000

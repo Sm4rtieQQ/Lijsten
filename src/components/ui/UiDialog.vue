@@ -2,13 +2,15 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 
 import { registerBackHandler } from "../../composables/useBackNavigation";
+import IconCross from "../icons/IconCross.vue";
 import UiEyebrow from "./UiEyebrow.vue";
 import UiIconButton from "./UiIconButton.vue";
 
 /**
  * Modale dialoog op de native `<dialog>` met `showModal()` (GitHub-issue #18):
  * de browser vangt de focus, legt de rest van de pagina inert en tekent de
- * `::backdrop`. Voor het nieuwe-lijstjedialoog en de verwijderbevestiging.
+ * `::backdrop`. Voor het nieuwe-lijstjedialoog, de verwijderbevestiging, het
+ * taakdetail (LST-0042) en "Wat is er nieuw" (LST-0082).
  *
  * - `v-model:open` opent en sluit. ESC, de Android-terugknop (§8.13), de
  *   sluitknop (`closable`) en een klik buiten de dialoog zetten `open` op
@@ -34,10 +36,10 @@ const titleId = useId();
 const dialogEl = ref<HTMLDialogElement | null>(null);
 
 const sizes: Record<Size, { dialog: string; title: string }> = {
-  md: { dialog: "w-[min(calc(100%-36px),440px)]", title: "mb-[22px]" },
+  md: { dialog: "w-dialog", title: "mb-5.5" },
   sm: {
-    dialog: "w-[min(calc(100%-36px),420px)]",
-    title: "mb-5 text-[23px] leading-[1.2] tracking-[-0.02em]",
+    dialog: "w-dialog-sm",
+    title: "mb-5 text-xl leading-heading tracking-tight",
   },
 };
 
@@ -104,7 +106,7 @@ function onClick(event: MouseEvent): void {
   <dialog
     ref="dialogEl"
     :class="[
-      'm-auto rounded-dialog bg-surface text-ink shadow-dialog backdrop:bg-scrim backdrop:backdrop-blur-[2px]',
+      'm-auto rounded-xl bg-surface text-ink shadow-lg backdrop:bg-scrim backdrop:backdrop-blur-scrim',
       sizes[size].dialog,
     ]"
     aria-modal="true"
@@ -119,13 +121,13 @@ function onClick(event: MouseEvent): void {
       <UiIconButton
         v-if="closable"
         variant="close"
-        class="absolute top-[15px] right-[17px]"
+        class="absolute top-4 right-4"
         label="Sluiten"
         @click="cancel"
       >
-        &times;
+        <IconCross />
       </UiIconButton>
-      <UiEyebrow v-if="$slots.eyebrow" class="mb-[7px]">
+      <UiEyebrow v-if="$slots.eyebrow" class="mb-2">
         <slot name="eyebrow" />
       </UiEyebrow>
       <h2 :id="titleId" :class="sizes[size].title">

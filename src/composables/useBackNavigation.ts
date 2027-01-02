@@ -14,7 +14,7 @@ import { isNativePlatform } from "../lib/platform";
  *
  * Registreren gebeurt in de component (`onMounted`/`onBeforeUnmount`, §5).
  */
-export type BackHandler = () => boolean;
+type BackHandler = () => boolean;
 
 const handlers: BackHandler[] = [];
 let listenerHandle: { remove: () => Promise<void> } | null = null;

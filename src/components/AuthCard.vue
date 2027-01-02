@@ -1,26 +1,23 @@
 <script setup lang="ts">
+import UiAccentLine from "./ui/UiAccentLine.vue";
 import UiEyebrow from "./ui/UiEyebrow.vue";
 
-/** Gedeelde kaart voor de auth-schermen: eyebrow + `Lijstjes` + vinkje. */
+/**
+ * Gedeelde kaart voor de auth-schermen: eyebrow, en `Lijstjes` met de oranje
+ * streep eronder, zoals op het laadscherm (LST-0112).
+ */
 defineProps<{ eyebrow: string }>();
 </script>
 
 <template>
   <section class="animate-fade">
     <div
-      class="mx-auto mt-[8vh] max-w-[430px] rounded-panel border border-line bg-surface px-[30px] py-[34px] shadow-panel"
+      class="mx-auto mt-auth-top max-w-auth rounded-xl border border-line bg-surface px-auth-x py-auth-y shadow-md"
     >
-      <div class="mb-[18px] flex items-center justify-between">
-        <div>
-          <UiEyebrow class="mb-[5px]">{{ eyebrow }}</UiEyebrow>
-          <h1 class="mb-[13px]">Lijstjes</h1>
-        </div>
-        <div
-          class="grid size-12 place-items-center rounded-form bg-accent text-[27px] font-bold text-white"
-          aria-hidden="true"
-        >
-          &#10003;
-        </div>
+      <div class="mb-6">
+        <UiEyebrow class="mb-1">{{ eyebrow }}</UiEyebrow>
+        <h1 class="mb-3">Lijstjes</h1>
+        <UiAccentLine class="block" />
       </div>
       <slot />
     </div>

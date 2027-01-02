@@ -1,0 +1,57 @@
+# device-tests.md §4 (Android, ingelogd): header onder de uitsnede, de laatste
+# regel van een lange lijst boven de gebarenbalk, het overzicht, en de
+# swipe-indicator onder de statusbalk. run.sh zet de lange lijst (25 regels)
+# via de API klaar en zet de schermstand (ORIENT = staand of liggend).
+appId: com.lijstjes.app.debug
+name: "§4 Notch ingelogd"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Alle lijstjes|Mijn lijstjes|Mijn taken"
+    timeout: 30000
+- runFlow: common/to-lists.yaml
+- runFlow:
+    when:
+      visible: "Mijn lijstjes"
+    commands:
+      # run.sh stopt de app na het klaarzetten: de koude start synchroniseert.
+      - extendedWaitUntil:
+          visible: "Lijstje ${LIST} openen"
+          timeout: 30000
+      - tapOn: "Lijstje ${LIST} openen"
+- extendedWaitUntil:
+    visible: "Regel 1"
+    timeout: 30000
+- takeScreenshot: notch-ingelogd-${ORIENT}-01-lijst-boven
+- scrollUntilVisible:
+    element: "Regel 25"
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 60000
+- scroll
+- assertVisible: "Regel 25"
+- takeScreenshot: notch-ingelogd-${ORIENT}-02-lijst-onderkant
+- scrollUntilVisible:
+    element: "Alle lijstjes"
+    direction: UP
+    timeout: 60000
+- runFlow:
+    file: common/wait.yaml
+    env:
+      MS: 1500
+- tapOn: "Alle lijstjes"
+- extendedWaitUntil:
+    visible: "Mijn lijstjes"
+    timeout: 10000
+- takeScreenshot: notch-ingelogd-${ORIENT}-03-overzicht
+# Direct na het loslaten draait de indicator nog: die moet onder de
+# statusbalk/uitsnede staan.
+- swipe:
+    start: "50%, 35%"
+    end: "50%, 90%"
+    duration: 1500
+- takeScreenshot: notch-ingelogd-${ORIENT}-04-swipe-indicator
+- extendedWaitUntil:
+    visible: "Gesynchroniseerd\\..*"
+    timeout: 30000

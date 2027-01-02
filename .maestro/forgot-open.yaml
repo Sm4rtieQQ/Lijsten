@@ -1,0 +1,32 @@
+# device-tests.md §2 "Wachtwoord vergeten" (alleen bij een handmatige run met
+# reset_mail): uitloggen en het e-mailveld aantikken. run.sh typt het adres
+# via adb, zodat het niet in het Maestro-rapport komt.
+appId: com.lijstjes.app.debug
+name: "§2 Wachtwoord vergeten (voorbereiding)"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Alle lijstjes|Mijn lijstjes"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Alle lijstjes"
+    commands:
+      - tapOn: "Alle lijstjes"
+- extendedWaitUntil:
+    visible: "Mijn lijstjes"
+    timeout: 10000
+- tapOn: "Account en acties"
+- tapOn: "Uitloggen"
+- runFlow:
+    when:
+      visible: "Toch uitloggen"
+    commands:
+      - tapOn: "Toch uitloggen"
+- extendedWaitUntil:
+    visible: "Wachtwoord vergeten\\?"
+    timeout: 30000
+- tapOn:
+    text: "E-mailadres"
+    index: 1

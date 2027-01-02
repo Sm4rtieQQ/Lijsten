@@ -6,6 +6,23 @@
     <title>Lijstjes</title>
     <meta name="description" content="Offline-first lijstjes, gesynchroniseerd via Supabase." />
     <meta name="theme-color" content="#f7f1e8" />
+    <!-- Weergave (LST-0053): het thema vóór de eerste paint, zodat er geen
+         verkeerde kleur flitst. useTheme neemt het daarna over. -->
+    <script>
+      (function () {
+        var pref = "system";
+        try {
+          pref = localStorage.getItem("lijstjes:theme") || "system";
+        } catch (e) {}
+        var dark =
+          pref === "dark" ||
+          (pref !== "light" &&
+            matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.content = dark ? "#1b1815" : "#f7f1e8";
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />

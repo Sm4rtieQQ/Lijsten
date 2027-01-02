@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { nextTick, ref, watch } from "vue";
+
+import { fieldResult } from "../composables/useStorageNotice";
+import type { TaskResult } from "../composables/useTasks";
+import AddInput from "./AddInput.vue";
+import IconPlus from "./icons/IconPlus.vue";
+import UiAddForm from "./ui/UiAddForm.vue";
+import UiButton from "./ui/UiButton.vue";
+import UiFieldError from "./ui/UiFieldError.vue";
+
+/**
+ * `Taak toevoegen` onder een blok van de Taken-sectie (LST-0041). De knop
+ * opent een veld; Enter voegt toe en laat het veld open voor de volgende
+ * taak, Esc sluit. Verlaten met een leeg veld sluit ook. Of het veld open is,
+ * houdt de ouder bij (`v-model:open`), zodat de terugknop het kan sluiten.
+ *
+ * `onAdd` (in de template `@add`) geeft het resultaat van `addTask` terug,
+ * zodat een geweigerde naam hier zijn melding toont.
+ */
+const props = defineProps<{
+  /** Toegankelijke naam van het veld, bv. `Nieuwe taak voor ma 7 dec`. */
+  label: string;
+  onAdd: (name: string) => TaskResult;
+}>();
+
+const open = defineModel<boolean>("open", { required: true });
+
+const text = ref("");
+const error = ref<string | null>(null);
+const inputEl = ref<InstanceType<typeof AddInput> | null>(null);
+const openButton = ref<InstanceType<typeof UiButton> | null>(null);
+
+watch(
+  open,
+  (isOpen) => {
+    if (!isOpen) {
+      text.value = "";
+      error.value = null;
+      return;
+    }
+    void nextTick(() => inputEl.value?.focus());
+  },
+  { immediate: true },
+);
+
+// De fout verdwijnt zodra de gebruiker verder typt.
+watch(text, () => {
+  error.value = null;
+});
+
+function submit(): void {
+  if (text.value.trim() === "") return;
+  const result = fieldResult(() => props.onAdd(text.value));
+  if (result.ok) {
+    text.value = "";
+    error.value = null;
+  } else {
+    error.value = result.error;
+  }
+}
+
+function close(): void {
+  open.value = false;
+  void nextTick(() => openButton.value?.$el?.focus());
+}
+
+function onBlur(): void {
+  if (text.value.trim() === "") open.value = false;
+}
+</script>
+
+<template>
+  <div class="mt-1">
+    <UiAddForm v-if="open" @submit="submit">
+      <AddInput
+        ref="inputEl"
+        v-model="text"
+        kind="task"
+        :aria-label="label"
+        :aria-invalid="error ? 'true' : undefined"
+        @keydown.esc.prevent="close"
+        @blur="onBlur"
+      />
+    </UiAddForm>
+    <UiFieldError v-if="open && error" class="mx-1 mt-2">
+      {{ error }}
+    </UiFieldError>
+    <UiButton
+      v-if="!open"
+      ref="openButton"
+      variant="text"
+      size="sm"
+      class="min-h-touch px-0.5"
+      data-testid="task-add-open"
+      aria-expanded="false"
+      @click="open = true"
+    >
+      <template #icon><IconPlus class="size-4 flex-none" /></template>
+      Taak toevoegen
+    </UiButton>
+  </div>
+</template>

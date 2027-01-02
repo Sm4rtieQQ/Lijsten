@@ -70,6 +70,11 @@ describe("useDragReorder (AGENTS.md §8.15)", () => {
     window.dispatchEvent(pointer("pointermove", 25, 110));
     expect(drag.draggingId.value).toBe("a");
     expect(drag.ghost.value).toEqual({ left: 5, top: 100, width: 200 });
+    expect(drag.ghostStyle.value).toEqual({
+      left: "5px",
+      top: "100px",
+      width: "200px",
+    });
     expect(drag.overId.value).toBe("c");
     expect(drag.side.value).toBe("after");
 
@@ -77,6 +82,7 @@ describe("useDragReorder (AGENTS.md §8.15)", () => {
     expect(onReorder).toHaveBeenCalledWith(["b", "c", "a", "d"]);
     expect(drag.draggingId.value).toBeNull();
     expect(drag.ghost.value).toBeNull();
+    expect(drag.ghostStyle.value).toEqual({});
   });
 
   it("alleen tikken op het handvat herschikt niets en slikt geen klik in", () => {

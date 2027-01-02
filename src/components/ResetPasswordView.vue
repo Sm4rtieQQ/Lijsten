@@ -4,7 +4,7 @@ import { nextTick, onMounted, reactive, ref } from "vue";
 import AuthCard from "./AuthCard.vue";
 import UiButton from "./ui/UiButton.vue";
 import UiField from "./ui/UiField.vue";
-import UiInput from "./ui/UiInput.vue";
+import UiFormMessage from "./ui/UiFormMessage.vue";
 import PasswordInput from "./PasswordInput.vue";
 import { useAuth } from "../composables/useAuth";
 import { validateNewPassword } from "../lib/validation";
@@ -53,47 +53,37 @@ onMounted(async () => {
 </script>
 
 <template>
-  <AuthCard eyebrow="NIEUW WACHTWOORD">
-    <form class="grid gap-[15px]" novalidate @submit.prevent="onSubmit">
+  <AuthCard eyebrow="Nieuw wachtwoord">
+    <form class="grid gap-4" novalidate @submit.prevent="onSubmit">
       <UiField label="Nieuw wachtwoord">
         <PasswordInput
           ref="firstInput"
           v-model="form.password"
           toggle-name="wachtwoord"
           autocomplete="new-password"
-          placeholder="Minimaal 6 tekens"
+          hint
           aria-label="Nieuw wachtwoord"
           aria-describedby="reset-message"
         />
       </UiField>
       <UiField label="Wachtwoord herhalen">
-        <UiInput
+        <PasswordInput
           v-model="form.repeat"
-          type="password"
+          toggle-name="wachtwoord herhalen"
           autocomplete="new-password"
-          minlength="6"
           aria-label="Wachtwoord herhalen"
         />
       </UiField>
-      <p
-        id="reset-message"
-        data-testid="auth-message"
-        role="status"
-        aria-live="polite"
-        class="min-h-[18px] text-[13px] text-accent"
-      >
-        {{ form.message }}
-      </p>
-      <UiButton type="submit" block class="mt-[25px]" :disabled="busy">
+      <UiFormMessage id="reset-message">{{ form.message }}</UiFormMessage>
+      <UiButton type="submit" block :disabled="busy">
         Wachtwoord opslaan
-        <template #trailing>&#8594;</template>
       </UiButton>
     </form>
 
     <UiButton
       variant="text"
       size="sm"
-      class="-mt-1 justify-self-start"
+      class="mt-3 justify-self-start"
       @click="emit('cancel')"
     >
       Terug naar inloggen

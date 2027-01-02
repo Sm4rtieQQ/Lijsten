@@ -6,6 +6,7 @@ import {
   CONNECTION_DROPPED,
   DUPLICATE_ERROR,
   EMAIL_NOT_CONFIRMED,
+  INVALID_DATA,
   isEmailNotConfirmed,
   NETWORK_ERROR,
   SYNC_GENERIC_ERROR,
@@ -146,5 +147,75 @@ describe("toAuthErrorMessage (auth-laag, AGENTS.md §7.6)", () => {
     expect(toAuthErrorMessage("maximum calls reached on function")).toBe(
       AUTH_GENERIC_ERROR,
     );
+  });
+});
+
+describe("alle meldingen eindigen op een punt", () => {
+  it("de vaste teksten en de auth-teksten", async () => {
+    const messages = await import("./errorMessages");
+    const validation = await import("./validation");
+    const task = await import("./taskValidation");
+    const all = [
+      ...Object.values(messages),
+      ...Object.values(validation),
+      ...Object.values(task),
+    ].filter((v) => typeof v === "string") as string[];
+    expect(all.length).toBeGreaterThan(10);
+    for (const text of all) expect(text.endsWith(".")).toBe(true);
+    for (const raw of [
+      "invalid login credentials",
+      "user_already_exists",
+      "password is too short",
+      "invalid email",
+      "rate limit",
+      "expired",
+    ]) {
+      expect(messages.toAuthErrorMessage(new Error(raw)).endsWith(".")).toBe(
+        true,
+      );
+    }
+  });
+});
+
+describe("foutteksten — randgevallen (LST-0062)", () => {
+  it.each([
+    ["een JWT die verlopen is", { message: "JWT expired" }],
+    [
+      "een token die verlopen is",
+      { message: "Token has expired or is invalid" },
+    ],
+  ])("auth-laag: %s krijgt de verlopen-tekst", (_name, err) => {
+    expect(toAuthErrorMessage(err)).toBe("Deze link is ongeldig of verlopen.");
+  });
+
+  it.each([
+    [
+      "42501 met een RLS-tekst",
+      { code: "42501", message: "new row violates row-level security policy" },
+      ACCESS_DENIED,
+    ],
+    [
+      "22P02 (ongeldige uuid)",
+      {
+        code: "22P02",
+        message: 'invalid input syntax for type uuid: "x"',
+      },
+      INVALID_DATA,
+    ],
+    ["22P02 alleen als code", { code: "22P02" }, INVALID_DATA],
+    ["42501 alleen als code", { code: "42501" }, ACCESS_DENIED],
+    ["RLS als los woord", { message: "blocked by RLS policy" }, ACCESS_DENIED],
+    [
+      "'urls' in een melding is geen RLS-fout",
+      { message: "Invalid redirect urls" },
+      SYNC_GENERIC_ERROR,
+    ],
+    [
+      "een verlopen JWT (PGRST301, tijdelijk)",
+      { code: "PGRST301", message: "JWT expired" },
+      SYNC_GENERIC_ERROR,
+    ],
+  ])("sync-laag: %s", (_name, err, expected) => {
+    expect(toUserFacingError(err)).toBe(expected);
   });
 });

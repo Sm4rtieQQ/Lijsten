@@ -1,0 +1,83 @@
+# device-tests.md §3: de terugknop-gevallen 1, 2a, 2b, 3 en 5 (AGENTS.md §8.13),
+# ingelogd met het testaccount. Geval 5: run.sh controleert daarna met `pidof`
+# dat de app nog draait. Geen screenshot met het accountmenu open: daarin staat
+# het e-mailadres van het testaccount.
+appId: com.lijstjes.app.debug
+name: "§3 Terugknop ingelogd"
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Mijn lijstjes"
+    timeout: 30000
+
+# Geval 1: dialoog open → terug sluit de dialoog, het overzicht blijft.
+- runFlow: common/open-new-list.yaml
+- extendedWaitUntil:
+    visible: "Hoe heet het lijstje\\?"
+    timeout: 10000
+- takeScreenshot: terug-geval1-01-dialoog-open
+# Het veld heeft focus: de eerste 'terug' kan alleen het toetsenbord sluiten.
+- pressKey: back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Hoe heet het lijstje\\?"
+    commands:
+      - pressKey: back
+- assertNotVisible: "Hoe heet het lijstje\\?"
+- assertVisible: "Mijn lijstjes"
+- takeScreenshot: terug-geval1-02-dialoog-dicht
+
+- runFlow:
+    file: common/new-list.yaml
+    env:
+      TITLE: ${LIST}
+- runFlow:
+    file: common/add-item.yaml
+    env:
+      ITEM: Melk
+- runFlow:
+    file: common/add-item.yaml
+    env:
+      ITEM: Brood
+
+# Geval 2b: item aan het bewerken → terug annuleert, de lijst blijft open.
+- tapOn:
+    text: "Item aanpassen"
+    index: 0
+- extendedWaitUntil:
+    visible: "Pas item aan: .*"
+    timeout: 10000
+- takeScreenshot: terug-geval2b-01-bewerken
+# Idem: de eerste 'terug' kan alleen het toetsenbord sluiten.
+- pressKey: back
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Pas item aan: .*"
+    commands:
+      - pressKey: back
+- assertNotVisible: "Pas item aan: .*"
+- assertVisible: "Alle lijstjes"
+- takeScreenshot: terug-geval2b-02-bewerken-geannuleerd
+
+# Geval 3: lijstdetail → terug gaat naar het overzicht.
+- pressKey: back
+- extendedWaitUntil:
+    visible: "Mijn lijstjes"
+    timeout: 10000
+- takeScreenshot: terug-geval3-01-overzicht
+
+# Geval 2a: accountmenu open → terug sluit het menu.
+- tapOn: "Account en acties"
+- assertVisible: "Uitloggen"
+- pressKey: back
+- assertNotVisible: "Uitloggen"
+- assertVisible: "Mijn lijstjes"
+- takeScreenshot: terug-geval2a-01-menu-dicht
+
+# Geval 5: overzicht → terug brengt je naar het Android-startscherm.
+- pressKey: back
+- assertNotVisible: "Mijn lijstjes"
+- takeScreenshot: terug-geval5-02-overzicht-naar-startscherm

@@ -1,0 +1,34 @@
+# device-tests.md §6, deel 2: menu dicht, het overzicht en een takenlijst in het
+# donker, koude start (de keuze is per toestel bewaard en geldt vóór de eerste
+# paint) en het menu weer open voor de controle van run.sh. Geen launchApp aan
+# het begin: het menu staat nog open van deel 1.
+appId: com.lijstjes.app.debug
+name: "§6 Weergave donker bekijken"
+---
+- tapOn: "Account en acties"
+- takeScreenshot: weergave-01-overzicht-donker
+- tapOn: "Takenlijst ${TASK_LIST} openen"
+- extendedWaitUntil:
+    notVisible: "Takenlijst .* openen"
+    timeout: 10000
+- assertVisible: "Mijn taken"
+- takeScreenshot: weergave-02-takenlijst-donker
+- tapOn: "Mijn taken"
+- extendedWaitUntil:
+    visible: "Takenlijst ${TASK_LIST} openen"
+    timeout: 10000
+# De app bewaart de laatst bezochte pagina in localStorage (AGENTS.md §8.13) en
+# de WebView schrijft dat pas na ~5 s naar schijf. Een force-stop direct na het
+# teruggaan zou die schrijfactie kwijtraken: de koude start opent dan de
+# takenlijst en daar bestaat "Account en acties" niet (LST-0072).
+- runFlow:
+    file: common/wait.yaml
+    env:
+      MS: 7000
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Mijn lijstjes|Mijn taken"
+    timeout: 30000
+- takeScreenshot: weergave-03-koude-start-donker
+- tapOn: "Account en acties"
