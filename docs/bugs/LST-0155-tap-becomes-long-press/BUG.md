@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-02
 **Issue:** LST-0155 (Kendo, project LST)
-**Status:** Diagnosed (fix proposed, not approved)
+**Status:** Fixing
 
 ## Problem
 
@@ -57,7 +57,7 @@ No app fault found. A long press on a button that does not click is normal on An
 
 ## Chosen Approach
 
-Proposed, not approved: raise Android's press limit on the test emulator to 10 s, in `.maestro/run.sh`, before the app starts for the first time (a running app does not take it on). 10 s is above the 5 s after which Android calls an app "not responding": a slower app then fails as that, not as a long press.
+Approved by the commander on 2027-01-02: raise Android's press limit on the test emulator to 10 s, in `.maestro/run.sh`, before the app starts for the first time (a running app does not take it on). 10 s is above the 5 s after which Android calls an app "not responding": a slower app then fails as that, not as a long press.
 
 It is a limit, not a wait: no step gets slower, nothing is repeated. No flow uses a long press (`longPress` does not occur in `.maestro`), and the drags move at once.
 
@@ -68,6 +68,15 @@ Rejected:
 - A longer wait for "Alle lijstjes": the click never comes.
 
 ## Fix
+
+`.maestro/run.sh`, device setup, right after the install and before the app starts for the first time: `settings put secure long_press_timeout 10000`. The script reads the value back and stops with an error when it is not 10000, so an emulator image that ignores the setting does not go unnoticed. No app code and no flow changed.
+
+Not proven:
+
+- That the delay between press and release happened on the GitHub runner (see Root Cause).
+- That Maestro's tap on the API 35 image behaves like `adb shell input tap` on API 36. The flows themselves were not run locally: they need the live Supabase project.
+- That the drag flows are unaffected. Expected from reading the script (`input swipe` moves at once); the Android run after the merge checks it.
+- An app that stalls for about 5 s or more still fails, as "not responding".
 
 ## Verification
 
