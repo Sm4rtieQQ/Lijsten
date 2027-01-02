@@ -5,7 +5,7 @@ Notatie: versienummer = `package.json` / Android `versionName` (`versionCode`).
 Elke release vanaf 1.6.0 heeft een blok `### In het kort` voor de popup in de app: drie tot vijf
 korte regels, of `Geen` (AGENTS.md §10.2, stap 6).
 
-## [1.6.0] — datum volgt
+## [1.6.0] — 2027-01-02
 
 **Oud:** 1.5.1 — `versionName "1.5.1"` (`versionCode 6`)
 **Nieuw:** 1.6.0 — `versionName "1.6.0"` (`versionCode 7`)
